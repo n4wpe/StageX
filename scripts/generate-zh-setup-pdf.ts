@@ -346,7 +346,7 @@ class GuideBuilder {
       .fontSize(10.5)
       .fillColor('#CBD5E1')
       .text(
-        '专为电脑小白编写！你不需要懂编程、不需要装 Node.js，只要收到朋友发给你的安装包（StageX-HUD-Setup-1.0.0.exe），跟着下面 6 个步骤一步步点鼠标，5 分钟就能在 OBS 里跑出职业比赛级别的透明直播画面！',
+        '专为电脑小白编写！你不需要懂编程、不需要装 Node.js，只要收到朋友发给你的安装包（StageX-HUD-Setup-Open-Beta.exe），跟着下面 6 个步骤一步步点鼠标，5 分钟就能在 OBS 里跑出职业比赛级别的透明直播画面！',
         MARGIN,
         158,
         { width: CONTENT_W, lineGap: 5 },
@@ -367,7 +367,7 @@ class GuideBuilder {
         num: '1',
         color: COLORS.amber,
         title: 'StageX 安装包',
-        desc: '朋友发给你的 StageX-HUD-Setup-1.0.0.exe（如果发的是压缩包，请先右键“全部解压缩”再双击）。',
+        desc: '朋友发给你的 StageX-HUD-Setup-Open-Beta.exe（如果发的是压缩包，请先右键“全部解压缩”再双击）。',
       },
       {
         num: '2',
@@ -471,7 +471,7 @@ class GuideBuilder {
 
     this.drawStepHeader(
       '1',
-      '双击安装 StageX-HUD-Setup-1.0.0.exe',
+      '双击安装 StageX-HUD-Setup-Open-Beta.exe',
       '全程点鼠标下一步即可，装完桌面会自动生成快捷方式',
       COLORS.amber,
     );
@@ -479,7 +479,7 @@ class GuideBuilder {
     this.drawBullets([
       {
         lead: '1. 找到安装包：',
-        body: '把朋友发给你的 StageX-HUD-Setup-1.0.0.exe 保存到桌面或下载文件夹，鼠标左键双击打开。',
+        body: '把朋友发给你的 StageX-HUD-Setup-Open-Beta.exe 保存到桌面或下载文件夹，鼠标左键双击打开。',
       },
       {
         lead: '2. 跳过蓝屏保护提示：',

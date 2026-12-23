@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowDown,
   ArrowLeftRight,
@@ -226,6 +226,28 @@ pause`;
     return slot === undefined || typeof slot !== 'number';
   });
 
+  useEffect(() => {
+    const handleSwapHotkey = (e: KeyboardEvent) => {
+      if (e.repeat || !e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      if (e.key.toLowerCase() !== 's') return;
+      if (document.querySelector('[role="dialog"]')) return;
+      const activeEl = document.activeElement as HTMLElement | null;
+      const tag = activeEl?.tagName?.toUpperCase();
+      if (
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        tag === 'SELECT' ||
+        activeEl?.isContentEditable
+      ) {
+        return;
+      }
+      e.preventDefault();
+      swapSides();
+    };
+    window.addEventListener('keydown', handleSwapHotkey);
+    return () => window.removeEventListener('keydown', handleSwapHotkey);
+  }, [swapSides]);
+
 
 
   const activeFixture = activeFixtureId
@@ -318,11 +340,16 @@ pause`;
                 </button>
                 <button
                   type="button"
+                  data-testid="match-swap-sides-btn"
                   onClick={swapSides}
+                  title={`${ui.match.swapSidesBtn} (Alt+S)`}
                   className="flex items-center gap-1.5 px-3.5 py-2 rounded-[10px] bg-[#0284C7] text-white text-xs font-bold hover:bg-[#0369A1] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <ArrowLeftRight className="w-3.5 h-3.5" />
                   <span>{ui.match.swapSidesBtn}</span>
+                  <kbd className="ml-0.5 rounded bg-white/20 px-1.5 py-0.5 font-mono-tabular text-[10px] font-bold leading-none text-white">
+                    Alt+S
+                  </kbd>
                 </button>
               </div>
             </div>

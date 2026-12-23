@@ -1176,6 +1176,7 @@ export interface OverlayFlags {
   focusedPlaceholderFallback?: FocusedPlaceholderFallbackMode;
   mapsPanelLogoMode?: LogoColorMode;
   scoreboardNoTagMode?: boolean;
+  auto1v1Mode?: boolean;
   showVetoBar: boolean;
   showLowerThird: boolean;
   lowerThirdHeadline: string;

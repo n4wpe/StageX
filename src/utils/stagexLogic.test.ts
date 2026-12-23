@@ -3790,6 +3790,120 @@ test('resolveRoundWinWingState allows round-over and bomb celebrations even when
     isDefusedLive: false,
     isExplodedLive: false,
   });
+
+  // Conflicting bombState vs winReason without winTeam prefers explicit bombState and never sets both true
+  assert.deepEqual(
+    resolveRoundWinWingState({
+      roundPhase: 'over',
+      mapPhase: 'live',
+      winTeam: null,
+      winReason: 'bomb_exploded',
+      bombState: 'defused',
+    }),
+    {
+      isRoundOver: false,
+      isDefusedLive: true,
+      isExplodedLive: false,
+    },
+  );
+
+  // Explicit bomb_defused winReason reconciles stale opposite winTeam
+  assert.deepEqual(
+    resolveRoundWinWingState({
+      roundPhase: 'over',
+      mapPhase: 'live',
+      winTeam: 'T',
+      winReason: 'bomb_defused',
+      bombState: 'defused',
+    }),
+    {
+      isRoundOver: true,
+      isDefusedLive: true,
+      isExplodedLive: false,
+    },
+  );
+
+  // Stale bombState === 'defused' suppressed when authoritative round-over winner is T with no bomb_defused reason
+  assert.deepEqual(
+    resolveRoundWinWingState({
+      roundPhase: 'over',
+      mapPhase: 'live',
+      winTeam: 'T',
+      winReason: undefined,
+      bombState: 'defused',
+    }),
+    {
+      isRoundOver: true,
+      isDefusedLive: false,
+      isExplodedLive: false,
+    },
+  );
+});
+
+test('parseRawGsiPayload clears stale winTeam and bombState across round transitions to avoid dual wing callouts', () => {
+  const base = createInitialLiveTelemetry();
+
+  // Round 1: T wins by bomb explosion
+  const r1Over = parseRawGsiPayload(
+    {
+      map: { name: 'de_mirage', phase: 'live', round: 1, team_ct: { score: 0 }, team_t: { score: 1 } },
+      round: { phase: 'over', win_team: 'T', bomb: 'exploded' },
+      bomb: { state: 'exploded' },
+    },
+    base,
+    10_000,
+  );
+  assert.equal(r1Over.round.winTeam, 'T');
+  assert.equal(r1Over.round.bombState, 'exploded');
+
+  // Round 2 freezetime without win_team/bomb must clear both stale values
+  const r2Freeze = parseRawGsiPayload(
+    {
+      map: { name: 'de_mirage', phase: 'live', round: 1, team_ct: { score: 0 }, team_t: { score: 1 } },
+      round: { phase: 'freezetime' },
+    },
+    r1Over,
+    20_000,
+  );
+  assert.equal(r2Freeze.round.winTeam, null);
+  assert.equal(r2Freeze.round.bombState, null);
+
+  // Skipping straight from r1Over (T exploded) to Round 2 defuse without win_team clears stale T winTeam
+  const r2DefusedNoWinTeam = parseRawGsiPayload(
+    {
+      map: { name: 'de_mirage', phase: 'live', round: 2, team_ct: { score: 1 }, team_t: { score: 1 } },
+      round: { phase: 'over', bomb: 'defused' },
+      bomb: { state: 'defused' },
+    },
+    r1Over,
+    25_000,
+  );
+  assert.equal(r2DefusedNoWinTeam.round.bombState, 'defused');
+  assert.equal(r2DefusedNoWinTeam.round.winTeam, null);
+
+  // Skipping straight from defused to next round's live phase without bomb.state clears stale defused
+  const r3LiveNoBomb = parseRawGsiPayload(
+    {
+      map: { name: 'de_mirage', phase: 'live', round: 2, team_ct: { score: 1 }, team_t: { score: 1 } },
+      round: { phase: 'live' },
+    },
+    r2DefusedNoWinTeam,
+    40_000,
+  );
+  assert.equal(r3LiveNoBomb.round.bombState, null);
+  assert.equal(r3LiveNoBomb.round.winTeam, null);
+
+  // Warmup resets stale bombState and winTeam
+  const warmupReset = parseRawGsiPayload(
+    {
+      map: { name: 'de_mirage', phase: 'warmup', round: 0, team_ct: { score: 0 }, team_t: { score: 0 } },
+      round: { phase: 'live' },
+    },
+    r2DefusedNoWinTeam,
+    50_000,
+  );
+  assert.equal(warmupReset.round.bombState, null);
+  assert.equal(warmupReset.round.winTeam, null);
 });
 
 test('isTeamOnMapPoint accurately detects MR12/MR15 regulation and MR6 overtime map point', () => {

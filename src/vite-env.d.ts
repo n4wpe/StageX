@@ -24,11 +24,18 @@ export interface StageXDesktopGsiInstallResult {
   error?: string;
 }
 
+export interface StageXDesktopOverlayState {
+  isOpen: boolean;
+}
+
 export interface StageXDesktopBridge {
   isDesktop: true;
   platform: string;
   getServerInfo: () => Promise<StageXDesktopServerInfo>;
   openHudWindow: (routePath?: string) => Promise<boolean>;
+  toggleHudOverlay: (routePath?: string) => Promise<StageXDesktopOverlayState>;
+  getHudOverlayState: () => Promise<StageXDesktopOverlayState>;
+  onHudOverlayStateChange: (callback: (state: StageXDesktopOverlayState) => void) => () => void;
   copyObsHudUrl: () => Promise<string>;
   openDataFolder: () => Promise<void>;
   installGsiConfig: () => Promise<StageXDesktopGsiInstallResult>;

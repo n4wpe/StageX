@@ -230,3 +230,168 @@ export function buildWingCalloutLayerStack(
     win,
   };
 }
+
+export interface ResolveRoundWinWingsInput {
+  leftTeamSide: TeamSide;
+  rightTeamSide: TeamSide;
+  isMatchEndHold: boolean;
+  isMatchEndRetracting: boolean;
+  isMatchEndBanner: boolean;
+  matchEndRoundWinSide: 'left' | 'right' | null;
+  previewRoundWinSide: 'left' | 'right' | null;
+  isRoundOver: boolean;
+  winTeam: TeamSide | string | null | undefined;
+  isDefusedLive: boolean;
+  isExplodedLive: boolean;
+  winReason?: string | null;
+}
+
+export interface ResolveRoundWinWingsResult {
+  winningWing: 'left' | 'right' | null;
+  winningTeamSide: TeamSide | null;
+  leftWinsRound: boolean;
+  rightWinsRound: boolean;
+}
+
+/**
+ * Resolves at most ONE winning scoreboard wing ('left' | 'right' | null) so
+ * "WINS THE ROUND" can never slide out on both teams simultaneously during
+ * bomb defusals, explosions, side swaps, conflicting GSI fields, or previews.
+ */
+export function resolveRoundWinWings(
+  input: ResolveRoundWinWingsInput,
+): ResolveRoundWinWingsResult {
+  if (input.isMatchEndHold) {
+    const wing =
+      input.matchEndRoundWinSide === 'left' || input.matchEndRoundWinSide === 'right'
+        ? input.matchEndRoundWinSide
+        : null;
+    const winningTeamSide =
+      wing === 'left'
+        ? input.leftTeamSide
+        : wing === 'right'
+        ? input.rightTeamSide
+        : null;
+    return {
+      winningWing: wing,
+      winningTeamSide,
+      leftWinsRound: wing === 'left',
+      rightWinsRound: wing === 'right',
+    };
+  }
+
+  if (input.isMatchEndRetracting || input.isMatchEndBanner) {
+    return {
+      winningWing: null,
+      winningTeamSide: null,
+      leftWinsRound: false,
+      rightWinsRound: false,
+    };
+  }
+
+  if (input.previewRoundWinSide === 'left' || input.previewRoundWinSide === 'right') {
+    return {
+      winningWing: input.previewRoundWinSide,
+      winningTeamSide:
+        input.previewRoundWinSide === 'left' ? input.leftTeamSide : input.rightTeamSide,
+      leftWinsRound: input.previewRoundWinSide === 'left',
+      rightWinsRound: input.previewRoundWinSide === 'right',
+    };
+  }
+
+  const normalizedReason = (input.winReason ?? '').trim().toLowerCase();
+  const hasExplicitWinTeam = input.winTeam === 'CT' || input.winTeam === 'T';
+
+  let winningTeamSide: TeamSide | null = null;
+  if (normalizedReason === 'bomb_defused' && !input.isExplodedLive) {
+    winningTeamSide = 'CT';
+  } else if (normalizedReason === 'bomb_exploded' && !input.isDefusedLive) {
+    winningTeamSide = 'T';
+  } else if (input.isDefusedLive && !input.isExplodedLive) {
+    winningTeamSide = 'CT';
+  } else if (input.isExplodedLive && !input.isDefusedLive) {
+    winningTeamSide = 'T';
+  } else if (input.isRoundOver && hasExplicitWinTeam) {
+    winningTeamSide = input.winTeam as TeamSide;
+  }
+
+  if (!winningTeamSide) {
+    return {
+      winningWing: null,
+      winningTeamSide: null,
+      leftWinsRound: false,
+      rightWinsRound: false,
+    };
+  }
+
+  let winningWing: 'left' | 'right' | null = null;
+  if (input.leftTeamSide === winningTeamSide && input.rightTeamSide !== winningTeamSide) {
+    winningWing = 'left';
+  } else if (input.rightTeamSide === winningTeamSide && input.leftTeamSide !== winningTeamSide) {
+    winningWing = 'right';
+  } else if (input.leftTeamSide === winningTeamSide) {
+    // Defensive guard if malformed state ever assigns both sides identically
+    winningWing = 'left';
+  }
+
+  return {
+    winningWing,
+    winningTeamSide: winningWing ? winningTeamSide : null,
+    leftWinsRound: winningWing === 'left',
+    rightWinsRound: winningWing === 'right',
+  };
+}
+
+export interface ResolveActiveBombWingStatesInput {
+  isMatchEndActive: boolean;
+  hasRoundWinCallout: boolean;
+  isRoundOver: boolean;
+  isDefusedLive: boolean;
+  isExplodedLive: boolean;
+  isPreviewPlanting: boolean;
+  isPreviewDefusing: boolean;
+  isPlanting: boolean;
+  isPlanted: boolean;
+  isDefusing: boolean;
+}
+
+export interface ResolveActiveBombWingStatesResult {
+  isActivelyPlanting: boolean;
+  isActivelyDefusing: boolean;
+  isBombPlantedLive: boolean;
+}
+
+/**
+ * Guarantees active planting / defusing wing callouts are suppressed during
+ * round-win or match-end celebrations and never slide out on both wings at once.
+ */
+export function resolveActiveBombWingStates(
+  input: ResolveActiveBombWingStatesInput,
+): ResolveActiveBombWingStatesResult {
+  if (input.isMatchEndActive || input.hasRoundWinCallout) {
+    return {
+      isActivelyPlanting: false,
+      isActivelyDefusing: false,
+      isBombPlantedLive: false,
+    };
+  }
+
+  const canShowLiveBombState =
+    !input.isRoundOver && !input.isDefusedLive && !input.isExplodedLive;
+
+  const isActivelyDefusing =
+    input.isPreviewDefusing || (canShowLiveBombState && input.isDefusing);
+  const isActivelyPlanting =
+    !isActivelyDefusing &&
+    (input.isPreviewPlanting || (canShowLiveBombState && input.isPlanting));
+  const isBombPlantedLive =
+    canShowLiveBombState &&
+    (input.isPlanted || input.isDefusing || input.isPreviewDefusing);
+
+  return {
+    isActivelyPlanting,
+    isActivelyDefusing,
+    isBombPlantedLive,
+  };
+}
+

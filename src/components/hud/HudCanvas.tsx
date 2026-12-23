@@ -208,7 +208,9 @@ export function HudCanvas({
     : normalizedHud.round.phase;
   const effectiveMapPhaseFor1v1 = isDemoModeActive ? 'live' : live.map.phase;
   const is1v1LayoutDisabled =
-    hudMode === 'REPLAY' || displayedScene !== 'IN_GAME_HUD';
+    hudMode === 'REPLAY' ||
+    displayedScene !== 'IN_GAME_HUD' ||
+    !(overlayFlags.auto1v1Mode ?? true);
 
   const nextClutch1v1Target = resolveClutch1v1LatchState({
     previousLatch: clutch1v1Latch,

@@ -862,6 +862,7 @@ export const DEFAULT_OVERLAY_FLAGS: OverlayFlags = {
   focusedPlaceholderFallback: 'SILHOUETTE',
   mapsPanelLogoMode: 'ORIGINAL',
   scoreboardNoTagMode: false,
+  auto1v1Mode: true,
   showVetoBar: true,
   showLowerThird: false,
   lowerThirdHeadline: '',
@@ -962,6 +963,7 @@ export function sanitizeOverlayFlags(raw?: Partial<OverlayFlags> | null): Overla
         : 'SILHOUETTE',
     mapsPanelLogoMode: normalizeLogoColorMode(raw?.mapsPanelLogoMode),
     scoreboardNoTagMode: Boolean(raw?.scoreboardNoTagMode),
+    auto1v1Mode: raw?.auto1v1Mode ?? true,
     showVetoBar: raw?.showVetoBar ?? DEFAULT_OVERLAY_FLAGS.showVetoBar,
     showLowerThird: raw?.showLowerThird ?? DEFAULT_OVERLAY_FLAGS.showLowerThird,
     lowerThirdHeadline:

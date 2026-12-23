@@ -4,7 +4,9 @@ import {
   buildWingCalloutLayerStack,
   computeWingCalloutLayerSlideStyle,
   isHigherWingCalloutActive,
+  resolveActiveBombWingStates,
   resolveNextWingCalloutLayerPhase,
+  resolveRoundWinWings,
   WING_CALLOUT_LAYER_ORDER,
   WING_CALLOUT_LAYER_Z_INDEX,
 } from './wingCalloutLayers';
@@ -177,3 +179,205 @@ test('Tactical timeout layer renders TACTICAL TIMEOUT / USED X/X and takes prior
     'translate3d(100%, 0, 0)',
   );
 });
+
+test('resolveRoundWinWings enforces single-wing exclusivity on defuse, explosion, side swap, and conflicts', () => {
+  // Normal defuse (left=CT, right=T)
+  assert.deepEqual(
+    resolveRoundWinWings({
+      leftTeamSide: 'CT',
+      rightTeamSide: 'T',
+      isMatchEndHold: false,
+      isMatchEndRetracting: false,
+      isMatchEndBanner: false,
+      matchEndRoundWinSide: null,
+      previewRoundWinSide: null,
+      isRoundOver: true,
+      winTeam: 'CT',
+      isDefusedLive: true,
+      isExplodedLive: false,
+      winReason: 'bomb_defused',
+    }),
+    {
+      winningWing: 'left',
+      winningTeamSide: 'CT',
+      leftWinsRound: true,
+      rightWinsRound: false,
+    },
+  );
+
+  // Defuse after halftime side swap (left=T, right=CT)
+  assert.deepEqual(
+    resolveRoundWinWings({
+      leftTeamSide: 'T',
+      rightTeamSide: 'CT',
+      isMatchEndHold: false,
+      isMatchEndRetracting: false,
+      isMatchEndBanner: false,
+      matchEndRoundWinSide: null,
+      previewRoundWinSide: null,
+      isRoundOver: true,
+      winTeam: 'CT',
+      isDefusedLive: true,
+      isExplodedLive: false,
+      winReason: 'bomb_defused',
+    }),
+    {
+      winningWing: 'right',
+      winningTeamSide: 'CT',
+      leftWinsRound: false,
+      rightWinsRound: true,
+    },
+  );
+
+  // Regression: bomb defused while stale winTeam === 'T' MUST NOT slide out both wings
+  const defusedVsStaleT = resolveRoundWinWings({
+    leftTeamSide: 'CT',
+    rightTeamSide: 'T',
+    isMatchEndHold: false,
+    isMatchEndRetracting: false,
+    isMatchEndBanner: false,
+    matchEndRoundWinSide: null,
+    previewRoundWinSide: null,
+    isRoundOver: true,
+    winTeam: 'T',
+    isDefusedLive: true,
+    isExplodedLive: false,
+    winReason: undefined,
+  });
+  assert.equal(defusedVsStaleT.leftWinsRound && defusedVsStaleT.rightWinsRound, false);
+  assert.deepEqual(defusedVsStaleT, {
+    winningWing: 'left',
+    winningTeamSide: 'CT',
+    leftWinsRound: true,
+    rightWinsRound: false,
+  });
+
+  // Regression: bomb exploded while stale winTeam === 'CT' MUST NOT slide out both wings
+  const explodedVsStaleCt = resolveRoundWinWings({
+    leftTeamSide: 'CT',
+    rightTeamSide: 'T',
+    isMatchEndHold: false,
+    isMatchEndRetracting: false,
+    isMatchEndBanner: false,
+    matchEndRoundWinSide: null,
+    previewRoundWinSide: null,
+    isRoundOver: true,
+    winTeam: 'CT',
+    isDefusedLive: false,
+    isExplodedLive: true,
+    winReason: 'bomb_exploded',
+  });
+  assert.equal(explodedVsStaleCt.leftWinsRound && explodedVsStaleCt.rightWinsRound, false);
+  assert.deepEqual(explodedVsStaleCt, {
+    winningWing: 'right',
+    winningTeamSide: 'T',
+    leftWinsRound: false,
+    rightWinsRound: true,
+  });
+
+  // Regression: conflicting simultaneous defused + exploded flags without winTeam resolve cleanly to neither
+  const bothBombFlags = resolveRoundWinWings({
+    leftTeamSide: 'CT',
+    rightTeamSide: 'T',
+    isMatchEndHold: false,
+    isMatchEndRetracting: false,
+    isMatchEndBanner: false,
+    matchEndRoundWinSide: null,
+    previewRoundWinSide: null,
+    isRoundOver: false,
+    winTeam: null,
+    isDefusedLive: true,
+    isExplodedLive: true,
+  });
+  assert.deepEqual(bothBombFlags, {
+    winningWing: null,
+    winningTeamSide: null,
+    leftWinsRound: false,
+    rightWinsRound: false,
+  });
+
+  // Regression: preview round win overrides opposite live winner instead of lighting both wings
+  assert.deepEqual(
+    resolveRoundWinWings({
+      leftTeamSide: 'CT',
+      rightTeamSide: 'T',
+      isMatchEndHold: false,
+      isMatchEndRetracting: false,
+      isMatchEndBanner: false,
+      matchEndRoundWinSide: null,
+      previewRoundWinSide: 'left',
+      isRoundOver: true,
+      winTeam: 'T',
+      isDefusedLive: false,
+      isExplodedLive: true,
+    }),
+    {
+      winningWing: 'left',
+      winningTeamSide: 'CT',
+      leftWinsRound: true,
+      rightWinsRound: false,
+    },
+  );
+
+  // Defensive guard: malformed identical left/right sides still trigger at most one wing
+  const sameSide = resolveRoundWinWings({
+    leftTeamSide: 'CT',
+    rightTeamSide: 'CT',
+    isMatchEndHold: false,
+    isMatchEndRetracting: false,
+    isMatchEndBanner: false,
+    matchEndRoundWinSide: null,
+    previewRoundWinSide: null,
+    isRoundOver: true,
+    winTeam: 'CT',
+    isDefusedLive: true,
+    isExplodedLive: false,
+  });
+  assert.equal(sameSide.leftWinsRound && sameSide.rightWinsRound, false);
+  assert.equal(sameSide.winningWing, 'left');
+});
+
+test('resolveActiveBombWingStates prevents planting/defusing dual wings and suppresses them during round wins', () => {
+  // Round win callout (including preview) suppresses both planting and defusing wings
+  assert.deepEqual(
+    resolveActiveBombWingStates({
+      isMatchEndActive: false,
+      hasRoundWinCallout: true,
+      isRoundOver: false,
+      isDefusedLive: false,
+      isExplodedLive: false,
+      isPreviewPlanting: true,
+      isPreviewDefusing: true,
+      isPlanting: true,
+      isPlanted: true,
+      isDefusing: true,
+    }),
+    {
+      isActivelyPlanting: false,
+      isActivelyDefusing: false,
+      isBombPlantedLive: false,
+    },
+  );
+
+  // Simultaneous planting + defusing resolves exclusively to defusing
+  assert.deepEqual(
+    resolveActiveBombWingStates({
+      isMatchEndActive: false,
+      hasRoundWinCallout: false,
+      isRoundOver: false,
+      isDefusedLive: false,
+      isExplodedLive: false,
+      isPreviewPlanting: true,
+      isPreviewDefusing: false,
+      isPlanting: false,
+      isPlanted: true,
+      isDefusing: true,
+    }),
+    {
+      isActivelyPlanting: false,
+      isActivelyDefusing: true,
+      isBombPlantedLive: true,
+    },
+  );
+});
+

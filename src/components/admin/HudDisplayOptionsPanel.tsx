@@ -167,6 +167,43 @@ export function HudDisplayOptionsPanel({
         </div>
       </div>
 
+      {/* 1v1 Auto-Switch Mode */}
+      <div className={compact ? 'pt-2 border-t border-slate-200 space-y-2' : 'space-y-1.5'}>
+        <div>
+          <span className="block text-xs font-medium text-[#0F172A]">1v1 Auto-Switch Mode</span>
+          {!compact && (
+            <span className="block text-[11px] text-slate-500 mt-0.5">
+              Automatically transition left and right player cards into the dedicated 1v1 clutch layout.
+            </span>
+          )}
+        </div>
+        <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100/80 border border-slate-200 rounded-lg">
+          {(
+            [
+              { value: true, id: 'on', label: ui.common.on },
+              { value: false, id: 'off', label: ui.common.off },
+            ] as const
+          ).map((opt) => {
+            const active = (overlayFlags.auto1v1Mode ?? true) === opt.value;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                data-testid={`${testIdPrefix}auto-1v1-mode-${opt.id}`}
+                onClick={() => updateOverlayFlags({ auto1v1Mode: opt.value })}
+                className={`py-1.5 px-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                  active
+                    ? 'bg-[#0284C7] text-white shadow-xs'
+                    : 'text-slate-600 hover:text-[#0F172A]'
+                }`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       {/* Killfeed Team Tags */}
       <div className={compact ? 'pt-2 border-t border-slate-200 space-y-2' : 'space-y-1.5'}>
         <div>

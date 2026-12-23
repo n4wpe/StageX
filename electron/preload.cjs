@@ -7,6 +7,15 @@ contextBridge.exposeInMainWorld('stagexDesktop', {
   platform: process.platform,
   getServerInfo: () => ipcRenderer.invoke('stagex:get-server-info'),
   openHudWindow: (routePath) => ipcRenderer.invoke('stagex:open-hud-window', routePath),
+  toggleHudOverlay: (routePath) => ipcRenderer.invoke('stagex:toggle-hud-overlay', routePath),
+  getHudOverlayState: () => ipcRenderer.invoke('stagex:get-hud-overlay-state'),
+  onHudOverlayStateChange: (callback) => {
+    const handler = (_event, state) => callback(state);
+    ipcRenderer.on('stagex:hud-overlay-state', handler);
+    return () => {
+      ipcRenderer.removeListener('stagex:hud-overlay-state', handler);
+    };
+  },
   copyObsHudUrl: () => ipcRenderer.invoke('stagex:copy-obs-hud-url'),
   openDataFolder: () => ipcRenderer.invoke('stagex:open-data-folder'),
   installGsiConfig: () => ipcRenderer.invoke('stagex:install-gsi-config'),

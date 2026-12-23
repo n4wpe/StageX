@@ -14,6 +14,7 @@ import type {
 import type { NormalizedPlayer } from '../../utils/gsiDataHandler';
 import {
   resolvePlayerUtilityLoadout,
+  resolvePlayerZeusState,
   resolveSidebarGrenadeActiveState,
   resolveSidebarWeaponSlots,
   resolveTeamUtilityHeaderTotals,
@@ -253,7 +254,7 @@ const ZERO_METRIC_TRIM_STYLE: React.CSSProperties = {
 /**
  * Circular pure white crosshair reticle (StageX custom inline SVG)
  * enclosing the bold round-kill count (1..5) mathematically dead-middle inside the ring,
- * anchored at 153.3px from the row outer edge on both living and dead player cards.
+ * anchored on the bottom economy row (Row 3) inner edge on both living and dead player cards.
  */
 const RoundKillsCrosshairBadge: React.FC<{ count: number; steamId64: string }> = ({
   count,
@@ -264,15 +265,15 @@ const RoundKillsCrosshairBadge: React.FC<{ count: number; steamId64: string }> =
     data-round-kills={count}
     aria-label={`${count} kills this round`}
     style={{
-      width: '24px',
-      height: '24px',
+      width: '22px',
+      height: '22px',
       boxShadow: 'none',
     }}
     className="relative inline-flex shrink-0 items-center justify-center select-none"
   >
     <InRoundKillCrosshairRing
       color="#FFFFFF"
-      sizePx={24}
+      sizePx={22}
       className="pointer-events-none absolute inset-0"
     />
     <span
@@ -472,6 +473,7 @@ export const SidePlayerBar = React.memo(function SidePlayerBar({
     player.weapons,
     player.activeWeapon,
   );
+  const zeusState = resolvePlayerZeusState(player.weapons, player.activeWeapon);
   const grenadeActive = resolveSidebarGrenadeActiveState(player.activeWeapon);
 
   const utilityLoadout = resolvePlayerUtilityLoadout(player.utility, player.weapons);
@@ -495,7 +497,7 @@ export const SidePlayerBar = React.memo(function SidePlayerBar({
   const roundKills = Math.max(0, Math.round(player.roundKills ?? 0));
   const showRoundKills = roundKills > 0;
   const hasObjectiveItem = (isCt && player.hasDefuseKit) || (!isCt && player.hasBomb);
-  const activeAliasWidthPx = player.isAlive ? 102.6 : showRoundKills ? 83 : 142;
+  const activeAliasWidthPx = player.isAlive ? 122 : 142;
 
   const rowHeightPx = replayMinimalMode
     ? SIDEBAR_REPLAY_ROW_HEIGHT_PX
@@ -717,6 +719,34 @@ export const SidePlayerBar = React.memo(function SidePlayerBar({
               className="pointer-events-none absolute inset-0 z-10"
             />
           )}
+          {/* Zeus x27 (Taser) Corner Badge inside player avatar frame */}
+          {player.isAlive && zeusState.hasZeus && (
+            <div
+              data-testid={`player-zeus-badge-${player.steamId64}`}
+              data-active={String(zeusState.isZeusActive)}
+              aria-label="Carrying Zeus x27"
+              style={{
+                opacity: zeusState.isZeusActive ? 1 : 0.62,
+                transition: `opacity ${eliminationCurve}`,
+                ...(isLeft ? { right: '4px' } : { left: '4px' }),
+              }}
+              className="pointer-events-none absolute bottom-[4px] z-20 flex h-[15px] w-[19px] items-center justify-center drop-shadow-[0_1px_2px_rgba(0,0,0,0.92)]"
+            >
+              <UploadedWeaponIcon
+                weaponKey="zeusx27"
+                isActive={zeusState.isZeusActive}
+                flipHorizontal={!isLeft}
+                style={{
+                  maxWidth: '19px',
+                  maxHeight: '15px',
+                  width: 'auto',
+                  height: 'auto',
+                  objectFit: 'contain',
+                  display: 'block',
+                }}
+              />
+            </div>
+          )}
         </div>
 
         {/* UNIFIED SYMMETRICAL 3-ROW PLAYER BAR (289px x 86.5px alive <-> 220px x 86.5px dead)
@@ -824,7 +854,7 @@ export const SidePlayerBar = React.memo(function SidePlayerBar({
 
             <div className="relative z-10 flex h-full w-full items-center overflow-visible">
               {/* Outer-Edge HP (fixed 32px column) + Player Name (flush-left on Left Team, flush-right on Right Team across BOTH living and dead cards; unclipped descenders at line-height: 1.15).
-                  Clears the 153.3px Round Kill badge / 185px primary weapon on living cards and clears the 65x86 dead skull column on dead cards. */}
+                  Clears the 185px primary weapon on living cards and clears the 65x86 dead skull column on dead cards. */}
               <div
                 data-testid={`player-name-zone-${player.steamId64}`}
                 data-alive={String(player.isAlive)}
@@ -833,8 +863,8 @@ export const SidePlayerBar = React.memo(function SidePlayerBar({
                   position: 'absolute',
                   top: 0,
                   bottom: 0,
-                  width: !player.isAlive ? (showRoundKills ? '152px' : '100%') : showRoundKills ? '164px' : '185px',
-                  maxWidth: !player.isAlive ? (showRoundKills ? '152px' : '100%') : showRoundKills ? '164px' : '185px',
+                  width: !player.isAlive ? '100%' : '185px',
+                  maxWidth: !player.isAlive ? '100%' : '185px',
                   justifyContent: isLeft ? 'flex-start' : 'flex-end',
                   overflowX: 'clip',
                   overflowY: 'visible',
@@ -842,12 +872,12 @@ export const SidePlayerBar = React.memo(function SidePlayerBar({
                     ? {
                         left: 0,
                         paddingLeft: player.isAlive ? '18px' : '65px',
-                        paddingRight: !player.isAlive ? (showRoundKills ? '4px' : '12px') : '4px',
+                        paddingRight: !player.isAlive ? '12px' : '4px',
                       }
                     : {
                         right: 0,
                         paddingRight: player.isAlive ? '18px' : '65px',
-                        paddingLeft: !player.isAlive ? (showRoundKills ? '4px' : '12px') : '4px',
+                        paddingLeft: !player.isAlive ? '12px' : '4px',
                       }),
                 }}
                 className="flex shrink-0 flex-row items-center"
@@ -931,23 +961,6 @@ export const SidePlayerBar = React.memo(function SidePlayerBar({
                   </span>
                 )}
               </div>
-
-              {/* Round-Kills Crosshair Badge at 153.3px from row outer edge (visible on both alive and dead cards) */}
-              {showRoundKills && (
-                <div
-                  data-testid={`player-round-kills-slot-${player.steamId64}`}
-                  style={{
-                    position: 'absolute',
-                    top: '50%',
-                    transform: 'translateY(-50%)',
-                    opacity: 1,
-                    ...(isLeft ? { left: '153.3px' } : { right: '153.3px' }),
-                  }}
-                  className="pointer-events-none z-20 flex items-center justify-center"
-                >
-                  <RoundKillsCrosshairBadge count={roundKills} steamId64={player.steamId64} />
-                </div>
-              )}
 
               {/* Fixed 102×25px Primary Weapon Boundary locked at 185px from row outer edge,
                   aligned toward the player name side:
@@ -1288,7 +1301,9 @@ export const SidePlayerBar = React.memo(function SidePlayerBar({
                     position: 'absolute',
                     top: '50%',
                     transform: 'translateY(-50%)',
-                    ...(isLeft ? { left: '166px' } : { right: '166px' }),
+                    ...(isLeft
+                      ? { left: showRoundKills ? '126px' : '166px' }
+                      : { right: showRoundKills ? '126px' : '166px' }),
                     fontFamily: "var(--stagex-hud-font-legend, 'Legend', 'Calps Sans', ui-sans-serif, sans-serif)",
                     fontWeight: 400,
                     color: '#B9B9BB',
@@ -1315,6 +1330,23 @@ export const SidePlayerBar = React.memo(function SidePlayerBar({
                 >
                   -{formatMoneyUsd(roundSpent)}
                 </span>
+              )}
+
+              {/* Round-Kills Crosshair Badge moved to bottom economy row (Row 3) inner edge to clear long player IDs */}
+              {showRoundKills && (
+                <div
+                  data-testid={`player-round-kills-slot-${player.steamId64}`}
+                  style={{
+                    position: 'absolute',
+                    top: '50%',
+                    transform: 'translateY(-50%)',
+                    opacity: 1,
+                    ...(isLeft ? { right: '12px' } : { left: '12px' }),
+                  }}
+                  className="pointer-events-none z-20 flex items-center justify-center"
+                >
+                  <RoundKillsCrosshairBadge count={roundKills} steamId64={player.steamId64} />
+                </div>
               )}
 
             </div>

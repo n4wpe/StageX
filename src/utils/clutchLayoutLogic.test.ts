@@ -179,3 +179,15 @@ test('1v1 scenario coordinates enforce 40px edge margin, 399px bottom margin, 29
   assert.equal(leftOffsets.camTopPx, 95.6);
   assert.equal(leftOffsets.camBottomViewportPx, 221);
 });
+
+test('1v1 scenario stays inactive when auto1v1Mode disables clutch layout', () => {
+  const result = resolveClutch1v1LatchState({
+    previousLatch: INACTIVE_CLUTCH_1V1_LATCH,
+    leftPlayers: makeRoster('ct', [2]),
+    rightPlayers: makeRoster('t', [4]),
+    mapPhase: 'live',
+    roundPhase: 'live',
+    disabled: true,
+  });
+  assert.deepEqual(result, INACTIVE_CLUTCH_1V1_LATCH);
+});

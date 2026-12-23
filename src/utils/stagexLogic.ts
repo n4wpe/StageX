@@ -1156,6 +1156,18 @@ export function parseRawGsiPayload(
     return nowMs - elapsedSec * 1000;
   };
 
+  const nextCtScore = Math.round(parseGsiNumber(raw.map?.team_ct?.score, prevTelemetry.map.ctScore));
+  const nextTScore = Math.round(parseGsiNumber(raw.map?.team_t?.score, prevTelemetry.map.tScore));
+  const incomingMapRound = Math.round(parseGsiNumber(raw.map?.round, prevTelemetry.map.round));
+  const isFreshMatchReset = nextCtScore === 0 && nextTScore === 0 && !raw.map?.round_wins;
+  const isRoundNumberChanged = incomingMapRound !== prevTelemetry.map.round;
+
+  const shouldClearStaleEndBomb =
+    !incomingBomb &&
+    roundPhase === 'live' &&
+    (prevTelemetry.round.bombState === 'defused' ||
+      prevTelemetry.round.bombState === 'exploded');
+
   if (incomingBomb === 'planting') {
     bombState = 'planting';
     bombPlantedAtMs = null;
@@ -1196,7 +1208,12 @@ export function parseRawGsiPayload(
   } else if (
     incomingBomb === 'carried' ||
     incomingBomb === 'dropped' ||
-    roundPhase === 'freezetime'
+    roundPhase === 'freezetime' ||
+    mapPhase === 'warmup' ||
+    isMapChanged ||
+    isFreshMatchReset ||
+    (isRoundNumberChanged && roundPhase !== 'over') ||
+    shouldClearStaleEndBomb
   ) {
     bombState = null;
     bombPlantedAtMs = null;
@@ -1258,11 +1275,6 @@ export function parseRawGsiPayload(
     }
   }
 
-  const nextCtScore = Math.round(parseGsiNumber(raw.map?.team_ct?.score, prevTelemetry.map.ctScore));
-  const nextTScore = Math.round(parseGsiNumber(raw.map?.team_t?.score, prevTelemetry.map.tScore));
-  const incomingMapRound = Math.round(parseGsiNumber(raw.map?.round, prevTelemetry.map.round));
-  const isFreshMatchReset = nextCtScore === 0 && nextTScore === 0 && !raw.map?.round_wins;
-  const isRoundNumberChanged = incomingMapRound !== prevTelemetry.map.round;
   const shouldClearRoundStats =
     roundPhase === 'freezetime' ||
     mapPhase === 'warmup' ||
@@ -1639,8 +1651,18 @@ export function parseRawGsiPayload(
     });
   }
 
+  const shouldClearPrevWinTeam =
+    roundPhase === 'live' ||
+    roundPhase === 'freezetime' ||
+    mapPhase === 'warmup' ||
+    isMapChanged ||
+    isFreshMatchReset ||
+    (isRoundNumberChanged && roundPhase !== 'over') ||
+    (bombState === 'defused' && prevTelemetry.round.winTeam === 'T') ||
+    (bombState === 'exploded' && prevTelemetry.round.winTeam === 'CT');
+
   const nextWinTeam =
-    raw.round?.win_team ?? (roundPhase === 'live' ? null : prevTelemetry.round.winTeam);
+    raw.round?.win_team ?? (shouldClearPrevWinTeam ? null : prevTelemetry.round.winTeam);
 
   const prevTotalCompleted = prevTelemetry.map.ctScore + prevTelemetry.map.tScore;
   const nextTotalCompleted = nextCtScore + nextTScore;
@@ -7524,19 +7546,52 @@ export function resolveRoundWinWingState(
   const isWarmup = input.mapPhase === 'warmup';
   const isFreezetime = input.roundPhase === 'freezetime';
   const hasWinTeam = input.winTeam === 'CT' || input.winTeam === 'T';
+  const normalizedReason = (input.winReason ?? '').trim().toLowerCase();
 
   const isRoundOver = !isWarmup && input.roundPhase === 'over' && hasWinTeam;
-  const isDefused =
+  if (isWarmup || isFreezetime) {
+    return {
+      isRoundOver,
+      isDefusedLive: false,
+      isExplodedLive: false,
+    };
+  }
+
+  let isDefusedLive =
     input.bombState === 'defused' ||
-    (input.roundPhase === 'over' && input.winReason === 'bomb_defused');
-  const isExploded =
+    (input.roundPhase === 'over' && normalizedReason === 'bomb_defused');
+  let isExplodedLive =
     input.bombState === 'exploded' ||
-    (input.roundPhase === 'over' && input.winReason === 'bomb_exploded');
+    (input.roundPhase === 'over' && normalizedReason === 'bomb_exploded');
+
+  // Reconcile conflicting bomb/winTeam/winReason signals so both teams can never win at once.
+  if (isRoundOver && normalizedReason === 'bomb_defused') {
+    isDefusedLive = true;
+    isExplodedLive = false;
+  } else if (isRoundOver && normalizedReason === 'bomb_exploded') {
+    isDefusedLive = false;
+    isExplodedLive = true;
+  } else if (isRoundOver && input.winTeam === 'CT' && isExplodedLive) {
+    isExplodedLive = false;
+  } else if (isRoundOver && input.winTeam === 'T' && isDefusedLive) {
+    isDefusedLive = false;
+  }
+
+  if (isDefusedLive && isExplodedLive) {
+    if (input.bombState === 'defused') {
+      isExplodedLive = false;
+    } else if (input.bombState === 'exploded') {
+      isDefusedLive = false;
+    } else {
+      isDefusedLive = false;
+      isExplodedLive = false;
+    }
+  }
 
   return {
     isRoundOver,
-    isDefusedLive: !isWarmup && !isFreezetime && isDefused,
-    isExplodedLive: !isWarmup && !isFreezetime && isExploded,
+    isDefusedLive,
+    isExplodedLive,
   };
 }
 

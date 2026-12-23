@@ -87,6 +87,7 @@ interface HudDisplayDraft {
   radarAutoZoom: boolean;
   radarAutoZoomMax: number;
   scoreboardNoTagMode: boolean;
+  auto1v1Mode: boolean;
   showKillfeedTeamTags: boolean;
   playerAvatarFallback: 'SILHOUETTE' | 'TEAM_LOGO';
   focusedPlaceholderFallback: 'SILHOUETTE' | 'TEAM_LOGO' | 'TRANSPARENT';
@@ -131,6 +132,7 @@ function pickHudDisplayDraft(flags: OverlayFlags): HudDisplayDraft {
         ? flags.radarAutoZoomMax
         : 1.85,
     scoreboardNoTagMode: Boolean(flags.scoreboardNoTagMode),
+    auto1v1Mode: flags.auto1v1Mode ?? true,
     showKillfeedTeamTags: flags.showKillfeedTeamTags ?? true,
     playerAvatarFallback: flags.playerAvatarFallback ?? 'SILHOUETTE',
     focusedPlaceholderFallback: flags.focusedPlaceholderFallback ?? 'SILHOUETTE',
@@ -322,6 +324,7 @@ export function SettingsPage({
     overlayFlags.radarAutoZoom,
     overlayFlags.radarAutoZoomMax,
     overlayFlags.scoreboardNoTagMode,
+    overlayFlags.auto1v1Mode,
     overlayFlags.showKillfeedTeamTags,
     overlayFlags.playerAvatarFallback,
     overlayFlags.focusedPlaceholderFallback,

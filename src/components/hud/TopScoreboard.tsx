@@ -41,7 +41,9 @@ import {
   buildWingCalloutLayerStack,
   computeWingCalloutLayerSlideStyle,
   isHigherWingCalloutActive,
+  resolveActiveBombWingStates,
   resolveNextWingCalloutLayerPhase,
+  resolveRoundWinWings,
   WING_CALLOUT_LAYER_ORDER,
   WING_CALLOUT_LAYER_Z_INDEX,
   type WingCalloutKind,
@@ -1933,35 +1935,40 @@ export const TopScoreboard: React.FC<TopScoreboardProps> = ({
       : null
     : null;
 
-  const leftWinsRound = isMatchEndHold
-    ? matchEndRoundWinSide === 'left'
-    : isMatchEndRetracting || isMatchEndBanner
-    ? false
-    : isPreviewRoundWinLeft ||
-      (isRoundOver && live.round.winTeam === leftTeam.side) ||
-      (isDefusedLive && leftTeam.side === 'CT') ||
-      (isExplodedLive && leftTeam.side === 'T');
-  const rightWinsRound = isMatchEndHold
-    ? matchEndRoundWinSide === 'right'
-    : isMatchEndRetracting || isMatchEndBanner
-    ? false
-    : isPreviewRoundWinRight ||
-      (isRoundOver && live.round.winTeam === rightTeam.side) ||
-      (isDefusedLive && rightTeam.side === 'CT') ||
-      (isExplodedLive && rightTeam.side === 'T');
+  const previewRoundWinSide: 'left' | 'right' | null = isPreviewRoundWinLeft
+    ? 'left'
+    : isPreviewRoundWinRight
+    ? 'right'
+    : null;
 
-  const isActivelyPlanting =
-    !isMatchEndActive &&
-    (isPreviewPlanting || (isPlanting && !isRoundOver && !isDefusedLive && !isExplodedLive));
-  const isActivelyDefusing =
-    !isMatchEndActive &&
-    (isPreviewDefusing || (isDefusing && !isRoundOver && !isDefusedLive && !isExplodedLive));
-  const isBombPlantedLive =
-    !isMatchEndActive &&
-    (isPlanted || isDefusing || isPreviewDefusing) &&
-    !isRoundOver &&
-    !isDefusedLive &&
-    !isExplodedLive;
+  const { leftWinsRound, rightWinsRound } = resolveRoundWinWings({
+    leftTeamSide: leftTeam.side,
+    rightTeamSide: rightTeam.side,
+    isMatchEndHold,
+    isMatchEndRetracting,
+    isMatchEndBanner,
+    matchEndRoundWinSide,
+    previewRoundWinSide,
+    isRoundOver,
+    winTeam: live.round.winTeam,
+    isDefusedLive,
+    isExplodedLive,
+    winReason: live.round.winReason,
+  });
+
+  const { isActivelyPlanting, isActivelyDefusing, isBombPlantedLive } =
+    resolveActiveBombWingStates({
+      isMatchEndActive,
+      hasRoundWinCallout: Boolean(leftWinsRound || rightWinsRound),
+      isRoundOver,
+      isDefusedLive,
+      isExplodedLive,
+      isPreviewPlanting,
+      isPreviewDefusing,
+      isPlanting,
+      isPlanted,
+      isDefusing,
+    });
 
   const isPreviewPointCallout =
     !isMatchEndActive && Boolean(overlayFlags.testMatchPointPreview);

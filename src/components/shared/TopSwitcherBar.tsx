@@ -9,6 +9,7 @@ import {
   FolderKanban,
   Globe,
   HelpCircle,
+  Layers,
   Map,
   Monitor,
   Palette,
@@ -234,6 +235,8 @@ export function TopSwitcherBar({
   const [isForcingObsSync, setIsForcingObsSync] = useState(false);
   const [confirmClearAllDb, setConfirmClearAllDb] = useState(false);
   const [isClearingAllDb, setIsClearingAllDb] = useState(false);
+  const [overlayWindowOpen, setOverlayWindowOpen] = useState(false);
+  const [isTogglingOverlay, setIsTogglingOverlay] = useState(false);
   const [dbFeedback, setDbFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const importInputRef = useRef<HTMLInputElement | null>(null);
   const profileMenuRef = useRef<HTMLDivElement | null>(null);
@@ -258,6 +261,57 @@ export function TopSwitcherBar({
     document.addEventListener('mousedown', handleOutsideClick);
     return () => document.removeEventListener('mousedown', handleOutsideClick);
   }, [profileMenuOpen, langMenuOpen]);
+
+  useEffect(() => {
+    const bridge = window.stagexDesktop;
+    if (!bridge?.getHudOverlayState || !bridge?.onHudOverlayStateChange) return undefined;
+    let active = true;
+    void bridge
+      .getHudOverlayState()
+      .then((state) => {
+        if (active) setOverlayWindowOpen(Boolean(state?.isOpen));
+      })
+      .catch(() => {
+        // Ignore bridge init errors
+      });
+    const unsubscribe = bridge.onHudOverlayStateChange((state) => {
+      setOverlayWindowOpen(Boolean(state?.isOpen));
+    });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, []);
+
+  const handleToggleHudOverlay = async () => {
+    if (isTogglingOverlay) return;
+    const bridge = window.stagexDesktop;
+    if (!bridge?.toggleHudOverlay) {
+      setDbFeedback({
+        kind: 'err',
+        text: 'In-game overlay requires StageX Desktop (.exe). For OBS, use /hud?obs=true.',
+      });
+      return;
+    }
+    setIsTogglingOverlay(true);
+    try {
+      const next = await bridge.toggleHudOverlay('/hud?obs=true&overlay=true');
+      setOverlayWindowOpen(Boolean(next?.isOpen));
+      setDbFeedback({
+        kind: 'ok',
+        text: next?.isOpen
+          ? 'In-game HUD overlay opened (click-through, always on top).'
+          : 'In-game HUD overlay closed.',
+      });
+    } catch {
+      setDbFeedback({
+        kind: 'err',
+        text: 'Failed to toggle in-game HUD overlay.',
+      });
+    } finally {
+      setIsTogglingOverlay(false);
+    }
+  };
 
   const handleOpenProfilesManager = () => {
     setProfileMenuOpen(false);
@@ -704,6 +758,47 @@ export function TopSwitcherBar({
               </div>
             </div>
           )}
+
+          {/* One-Click In-Game Transparent HUD Overlay Toggle (Electron Desktop) */}
+          <button
+            type="button"
+            data-testid="toggle-hud-overlay-btn"
+            aria-pressed={overlayWindowOpen}
+            disabled={isTogglingOverlay}
+            onClick={() => void handleToggleHudOverlay()}
+            title={
+              overlayWindowOpen
+                ? 'Close transparent always-on-top in-game HUD overlay (Ctrl+Shift+O)'
+                : 'Open transparent always-on-top click-through HUD overlay over CS2 (Ctrl+Shift+O)'
+            }
+            className={`w-full flex items-center rounded-md border text-[11px] font-semibold transition-colors cursor-pointer disabled:opacity-60 ${
+              isCollapsed ? 'justify-center p-1.5' : 'justify-between gap-1.5 px-2 py-1.5'
+            } ${
+              overlayWindowOpen
+                ? 'bg-emerald-600 border-emerald-600 text-white hover:bg-emerald-700'
+                : 'bg-[#0F172A] border-[#0F172A] text-white hover:bg-slate-800'
+            }`}
+          >
+            <span className="flex items-center gap-1.5 min-w-0">
+              <Layers className="w-3.5 h-3.5 shrink-0" />
+              {!isCollapsed && (
+                <span className="truncate">
+                  {overlayWindowOpen ? 'Close HUD Overlay' : 'Open HUD Overlay'}
+                </span>
+              )}
+            </span>
+            {!isCollapsed && (
+              <span
+                className={`text-[9px] font-mono-tabular font-bold uppercase px-1 py-0.5 rounded shrink-0 ${
+                  overlayWindowOpen
+                    ? 'bg-white/20 text-white'
+                    : 'bg-white/15 text-slate-200'
+                }`}
+              >
+                {overlayWindowOpen ? 'ON' : 'BETA'}
+              </span>
+            )}
+          </button>
 
           {/* Active CS Version Quick Switcher */}
           {onOpenCsVersionModal && (

@@ -189,6 +189,34 @@ export function resolveSidebarGrenadeActiveState(
   };
 }
 
+export interface PlayerZeusState {
+  hasZeus: boolean;
+  isZeusActive: boolean;
+}
+
+/**
+ * Detects whether a player carries a Zeus x27 (`weapon_taser` / `taser` / `zeusx27`)
+ * and whether it is currently drawn as the active weapon.
+ */
+export function resolvePlayerZeusState(
+  weapons: readonly string[] | undefined | null,
+  activeWeapon: string | undefined | null,
+): PlayerZeusState {
+  const cleanActive = resolveVpkIconFilename(activeWeapon || '');
+  const isZeusKey = (key: string) =>
+    key === 'zeusx27' || key === 'taser' || key === 'zeus';
+  const isZeusActive = isZeusKey(cleanActive);
+  const hasZeus =
+    isZeusActive ||
+    Boolean(
+      weapons?.some((rawW) => {
+        const clean = resolveVpkIconFilename(rawW);
+        return isZeusKey(clean);
+      }),
+    );
+  return { hasZeus, isZeusActive };
+}
+
 /**
  * Counts a player's exact carried utility items while strictly distinguishing
  * T-side Molotov (`molotov` / `weapon_molotov`) from CT-side Incendiary

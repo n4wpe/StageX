@@ -35,16 +35,14 @@ const KILLFEED_SLIDE_DURATION_MS = 500;
 const KILLFEED_SLIDE_EASE = HUD_CUBIC_OUT;
 
 const KILLFEED_TEXT_STYLE = {
-  fontFamily: "var(--stagex-hud-font-calps, 'Calps Sans', 'Legend', ui-sans-serif, sans-serif)",
-  fontWeight: 400,
-  fontSize: 'calc(24px * var(--stagex-hud-scale-calps, 1))',
-  lineHeight: 1,
+  fontFamily:
+    'var(--stagex-killfeed-font-stack, "Source Sans 3", "Source Sans Pro", "Source Han Sans SC", "Noto Sans SC", "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif)',
+  fontWeight: 500,
+  fontSize: '20px',
+  lineHeight: 1.15,
   height: 'auto',
   padding: 0,
   margin: 0,
-  textBoxTrim: 'trim-both',
-  textBoxEdge: 'cap alphabetic',
-  textBox: 'trim-both cap alphabetic',
 } as React.CSSProperties;
 
 interface KillfeedModIconProps {
@@ -258,13 +256,14 @@ const KillfeedRow: React.FC<KillfeedRowProps> = React.memo(function KillfeedRow(
             <span
               data-testid="killfeed-killer-name"
               style={{ ...KILLFEED_TEXT_STYLE, color: killerColor }}
-              className="inline-flex max-w-[220px] items-center overflow-hidden font-calps font-normal"
+              className="font-killfeed max-w-[220px] overflow-hidden font-medium"
             >
-              <span className="optical-calps truncate">
+              <span className="truncate leading-[1.15]">
                 {killerTeamTag && (
                   <span
                     style={{
-                      fontFamily: "var(--stagex-hud-font-calps, 'Calps Sans', 'Legend', ui-sans-serif, sans-serif)",
+                      fontFamily:
+                        'var(--stagex-killfeed-font-stack, "Source Sans 3", "Source Sans Pro", "Source Han Sans SC", "Noto Sans SC", "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif)',
                       fontWeight: 700,
                     }}
                     className="font-bold mr-1"
@@ -280,9 +279,9 @@ const KillfeedRow: React.FC<KillfeedRowProps> = React.memo(function KillfeedRow(
               <>
                 <span
                   style={{ ...KILLFEED_TEXT_STYLE, color: 'rgba(255, 255, 255, 0.65)' }}
-                  className="inline-flex items-center font-calps font-normal"
+                  className="font-killfeed font-medium"
                 >
-                  <span className="optical-calps">+</span>
+                  <span className="leading-[1.15]">+</span>
                 </span>
                 {event.flashAssist && (
                   <KillfeedModIcon
@@ -294,13 +293,14 @@ const KillfeedRow: React.FC<KillfeedRowProps> = React.memo(function KillfeedRow(
                 <span
                   data-testid="killfeed-assister-name"
                   style={{ ...KILLFEED_TEXT_STYLE, color: assisterColor }}
-                  className="inline-flex max-w-[200px] items-center overflow-hidden font-calps font-normal"
+                  className="font-killfeed max-w-[200px] overflow-hidden font-medium"
                 >
-                  <span className="optical-calps truncate">
+                  <span className="truncate leading-[1.15]">
                     {assisterTeamTag && (
                       <span
                         style={{
-                          fontFamily: "var(--stagex-hud-font-calps, 'Calps Sans', 'Legend', ui-sans-serif, sans-serif)",
+                          fontFamily:
+                            'var(--stagex-killfeed-font-stack, "Source Sans 3", "Source Sans Pro", "Source Han Sans SC", "Noto Sans SC", "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif)',
                           fontWeight: 700,
                         }}
                         className="font-bold mr-1"
@@ -372,13 +372,14 @@ const KillfeedRow: React.FC<KillfeedRowProps> = React.memo(function KillfeedRow(
         <span
           data-testid="killfeed-victim-name"
           style={{ ...KILLFEED_TEXT_STYLE, color: victimColor }}
-          className="inline-flex max-w-[220px] items-center overflow-hidden font-calps font-normal"
+          className="font-killfeed max-w-[220px] overflow-hidden font-medium"
         >
-          <span className="optical-calps truncate">
+          <span className="truncate leading-[1.15]">
             {victimTeamTag && (
               <span
                 style={{
-                  fontFamily: "var(--stagex-hud-font-calps, 'Calps Sans', 'Legend', ui-sans-serif, sans-serif)",
+                  fontFamily:
+                    'var(--stagex-killfeed-font-stack, "Source Sans 3", "Source Sans Pro", "Source Han Sans SC", "Noto Sans SC", "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif)',
                   fontWeight: 700,
                 }}
                 className="font-bold mr-1"

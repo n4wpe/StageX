@@ -7,6 +7,7 @@ const {
   clipboard,
   dialog,
   ipcMain,
+  screen,
   shell,
 } = require('electron');
 const { spawn } = require('node:child_process');
@@ -21,6 +22,7 @@ const DEV_SERVER_URL = (process.env.STAGEX_DEV_SERVER_URL || '').trim();
 let mainWindow = null;
 let splashWindow = null;
 let hudWindow = null;
+let overlayWindow = null;
 let serverProcess = null;
 let activePort = DEFAULT_PORT;
 let isQuitting = false;
@@ -323,7 +325,7 @@ function createMainWindow() {
     height: 900,
     minWidth: 1024,
     minHeight: 680,
-    title: 'StageX HUD — CS2 Broadcast Director',
+    title: 'StageX HUD 1.0.1 (Open Beta) — CS2 Broadcast Director',
     backgroundColor: '#090C12',
     icon,
     show: false,
@@ -358,6 +360,7 @@ function createMainWindow() {
   });
 
   mainWindow.on('closed', () => {
+    closeHudOverlayWindow();
     mainWindow = null;
   });
 
@@ -399,6 +402,110 @@ function openHudPreviewWindow(routePath = '/hud?obs=true') {
 
   void hudWindow.loadURL(targetUrl);
   return true;
+}
+
+function getHudOverlayState() {
+  return {
+    isOpen: Boolean(overlayWindow && !overlayWindow.isDestroyed()),
+  };
+}
+
+function broadcastHudOverlayState() {
+  const state = getHudOverlayState();
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('stagex:hud-overlay-state', state);
+  }
+}
+
+function syncOverlayBounds() {
+  if (!overlayWindow || overlayWindow.isDestroyed()) return;
+  const { x, y, width, height } = screen.getPrimaryDisplay().bounds;
+  overlayWindow.setBounds({ x, y, width, height });
+}
+
+function closeHudOverlayWindow() {
+  if (overlayWindow && !overlayWindow.isDestroyed()) {
+    overlayWindow.close();
+  }
+  overlayWindow = null;
+  broadcastHudOverlayState();
+  return { isOpen: false };
+}
+
+function openHudOverlayWindow(routePath = '/hud?obs=true&overlay=true') {
+  if (overlayWindow && !overlayWindow.isDestroyed()) {
+    syncOverlayBounds();
+    overlayWindow.setAlwaysOnTop(true, 'screen-saver');
+    overlayWindow.setIgnoreMouseEvents(true, { forward: true });
+    overlayWindow.showInactive();
+    broadcastHudOverlayState();
+    return getHudOverlayState();
+  }
+
+  const info = getServerInfo();
+  const safePath =
+    typeof routePath === 'string' && routePath.startsWith('/')
+      ? routePath
+      : '/hud?obs=true&overlay=true';
+  const targetUrl = `${info.baseUrl}${safePath}`;
+  const { x, y, width, height } = screen.getPrimaryDisplay().bounds;
+
+  overlayWindow = new BrowserWindow({
+    x,
+    y,
+    width,
+    height,
+    transparent: true,
+    frame: false,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    focusable: false,
+    resizable: false,
+    movable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    hasShadow: false,
+    backgroundColor: '#00000000',
+    title: 'StageX HUD Overlay',
+    icon: getIconPath(),
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false,
+    },
+  });
+
+  overlayWindow.setAlwaysOnTop(true, 'screen-saver');
+  overlayWindow.setIgnoreMouseEvents(true, { forward: true });
+  overlayWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+
+  overlayWindow.once('ready-to-show', () => {
+    if (overlayWindow && !overlayWindow.isDestroyed()) {
+      overlayWindow.showInactive();
+      overlayWindow.setAlwaysOnTop(true, 'screen-saver');
+      overlayWindow.setIgnoreMouseEvents(true, { forward: true });
+      broadcastHudOverlayState();
+    }
+  });
+
+  overlayWindow.on('closed', () => {
+    overlayWindow = null;
+    broadcastHudOverlayState();
+  });
+
+  void overlayWindow.loadURL(targetUrl);
+  broadcastHudOverlayState();
+  return { isOpen: true };
+}
+
+function toggleHudOverlayWindow(routePath = '/hud?obs=true&overlay=true') {
+  if (overlayWindow && !overlayWindow.isDestroyed()) {
+    return closeHudOverlayWindow();
+  }
+  return openHudOverlayWindow(routePath);
 }
 
 function buildLocalGsiConfig(gsiUrl) {
@@ -558,6 +665,11 @@ function installAppMenu() {
       label: 'StageX',
       submenu: [
         {
+          label: 'Toggle In-Game HUD Overlay',
+          accelerator: 'CmdOrCtrl+Shift+O',
+          click: () => toggleHudOverlayWindow('/hud?obs=true&overlay=true'),
+        },
+        {
           label: 'Open HUD Preview (16:9)',
           accelerator: 'CmdOrCtrl+Shift+H',
           click: () => openHudPreviewWindow('/hud?obs=true'),
@@ -645,6 +757,14 @@ function registerIpcHandlers() {
     return openHudPreviewWindow(routePath);
   });
 
+  ipcMain.handle('stagex:toggle-hud-overlay', (_event, routePath) => {
+    return toggleHudOverlayWindow(routePath);
+  });
+
+  ipcMain.handle('stagex:get-hud-overlay-state', () => {
+    return getHudOverlayState();
+  });
+
   ipcMain.handle('stagex:copy-obs-hud-url', () => {
     const info = getServerInfo();
     clipboard.writeText(info.obsHudUrl);
@@ -685,6 +805,7 @@ if (!gotSingleInstanceLock) {
   });
 
   app.whenReady().then(async () => {
+    screen.on('display-metrics-changed', syncOverlayBounds);
     registerIpcHandlers();
     installAppMenu();
     createSplashWindow();

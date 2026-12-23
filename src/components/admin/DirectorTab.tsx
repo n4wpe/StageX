@@ -552,19 +552,32 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Enter' && e.key !== ' ') return;
-      if (previewScene === activeScene) return;
       if (document.querySelector('[role="dialog"]')) return;
-
       const activeEl = document.activeElement as HTMLElement | null;
       const tag = activeEl?.tagName?.toUpperCase();
-      if (
+      const isTypingTarget =
         tag === 'INPUT' ||
         tag === 'TEXTAREA' ||
         tag === 'SELECT' ||
-        tag === 'BUTTON' ||
-        activeEl?.isContentEditable
+        activeEl?.isContentEditable;
+
+      if (
+        !e.repeat &&
+        e.altKey &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.shiftKey &&
+        e.key.toLowerCase() === 's' &&
+        !isTypingTarget
       ) {
+        e.preventDefault();
+        swapSides();
+        return;
+      }
+
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      if (previewScene === activeScene) return;
+      if (isTypingTarget || tag === 'BUTTON') {
         return;
       }
 
@@ -574,7 +587,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [previewScene, activeScene, handleConfirmCutToAir]);
+  }, [previewScene, activeScene, handleConfirmCutToAir, swapSides]);
 
   const handleApplyDuration = (e: React.FormEvent) => {
     e.preventDefault();
@@ -1765,10 +1778,14 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
               type="button"
               data-testid="director-swap-sides-btn"
               onClick={swapSides}
+              title="Swap CT / T Sides (Alt+S)"
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-[10px] bg-[#D97706] hover:bg-[#B45309] text-white text-xs font-bold transition-colors cursor-pointer"
             >
               <ArrowLeftRight className="w-3.5 h-3.5" />
               <span>Swap CT / T Sides</span>
+              <kbd className="ml-0.5 rounded bg-white/20 px-1.5 py-0.5 font-mono-tabular text-[10px] font-bold leading-none text-white">
+                Alt+S
+              </kbd>
             </button>
           </div>
         </section>

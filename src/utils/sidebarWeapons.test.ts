@@ -3,6 +3,7 @@ import test from 'node:test';
 import { buildHudBackgroundStyle, HUD_BG_FALLBACK_COLOR } from './hudBgLoader';
 import {
   resolvePlayerUtilityLoadout,
+  resolvePlayerZeusState,
   resolveSidebarGrenadeActiveState,
   resolveSidebarWeaponSlots,
   resolveTeamUtilityHeaderTotals,
@@ -180,4 +181,26 @@ test('buildHudBackgroundStyle returns #121722 obsidian fallback or 100% 100% cus
     backgroundSize: '100% 100%',
     backgroundRepeat: 'no-repeat',
   });
+});
+
+test('resolvePlayerZeusState detects carried and active Zeus x27 across GSI key aliases', () => {
+  assert.deepEqual(
+    resolvePlayerZeusState(['weapon_knife', 'weapon_ak47'], 'weapon_ak47'),
+    { hasZeus: false, isZeusActive: false },
+  );
+
+  assert.deepEqual(
+    resolvePlayerZeusState(['weapon_knife', 'weapon_ak47', 'weapon_taser'], 'weapon_ak47'),
+    { hasZeus: true, isZeusActive: false },
+  );
+
+  assert.deepEqual(
+    resolvePlayerZeusState(['weapon_knife', 'weapon_taser'], 'weapon_taser'),
+    { hasZeus: true, isZeusActive: true },
+  );
+
+  assert.deepEqual(
+    resolvePlayerZeusState(['zeusx27'], 'zeus'),
+    { hasZeus: true, isZeusActive: true },
+  );
 });

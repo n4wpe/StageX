@@ -124,7 +124,8 @@ export const HUD_FONT_CATEGORIES: readonly HudFontCategoryDefinition[] = [
       'Radar / Minimap top bar (map name, bomb status, match phase)',
       'Team Economy comparison bars & Starting Soon ticker strip',
     ],
-    defaultStack: "'Calps Sans', 'Legend', ui-sans-serif, system-ui, sans-serif",
+    defaultStack:
+      "'Calps Sans', 'Legend', 'Source Han Sans SC', 'Noto Sans SC', 'HarmonyOS Sans SC', 'Microsoft YaHei', ui-sans-serif, system-ui, sans-serif",
     samplePrimary: 'ELECTRONIC  $4,750  100 HP',
     sampleSecondary: 'Playing on Mirage · Bomb Planted A · Decider',
   },
