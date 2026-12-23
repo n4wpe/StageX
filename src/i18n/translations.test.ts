@@ -135,9 +135,11 @@ test('Every locale preserves identical {placeholder} interpolation variables vs 
 });
 
 test('mergeSharedClientPreferencesPatch enforces strict uiLanguage vs hudLanguage channel separation', async () => {
-  const { mergeSharedClientPreferencesPatch } = await import('../utils/clientPreferences');
+  const { DEFAULT_SHARED_CLIENT_PREFERENCES, mergeSharedClientPreferencesPatch } = await import(
+    '../utils/clientPreferences'
+  );
   const base = {
-    version: 1 as const,
+    ...DEFAULT_SHARED_CLIENT_PREFERENCES,
     uiLanguage: 'en' as const,
     hudLanguage: 'de' as const,
     autoSyncLiveStatsToDb: true,

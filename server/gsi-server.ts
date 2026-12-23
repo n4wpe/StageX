@@ -122,6 +122,8 @@ import {
   normalizeTeamMetadata,
   parseGsiBoolean,
   parseGsiNumber,
+  createRoundRegressionGuardState,
+  evaluateGsiRoundProgression,
   parseTimescaleFromConsoleLine,
   purgeLegacySeedEntries,
   resetGsiStatsTracker,
@@ -139,6 +141,7 @@ import {
   type ConsecutiveWinTrackerState,
   type GsiStatsTracker,
   type MapEndSeriesTrackerState,
+  type RoundRegressionGuardState,
 } from '../src/utils/stagexLogic';
 import { getAllPlayerSteamId64s } from '../src/utils/playerMatcher';
 import {
@@ -2748,6 +2751,7 @@ app.get('/health', (_req: Request, res: Response) => {
   res.json({
     ok: true,
     app: 'StageX',
+    pid: process.pid,
     hudMode: authoritativeHudMode,
     service: 'stagex-gsi-bridge',
     port: PORT,
@@ -5825,6 +5829,7 @@ let gsiHeartbeatCount = 0;
 let lastGsiHeartbeatLogMs = 0;
 let lastLoggedGsiMap = '';
 let lastLoggedGsiPhase = '';
+let gsiRoundRegressionGuard: RoundRegressionGuardState = createRoundRegressionGuardState();
 
 function processIncomingGsi(req: Request, res: Response, listenPort: number) {
   req.socket?.setNoDelay?.(true);
@@ -5854,6 +5859,28 @@ function processIncomingGsi(req: Request, res: Response, listenPort: number) {
 
   const normalizedPayload = normalizeDualGameGsiPayload(rawPayload, cache.lastGameSource);
   const nowMs = Date.now();
+
+  // Guard against out-of-order/interleaved CS2 GSI packets during round-end -> freezetime
+  // (e.g. stale Round N OVER arriving right after Round N+1 freezetime).
+  if (normalizedPayload.map && normalizedPayload.round?.phase) {
+    const regressionCheck = evaluateGsiRoundProgression(
+      gsiRoundRegressionGuard,
+      {
+        mapName: normalizedPayload.map.name ?? '',
+        mapPhase: normalizedPayload.map.phase,
+        round: parseGsiNumber(normalizedPayload.map.round, 0),
+        roundPhase: normalizedPayload.round.phase,
+        ctScore: parseGsiNumber(normalizedPayload.map.team_ct?.score, 0),
+        tScore: parseGsiNumber(normalizedPayload.map.team_t?.score, 0),
+      },
+      nowMs,
+    );
+    gsiRoundRegressionGuard = regressionCheck.nextState;
+    if (!regressionCheck.accepted) {
+      res.status(200).end('OK');
+      return;
+    }
+  }
 
   const resolvedSource = normalizedPayload.gameSource ?? cache.lastGameSource;
   const debugEntry = buildGsiDebugEntry(rawPayload, resolvedSource, nowMs, listenPort);

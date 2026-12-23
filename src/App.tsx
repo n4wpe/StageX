@@ -19,6 +19,7 @@ import { CasterPage } from './components/caster/CasterPage';
 import { BroadcastMinimap } from './components/hud/BroadcastMinimap';
 import { HudCanvas } from './components/hud/HudCanvas';
 import { CsVersionLaunchModal } from './components/shared/CsVersionLaunchModal';
+import { GlobalHotkeyManager } from './components/shared/GlobalHotkeyManager';
 import { HudFontsStyleSync } from './components/shared/HudFontsStyleSync';
 import { TopSwitcherBar, type StageXRoute } from './components/shared/TopSwitcherBar';
 import {
@@ -260,6 +261,7 @@ function StageXShell() {
       }`}
     >
       <HudFontsStyleSync />
+      <GlobalHotkeyManager disabled={route === '/hud' || isCasterRoute} />
       <TopSwitcherBar
         route={route}
         onNavigate={navigate}

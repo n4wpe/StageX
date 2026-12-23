@@ -1,4 +1,5 @@
 import { IDB_KEYS, idbGetValue, idbSetValue } from './clientDbMirror';
+import { DEFAULT_HOTKEYS, sanitizeHotkeysMap, type HotkeysMap } from './hotkeys';
 import type { SmartObserverConfig } from './smartObserverEngine';
 
 export const SUPPORTED_LANGUAGE_CODES = [
@@ -46,6 +47,9 @@ export interface SharedClientPreferences {
   autoSyncLiveStatsToDb: boolean;
   autoSyncSteamAvatars: boolean;
   autoRemoveBgOnUpload: boolean;
+  hotkeysEnabled: boolean;
+  globalHotkeysEnabled: boolean;
+  hotkeys: HotkeysMap;
   smartObserver?: SharedSmartObserverPreferences;
 }
 
@@ -72,6 +76,9 @@ export const DEFAULT_SHARED_CLIENT_PREFERENCES: SharedClientPreferences = {
   autoSyncLiveStatsToDb: true,
   autoSyncSteamAvatars: false,
   autoRemoveBgOnUpload: false,
+  hotkeysEnabled: true,
+  globalHotkeysEnabled: true,
+  hotkeys: { ...DEFAULT_HOTKEYS },
 };
 
 export function normalizeLanguageCode(raw: unknown, fallback: SupportedLanguageCode = 'en'): SupportedLanguageCode {
@@ -254,6 +261,18 @@ export function sanitizeSharedClientPreferences(
       typeof stripped.autoRemoveBgOnUpload === 'boolean'
         ? stripped.autoRemoveBgOnUpload
         : base.autoRemoveBgOnUpload,
+    hotkeysEnabled:
+      typeof stripped.hotkeysEnabled === 'boolean'
+        ? stripped.hotkeysEnabled
+        : base.hotkeysEnabled,
+    globalHotkeysEnabled:
+      typeof stripped.globalHotkeysEnabled === 'boolean'
+        ? stripped.globalHotkeysEnabled
+        : base.globalHotkeysEnabled,
+    hotkeys:
+      stripped.hotkeys !== undefined
+        ? sanitizeHotkeysMap(stripped.hotkeys, base.hotkeys)
+        : { ...base.hotkeys },
     ...(smartObserver ? { smartObserver } : {}),
   };
 }
@@ -289,6 +308,15 @@ export function mergeSharedClientPreferencesPatch(
   }
   if (typeof stripped.autoRemoveBgOnUpload === 'boolean') {
     next.autoRemoveBgOnUpload = stripped.autoRemoveBgOnUpload;
+  }
+  if (typeof stripped.hotkeysEnabled === 'boolean') {
+    next.hotkeysEnabled = stripped.hotkeysEnabled;
+  }
+  if (typeof stripped.globalHotkeysEnabled === 'boolean') {
+    next.globalHotkeysEnabled = stripped.globalHotkeysEnabled;
+  }
+  if (stripped.hotkeys !== undefined) {
+    next.hotkeys = sanitizeHotkeysMap(stripped.hotkeys, base.hotkeys);
   }
   if (stripped.smartObserver !== undefined) {
     const cleanSmart = sanitizeSmartObserverPrefs(stripped.smartObserver);

@@ -9,6 +9,7 @@ import {
   EyeOff,
   Gamepad2,
   Globe,
+  Keyboard,
   KeyRound,
   Loader2,
   Monitor,
@@ -58,12 +59,14 @@ import {
 } from '../shared/AdminSubNav';
 import { GsiDiagnosticConsole } from './GsiDiagnosticConsole';
 import { GsiSetupTab } from './GsiSetupTab';
+import { HotkeysSettingsPanel } from './HotkeysSettingsPanel';
 import { HudDisplayOptionsPanel } from './HudDisplayOptionsPanel';
 
-type SettingsSectionId = 'general' | 'observer' | 'bridge' | 'killfeed' | 'gsi' | 'diagnostics';
+type SettingsSectionId = 'general' | 'hotkeys' | 'observer' | 'bridge' | 'killfeed' | 'gsi' | 'diagnostics';
 
 const SETTINGS_SECTION_IDS: readonly SettingsSectionId[] = [
   'general',
+  'hotkeys',
   'observer',
   'bridge',
   'killfeed',
@@ -1135,6 +1138,7 @@ export function SettingsPage({
 
   const navItems: ReadonlyArray<AdminSubNavItem<SettingsSectionId>> = [
     { id: 'general', label: ui.settings.tabs.general, icon: SlidersHorizontal },
+    { id: 'hotkeys', label: 'Hotkeys', icon: Keyboard },
     { id: 'observer', label: ui.settings.tabs.observer, icon: Crosshair },
     { id: 'bridge', label: ui.settings.tabs.bridge, icon: Terminal },
     { id: 'killfeed', label: ui.settings.tabs.killfeed, icon: Radio },
@@ -1592,6 +1596,9 @@ export function SettingsPage({
             </div>
           </div>
         )}
+
+        {/* TAB: HOTKEYS */}
+        {activeSection === 'hotkeys' && <HotkeysSettingsPanel />}
 
         {/* TAB 2: SMART OBSERVER */}
         {activeSection === 'observer' && (

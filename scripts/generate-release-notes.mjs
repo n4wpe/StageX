@@ -32,9 +32,8 @@ function extractCuratedPatchNotes(markdown, version) {
 
 function readGitCommitSubjects(previousTag) {
   try {
-    const range = previousTag ? `${previousTag}..HEAD` : '-n 25';
     const cmd = previousTag
-      ? `git log ${range} --pretty=format:%s`
+      ? `git log ${previousTag}..HEAD --pretty=format:%s`
       : `git log -n 25 --pretty=format:%s`;
     const output = execSync(cmd, {
       encoding: 'utf8',
@@ -56,23 +55,22 @@ function readGitCommitSubjects(previousTag) {
 }
 
 function buildAutoPatchNotes({ version, previousVersion, repoSlug, draftFallback }) {
-  const prevTag = previousVersion ? `v${previousVersion.replace(/^v/i, '')}` : '';
-  const tag = `v${version.replace(/^v/i, '')}`;
+  const cleanVer = version.replace(/^v/i, '');
+  const prevClean = previousVersion.replace(/^v/i, '');
+  const prevTag = prevClean ? `v${prevClean}` : '';
+  const tag = `v${cleanVer}`;
   const commits = readGitCommitSubjects(prevTag);
 
   const features = [];
   const fixes = [];
-  const other = [];
 
   for (const raw of commits) {
     const cleaned = raw.replace(/^(feat|fix|perf|refactor|chore|docs|style|ci)(\([^)]*\))?:\s*/i, '');
     const formatted = cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
     if (/^(fix|bug|hotfix)/i.test(raw) || /\b(fix|fixed|bug|stutter|lag|crash|overlap|collision)\b/i.test(raw)) {
       fixes.push(formatted);
-    } else if (/^(feat|perf|ui|hud)/i.test(raw) || /\b(add|added|enable|enabled|upgrade|support|toggle|hotkey|overlay|accel)\b/i.test(raw)) {
-      features.push(formatted);
     } else {
-      other.push(formatted);
+      features.push(formatted);
     }
   }
 
@@ -84,7 +82,7 @@ function buildAutoPatchNotes({ version, previousVersion, repoSlug, draftFallback
     );
   }
 
-  lines.push(`# StageX HUD ${tag}`, '');
+  lines.push(`# ${cleanVer} Patch Notes`, '');
 
   if (features.length > 0) {
     lines.push('### New Features & Improvements');
@@ -93,33 +91,21 @@ function buildAutoPatchNotes({ version, previousVersion, repoSlug, draftFallback
   }
 
   if (fixes.length > 0) {
-    lines.push('### Bug Fixes & Performance');
+    lines.push('### Bug Fixes');
     for (const item of fixes) lines.push(`- ${item}`);
     lines.push('');
   }
 
-  if (other.length > 0) {
-    lines.push('### Other Changes');
-    for (const item of other) lines.push(`- ${item}`);
-    lines.push('');
+  if (features.length === 0 && fixes.length === 0) {
+    lines.push(
+      '### New Features & Improvements',
+      `- General maintenance and stability improvements for StageX HUD ${cleanVer}.`,
+      '',
+    );
   }
-
-  if (features.length === 0 && fixes.length === 0 && other.length === 0) {
-    lines.push('### Changes', `- Maintenance and stability updates for StageX HUD ${tag}.`, '');
-  }
-
-  lines.push(
-    '### Downloads & Quick Install',
-    '| Package | Description |',
-    '| :--- | :--- |',
-    '| **`StageX-HUD-Setup.exe`** | Standard Windows Installer (recommended — creates Desktop & Start Menu shortcuts) |',
-    '| **`StageX-HUD-Portable.exe`** | Standalone Portable Executable (no installation required) |',
-    '',
-    '> **OBS Browser Source URL:** `http://127.0.0.1:3000/hud?obs=true` (`1920×1080`, `60 FPS`, leave Custom CSS empty)',
-  );
 
   if (repoSlug && prevTag && prevTag !== tag) {
-    lines.push('', `**Full Changelog:** https://github.com/${repoSlug}/compare/${prevTag}...${tag}`);
+    lines.push(`**Full Changelog:** https://github.com/${repoSlug}/compare/${prevTag}...${tag}`);
   }
 
   return `${lines.join('\n')}\n`;
@@ -151,7 +137,7 @@ if (fs.existsSync(patchNotesPath)) {
         '',
       );
     }
-    headerLines.push(`# StageX HUD ${tag}`, '', curated);
+    headerLines.push(`# ${version} Patch Notes`, '', curated);
     if (repoSlug && prevTag && prevTag !== tag) {
       headerLines.push('', `**Full Changelog:** https://github.com/${repoSlug}/compare/${prevTag}...${tag}`);
     }
@@ -169,4 +155,4 @@ if (!finalMarkdown) {
 }
 
 fs.writeFileSync(path.resolve(process.cwd(), outPath), finalMarkdown, 'utf8');
-console.log(`Generated release notes for ${tag} -> ${outPath}`);
+console.log(`Generated release notes for ${version} -> ${outPath}`);

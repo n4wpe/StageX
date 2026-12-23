@@ -20,4 +20,12 @@ contextBridge.exposeInMainWorld('stagexDesktop', {
   openDataFolder: () => ipcRenderer.invoke('stagex:open-data-folder'),
   installGsiConfig: () => ipcRenderer.invoke('stagex:install-gsi-config'),
   openExternalUrl: (url) => ipcRenderer.invoke('stagex:open-external-url', url),
+  syncGlobalHotkeys: (bindings) => ipcRenderer.invoke('stagex:sync-global-hotkeys', bindings),
+  onGlobalHotkeyTriggered: (callback) => {
+    const handler = (_event, actionId) => callback(actionId);
+    ipcRenderer.on('stagex:global-hotkey', handler);
+    return () => {
+      ipcRenderer.removeListener('stagex:global-hotkey', handler);
+    };
+  },
 });

@@ -45,6 +45,8 @@ import {
 } from 'lucide-react';
 import { useStageX } from '../../context/StageXContext';
 import { useUiTranslation } from '../../context/LanguageContext';
+import { STAGEX_HOTKEY_CUT_TO_AIR_EVENT } from '../shared/GlobalHotkeyManager';
+import { formatHotkeyDisplay } from '../../utils/hotkeys';
 import type {
   BroadcastScene,
   MusicCategoryDefinition,
@@ -486,7 +488,12 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
     clearKillfeed,
     showCs2Ui,
     showCsgoUi,
+    sharedPreferences,
   } = useStageX();
+  const swapSidesHotkeyLabel =
+    (sharedPreferences.hotkeysEnabled ?? true) && sharedPreferences.hotkeys?.swapSides
+      ? formatHotkeyDisplay(sharedPreferences.hotkeys.swapSides)
+      : '';
 
   const [previewScene, setPreviewScene] = useState<BroadcastScene>(activeScene);
   const [monitorMode, setMonitorMode] = useState<'PROGRAM' | 'PREVIEW'>('PROGRAM');
@@ -561,21 +568,8 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
         tag === 'SELECT' ||
         activeEl?.isContentEditable;
 
-      if (
-        !e.repeat &&
-        e.altKey &&
-        !e.ctrlKey &&
-        !e.metaKey &&
-        !e.shiftKey &&
-        e.key.toLowerCase() === 's' &&
-        !isTypingTarget
-      ) {
-        e.preventDefault();
-        swapSides();
-        return;
-      }
-
       if (e.key !== 'Enter' && e.key !== ' ') return;
+      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
       if (previewScene === activeScene) return;
       if (isTypingTarget || tag === 'BUTTON') {
         return;
@@ -585,9 +579,18 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
       handleConfirmCutToAir();
     };
 
+    const handleGlobalCutToAir = () => {
+      if (previewScene === activeScene) return;
+      handleConfirmCutToAir();
+    };
+
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [previewScene, activeScene, handleConfirmCutToAir, swapSides]);
+    window.addEventListener(STAGEX_HOTKEY_CUT_TO_AIR_EVENT, handleGlobalCutToAir);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener(STAGEX_HOTKEY_CUT_TO_AIR_EVENT, handleGlobalCutToAir);
+    };
+  }, [previewScene, activeScene, handleConfirmCutToAir]);
 
   const handleApplyDuration = (e: React.FormEvent) => {
     e.preventDefault();
@@ -1778,14 +1781,20 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
               type="button"
               data-testid="director-swap-sides-btn"
               onClick={swapSides}
-              title={`${ui.director.swapSidesBtn} (Alt+S)`}
+              title={
+                swapSidesHotkeyLabel && swapSidesHotkeyLabel !== 'Unbound'
+                  ? `${ui.director.swapSidesBtn} (${swapSidesHotkeyLabel})`
+                  : ui.director.swapSidesBtn
+              }
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-[10px] bg-[#D97706] hover:bg-[#B45309] text-white text-xs font-bold transition-colors cursor-pointer"
             >
               <ArrowLeftRight className="w-3.5 h-3.5" />
               <span>{ui.director.swapSidesBtn}</span>
-              <kbd className="ml-0.5 rounded bg-white/20 px-1.5 py-0.5 font-mono-tabular text-[10px] font-bold leading-none text-white">
-                Alt+S
-              </kbd>
+              {swapSidesHotkeyLabel && swapSidesHotkeyLabel !== 'Unbound' && (
+                <kbd className="ml-0.5 rounded bg-white/20 px-1.5 py-0.5 font-mono-tabular text-[10px] font-bold leading-none text-white">
+                  {swapSidesHotkeyLabel}
+                </kbd>
+              )}
             </button>
           </div>
         </section>

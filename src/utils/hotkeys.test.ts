@@ -1,0 +1,143 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  DEFAULT_HOTKEYS,
+  eventToHotkeyCombo,
+  findHotkeyConflicts,
+  getCs2HotkeyWarning,
+  matchesHotkeyEvent,
+  normalizeHotkeyCombo,
+  sanitizeHotkeysMap,
+  toElectronAccelerator,
+} from './hotkeys';
+import {
+  DEFAULT_SHARED_CLIENT_PREFERENCES,
+  mergeSharedClientPreferencesPatch,
+} from './clientPreferences';
+import {
+  createRoundRegressionGuardState,
+  evaluateGsiRoundProgression,
+  ROUND_REGRESSION_CONFIRM_MS,
+} from './stagexLogic';
+
+test('default swapSides hotkey avoids CS2 Alt+S conflict and uses Alt+Y', () => {
+  assert.equal(DEFAULT_HOTKEYS.swapSides, 'Alt+Y');
+  assert.equal(getCs2HotkeyWarning('Alt+Y'), null);
+  assert.ok(getCs2HotkeyWarning('Alt+S')?.includes('Alt+S'));
+});
+
+test('normalizeHotkeyCombo and toElectronAccelerator canonicalize modifiers and keys', () => {
+  assert.equal(normalizeHotkeyCombo('shift+ctrl+o'), 'Ctrl+Shift+O');
+  assert.equal(normalizeHotkeyCombo('option+f'), 'Alt+F');
+  assert.equal(normalizeHotkeyCombo('command+enter'), 'Meta+Enter');
+  assert.equal(toElectronAccelerator('Ctrl+Shift+O'), 'CommandOrControl+Shift+O');
+  assert.equal(toElectronAccelerator('Alt+Y'), 'Alt+Y');
+  assert.equal(toElectronAccelerator(''), null);
+});
+
+test('eventToHotkeyCombo uses physical Key/Digit codes and matchesHotkeyEvent ignores repeats', () => {
+  const altY = {
+    key: '¥',
+    code: 'KeyY',
+    ctrlKey: false,
+    altKey: true,
+    shiftKey: false,
+    metaKey: false,
+    repeat: false,
+  };
+  assert.equal(eventToHotkeyCombo(altY), 'Alt+Y');
+  assert.equal(matchesHotkeyEvent('Alt+Y', altY), true);
+  assert.equal(matchesHotkeyEvent('Alt+Y', { ...altY, repeat: true }), false);
+  assert.equal(matchesHotkeyEvent('Alt+F', altY), false);
+});
+
+test('sanitizeHotkeysMap preserves explicit unbinds and findHotkeyConflicts detects duplicates', () => {
+  const sanitized = sanitizeHotkeysMap({
+    swapSides: 'alt+f',
+    toggleRadar: '',
+    toggleKillfeed: 'Alt+F',
+  });
+  assert.equal(sanitized.swapSides, 'Alt+F');
+  assert.equal(sanitized.toggleRadar, '');
+  assert.equal(sanitized.toggleKillfeed, 'Alt+F');
+
+  const conflicts = findHotkeyConflicts(sanitized);
+  assert.deepEqual(conflicts['Alt+F'], ['swapSides', 'toggleKillfeed']);
+});
+
+test('mergeSharedClientPreferencesPatch persists hotkeys cleanly without clobbering languages', () => {
+  const base = {
+    ...DEFAULT_SHARED_CLIENT_PREFERENCES,
+    uiLanguage: 'zh' as const,
+    hudLanguage: 'en' as const,
+  };
+  const next = mergeSharedClientPreferencesPatch(base, {
+    hotkeys: { swapSides: 'Alt+F' },
+    globalHotkeysEnabled: false,
+  });
+  assert.equal(next.uiLanguage, 'zh');
+  assert.equal(next.hudLanguage, 'en');
+  assert.equal(next.hotkeys.swapSides, 'Alt+F');
+  assert.equal(next.hotkeys.toggleScoreboard, DEFAULT_HOTKEYS.toggleScoreboard);
+  assert.equal(next.globalHotkeysEnabled, false);
+});
+
+test('evaluateGsiRoundProgression blocks transient Round 18 freezetime <-> Round 17 over flicker but allows sustained demo seeks', () => {
+  let state = createRoundRegressionGuardState();
+
+  // Accept Round 17 over (9-9)
+  let res = evaluateGsiRoundProgression(
+    state,
+    { mapName: 'de_mirage', mapPhase: 'live', round: 17, roundPhase: 'over', ctScore: 9, tScore: 9 },
+    1000,
+  );
+  assert.equal(res.accepted, true);
+  state = res.nextState;
+
+  // Advance to Round 18 freezetime (9-9)
+  res = evaluateGsiRoundProgression(
+    state,
+    { mapName: 'de_mirage', mapPhase: 'live', round: 18, roundPhase: 'freezetime', ctScore: 9, tScore: 9 },
+    1100,
+  );
+  assert.equal(res.accepted, true);
+  state = res.nextState;
+
+  // Transient stale Round 17 over packet arrives 200ms later -> HOLD/REJECT
+  res = evaluateGsiRoundProgression(
+    state,
+    { mapName: 'de_mirage', mapPhase: 'live', round: 17, roundPhase: 'over', ctScore: 9, tScore: 9 },
+    1300,
+  );
+  assert.equal(res.accepted, false);
+  assert.equal(res.reason, 'stale_regression_hold');
+  state = res.nextState;
+
+  // Another stale Round 17 over packet 400ms later -> still HELD
+  res = evaluateGsiRoundProgression(
+    state,
+    { mapName: 'de_mirage', mapPhase: 'live', round: 17, roundPhase: 'over', ctScore: 9, tScore: 9 },
+    1700,
+  );
+  assert.equal(res.accepted, false);
+  state = res.nextState;
+
+  // Sustained backward seek past confirmation window -> ACCEPTED
+  res = evaluateGsiRoundProgression(
+    state,
+    { mapName: 'de_mirage', mapPhase: 'live', round: 17, roundPhase: 'over', ctScore: 9, tScore: 9 },
+    1300 + ROUND_REGRESSION_CONFIRM_MS + 50,
+  );
+  assert.equal(res.accepted, true);
+  assert.equal(res.reason, 'seek_confirmed');
+  state = res.nextState;
+
+  // Large instant backward seek (>= 2 rounds) -> ACCEPTED immediately
+  res = evaluateGsiRoundProgression(
+    state,
+    { mapName: 'de_mirage', mapPhase: 'live', round: 12, roundPhase: 'freezetime', ctScore: 6, tScore: 6 },
+    3000,
+  );
+  assert.equal(res.accepted, true);
+  assert.equal(res.reason, 'seek_confirmed');
+});

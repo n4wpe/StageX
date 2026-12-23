@@ -155,12 +155,14 @@ import {
   createInitialConsecutiveWinTracker,
   createInitialMapEndSeriesTracker,
   createLedgerSeedFromLive,
+  createRoundRegressionGuardState,
   deriveDefaultTeamShortName,
   normalizeTeamMetadata,
   type TeamUpsertPreviousRef,
   detectGsiGameVersion,
   evaluateAutoDirector,
   evaluateAutoSideSwap,
+  evaluateGsiRoundProgression,
   extractBundledFilesFromRawImport,
   type HlaeTargetGameSetting,
   type ImportedDbCounts,
@@ -1435,6 +1437,23 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
         setTimeoutState(payload as TacticalTimeoutState);
       } else if (type === 'LIVE_TELEMETRY') {
         const nextLive = payload as LiveGsiTelemetry;
+        if (!nextLive || !nextLive.map || !nextLive.round) return;
+        // Never allow a background tab's BroadcastChannel replay to overwrite fresh live Socket.io GSI
+        const lastGsiMs = gsiLastPacketMsRef.current ?? 0;
+        if (
+          (isHudReceiverRouteRef.current || isObsMode) &&
+          lastGsiMs > 0 &&
+          Date.now() - lastGsiMs <= 10000
+        ) {
+          return;
+        }
+        const currUpdatedAt = liveRef.current.updatedAt ?? 0;
+        const nextUpdatedAt = nextLive.updatedAt ?? 0;
+        if (currUpdatedAt > 0 && nextUpdatedAt > 0 && nextUpdatedAt < currUpdatedAt) {
+          return;
+        }
+        liveRef.current = nextLive;
+        prevLiveForTrackerRef.current = nextLive;
         setLive((prev) => {
           setLiveLedger((currLedger) =>
             advanceLiveLedgerFromTelemetry(currLedger, prev, nextLive, nextLive.updatedAt ?? Date.now()),
@@ -2173,6 +2192,7 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
     let pendingGsiFlushCancel: (() => void) | null = null;
     let hasPendingGsiCommit = false;
     let pendingGsiPacketMs = 0;
+    let clientRoundRegressionGuard = createRoundRegressionGuardState();
 
     const areGsiPlayerStatsEqual = (
       prev: Record<string, ComputedGsiPlayerStats>,
@@ -2266,6 +2286,7 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
 
       const isPriorityTransition =
         prev.round.phase !== next.round.phase ||
+        prev.map.round !== next.map.round ||
         prev.map.phase !== next.map.phase ||
         prev.map.ctScore !== next.map.ctScore ||
         prev.map.tScore !== next.map.tScore ||
@@ -2273,11 +2294,12 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
         prev.focusedSteamId64 !== next.focusedSteamId64;
 
       const isHudOrObs = isHudReceiverRouteRef.current || isObsMode;
-      const isHiddenDirector =
+      const isBackgroundDirector =
         !isHudOrObs &&
         typeof document !== 'undefined' &&
-        document.visibilityState === 'hidden';
-      const minCommitIntervalMs = isHiddenDirector ? 100 : 16;
+        (document.visibilityState === 'hidden' ||
+          (typeof document.hasFocus === 'function' && !document.hasFocus()));
+      const minCommitIntervalMs = isBackgroundDirector ? 200 : 16;
       const nowPerf = typeof performance !== 'undefined' ? performance.now() : Date.now();
       const elapsedMs = nowPerf - lastGsiCommitPerfMs;
 
@@ -2289,13 +2311,61 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
       }
     };
 
-    const buildGsiPayloadSig = (raw: RawCs2GsiPayload): string =>
-      `${raw.map?.name ?? ''}|${raw.map?.phase ?? ''}|${raw.map?.round ?? ''}|${raw.map?.team_ct?.score ?? ''}:${raw.map?.team_t?.score ?? ''}|${raw.round?.phase ?? ''}|${raw.bomb?.state ?? raw.round?.bomb ?? ''}:${raw.bomb?.countdown ?? ''}|${raw.phase_countdowns?.phase ?? ''}:${raw.phase_countdowns?.phase_ends_in ?? ''}|${raw.player?.steamid ?? ''}:${raw.player?.state?.health ?? ''}`;
+    const buildGsiPayloadSig = (raw: RawCs2GsiPayload): string => {
+      let playerDigest = '';
+      if (raw.allplayers) {
+        const entries = Object.values(raw.allplayers);
+        let aliveCount = 0;
+        let hpSum = 0;
+        let moneySum = 0;
+        for (let i = 0; i < entries.length; i += 1) {
+          const st = entries[i]?.state;
+          const hp = typeof st?.health === 'number' ? st.health : Number(st?.health ?? 0);
+          const money = typeof st?.money === 'number' ? st.money : Number(st?.money ?? 0);
+          if (Number.isFinite(hp) && hp > 0) {
+            aliveCount += 1;
+            hpSum += Math.round(hp);
+          }
+          if (Number.isFinite(money)) {
+            moneySum += Math.round(money);
+          }
+        }
+        playerDigest = `${entries.length}:${aliveCount}:${hpSum}:${moneySum}`;
+      }
+      return `${raw.map?.name ?? ''}|${raw.map?.phase ?? ''}|${raw.map?.round ?? ''}|${raw.map?.team_ct?.score ?? ''}:${raw.map?.team_t?.score ?? ''}|${raw.round?.phase ?? ''}|${raw.bomb?.state ?? raw.round?.bomb ?? ''}:${raw.bomb?.countdown ?? ''}|${raw.phase_countdowns?.phase ?? ''}:${raw.phase_countdowns?.phase_ends_in ?? ''}|${raw.player?.steamid ?? ''}:${raw.player?.state?.health ?? ''}|${playerDigest}`;
+    };
+
+    const passesClientRoundGuard = (raw: RawCs2GsiPayload, nowMs: number): boolean => {
+      if (!raw.map || !raw.round?.phase) return true;
+      const check = evaluateGsiRoundProgression(
+        clientRoundRegressionGuard,
+        {
+          mapName: raw.map.name ?? '',
+          mapPhase: raw.map.phase,
+          round: typeof raw.map.round === 'number' ? raw.map.round : Number(raw.map.round ?? 0),
+          roundPhase: raw.round.phase,
+          ctScore:
+            typeof raw.map.team_ct?.score === 'number'
+              ? raw.map.team_ct.score
+              : Number(raw.map.team_ct?.score ?? 0),
+          tScore:
+            typeof raw.map.team_t?.score === 'number'
+              ? raw.map.team_t.score
+              : Number(raw.map.team_t?.score ?? 0),
+        },
+        nowMs,
+      );
+      clientRoundRegressionGuard = check.nextState;
+      return check.accepted;
+    };
 
     socket.on('gsi', (rawPayload: RawCs2GsiPayload) => {
       if (cancelled || !rawPayload || typeof rawPayload !== 'object') return;
       const sig = buildGsiPayloadSig(rawPayload);
       const packetMs = Date.now();
+      if (!passesClientRoundGuard(rawPayload, packetMs)) {
+        return;
+      }
       if (
         sig &&
         sig === lastImmediateGsiSig &&
@@ -2345,6 +2415,15 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
             ? Math.max(0, nowLocalMs - Math.max(0, data.ageMs))
             : nowLocalMs;
 
+        // Ignore stale cached reconnect replays when we already hold a fresher live state
+        if (
+          data.isCachedReplay &&
+          (liveRef.current.updatedAt ?? 0) > 0 &&
+          packetMs < (liveRef.current.updatedAt ?? 0)
+        ) {
+          return;
+        }
+
         const alreadyAppliedByImmediateGsi =
           !data.isCachedReplay &&
           Boolean(incomingSig) &&
@@ -2354,6 +2433,9 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
 
         let next = liveRef.current;
         if (!alreadyAppliedByImmediateGsi) {
+          if (!passesClientRoundGuard(data.payload, nowLocalMs)) {
+            return;
+          }
           lastImmediateGsiSig = incomingSig;
           lastImmediateGsiAtMs = nowLocalMs;
           const prev = liveRef.current;

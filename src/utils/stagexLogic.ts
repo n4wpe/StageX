@@ -1934,6 +1934,162 @@ export function parseRawGsiPayload(
   };
 }
 
+export interface RoundRegressionSnapshot {
+  mapName: string;
+  mapPhase?: string;
+  round: number;
+  roundPhase?: string;
+  ctScore: number;
+  tScore: number;
+}
+
+export interface RoundRegressionGuardState {
+  lastAccepted: RoundRegressionSnapshot | null;
+  pendingRegressionKey: string | null;
+  pendingRegressionSinceMs: number;
+}
+
+export const ROUND_REGRESSION_CONFIRM_MS = 1500;
+
+export function createRoundRegressionGuardState(): RoundRegressionGuardState {
+  return {
+    lastAccepted: null,
+    pendingRegressionKey: null,
+    pendingRegressionSinceMs: 0,
+  };
+}
+
+/**
+ * Guards against out-of-order / interleaved CS2 GSI packets during round-end -> freezetime
+ * transitions (e.g. a stale Round 17 OVER packet arriving after Round 18 freezetime).
+ * Real backward demo seeks are still accepted if:
+ * - the map changes,
+ * - it's a fresh 0-0 / warmup reset,
+ * - total score drops by more than 1 round (instant jump), or
+ * - the same lower round/phase keeps arriving continuously for >= confirmWindowMs.
+ */
+export function evaluateGsiRoundProgression(
+  prevState: RoundRegressionGuardState,
+  incoming: RoundRegressionSnapshot,
+  nowMs: number,
+  confirmWindowMs = ROUND_REGRESSION_CONFIRM_MS,
+): { accepted: boolean; reason: 'accept' | 'stale_regression_hold' | 'seek_confirmed'; nextState: RoundRegressionGuardState } {
+  const normMap = (incoming.mapName ?? '').trim().toLowerCase();
+  const normPhase = (incoming.roundPhase ?? '').trim().toLowerCase();
+  const normMapPhase = (incoming.mapPhase ?? '').trim().toLowerCase();
+  const snapshot: RoundRegressionSnapshot = {
+    mapName: normMap,
+    mapPhase: normMapPhase,
+    round: Math.max(0, Math.round(incoming.round)),
+    roundPhase: normPhase,
+    ctScore: Math.max(0, Math.round(incoming.ctScore)),
+    tScore: Math.max(0, Math.round(incoming.tScore)),
+  };
+
+  const prev = prevState.lastAccepted;
+  if (!prev) {
+    return {
+      accepted: true,
+      reason: 'accept',
+      nextState: {
+        lastAccepted: snapshot,
+        pendingRegressionKey: null,
+        pendingRegressionSinceMs: 0,
+      },
+    };
+  }
+
+  // Always accept map switches, warmups, gameover, or fresh 0-0 match resets
+  const isMapChanged = Boolean(snapshot.mapName && prev.mapName && snapshot.mapName !== prev.mapName);
+  const isReset =
+    normMapPhase === 'warmup' ||
+    normMapPhase === 'gameover' ||
+    (snapshot.ctScore === 0 && snapshot.tScore === 0 && snapshot.round === 0);
+  if (isMapChanged || isReset) {
+    return {
+      accepted: true,
+      reason: 'accept',
+      nextState: {
+        lastAccepted: snapshot,
+        pendingRegressionKey: null,
+        pendingRegressionSinceMs: 0,
+      },
+    };
+  }
+
+  const prevTotalScore = prev.ctScore + prev.tScore;
+  const nextTotalScore = snapshot.ctScore + snapshot.tScore;
+  const scoreDrop = prevTotalScore - nextTotalScore;
+  const roundDrop = prev.round - snapshot.round;
+
+  // Large instant score/round jump (e.g. demo timeline scrub backward by >= 2 rounds) -> honor immediately
+  if (scoreDrop > 1 || roundDrop > 1) {
+    return {
+      accepted: true,
+      reason: 'seek_confirmed',
+      nextState: {
+        lastAccepted: snapshot,
+        pendingRegressionKey: null,
+        pendingRegressionSinceMs: 0,
+      },
+    };
+  }
+
+  const isOneRoundBack =
+    roundDrop === 1 &&
+    (prev.roundPhase === 'freezetime' || prev.roundPhase === 'live') &&
+    (snapshot.roundPhase === 'over' || snapshot.roundPhase === 'live' || snapshot.roundPhase === 'freezetime');
+
+  const isSameRoundPhaseBack =
+    roundDrop === 0 &&
+    scoreDrop === 0 &&
+    ((prev.roundPhase === 'freezetime' && snapshot.roundPhase === 'over') ||
+      (prev.roundPhase === 'live' && snapshot.roundPhase === 'freezetime'));
+
+  if (!isOneRoundBack && !isSameRoundPhaseBack) {
+    // Normal forward progression or steady state
+    return {
+      accepted: true,
+      reason: 'accept',
+      nextState: {
+        lastAccepted: snapshot,
+        pendingRegressionKey: null,
+        pendingRegressionSinceMs: 0,
+      },
+    };
+  }
+
+  const regressionKey = `${snapshot.mapName}|${snapshot.round}|${snapshot.roundPhase}|${snapshot.ctScore}:${snapshot.tScore}`;
+  if (prevState.pendingRegressionKey === regressionKey) {
+    if (nowMs - prevState.pendingRegressionSinceMs >= confirmWindowMs) {
+      return {
+        accepted: true,
+        reason: 'seek_confirmed',
+        nextState: {
+          lastAccepted: snapshot,
+          pendingRegressionKey: null,
+          pendingRegressionSinceMs: 0,
+        },
+      };
+    }
+    return {
+      accepted: false,
+      reason: 'stale_regression_hold',
+      nextState: prevState,
+    };
+  }
+
+  return {
+    accepted: false,
+    reason: 'stale_regression_hold',
+    nextState: {
+      lastAccepted: prev,
+      pendingRegressionKey: regressionKey,
+      pendingRegressionSinceMs: nowMs,
+    },
+  };
+}
+
 export function parseGsiVec3(raw: unknown): WorldVec3 | undefined {
   if (!raw) return undefined;
   if (typeof raw === 'object' && raw !== null) {

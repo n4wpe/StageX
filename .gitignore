@@ -12,3 +12,7 @@ coverage/
 .env*
 !.env.example
 firebase-applet-config.json
+public/assets/aistudio/
+db/*.db-wal
+db/*.db-shm
+.tmp_vid_inspect/

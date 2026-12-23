@@ -600,7 +600,7 @@ export function FocusedPlayerCard({
                 className="pointer-events-none"
               />
 
-              {/* Layer 1: Red HP-Loss Ghost Damage Bar */}
+              {/* Layer 1: Red HP-Loss Ghost Damage Bar (hidden on respawn/heal/switch) */}
               <div
                 data-testid="focused-player-hp-ghost"
                 aria-hidden="true"
@@ -613,6 +613,7 @@ export function FocusedPlayerCard({
                   transform: `scaleX(${hpPercent / 100})`,
                   transformOrigin: 'left center',
                   backgroundColor: hudTheme.damageColor,
+                  opacity: isPlayerSwitched || isHpIncreasing || hpPercent === 0 ? 0 : 1,
                   transition:
                     isPlayerSwitched || isHpIncreasing || hpPercent === 0
                       ? 'none'

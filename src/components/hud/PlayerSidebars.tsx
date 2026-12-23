@@ -792,7 +792,7 @@ export const SidePlayerBar = React.memo(function SidePlayerBar({
             }}
             className="sidebar-top-strip-container relative flex h-[30.5px] w-full shrink-0 items-center bg-transparent"
           >
-            {/* Lost-HP Damage Bar: GPU scaleX transform */}
+            {/* Lost-HP Damage Bar: GPU scaleX transform (only visible when taking damage, never flashes on respawn/heal/freezetime) */}
             <div
               data-testid={`player-hp-ghost-${player.steamId64}`}
               style={{
@@ -804,7 +804,9 @@ export const SidePlayerBar = React.memo(function SidePlayerBar({
                 transform: `scaleX(${hpPercent / 100})`,
                 transformOrigin: isLeft ? 'left center' : 'right center',
                 backgroundColor: hudTheme.damageColor,
-                transition: isHpIncreasing || hpPercent === 0 ? 'none' : HP_GHOST_TRANSITION,
+                opacity: isHpIncreasing || isFreezetime || hpPercent === 0 ? 0 : 1,
+                transition:
+                  isHpIncreasing || isFreezetime || hpPercent === 0 ? 'none' : HP_GHOST_TRANSITION,
               }}
               className="pointer-events-none z-0"
             />
@@ -821,9 +823,12 @@ export const SidePlayerBar = React.memo(function SidePlayerBar({
                 transform: `scaleX(${hpPercent / 100})`,
                 transformOrigin: isLeft ? 'left center' : 'right center',
                 background: resolveThemedSideVerticalGradient(side, hudTheme),
-                transition: isHpIncreasing
-                  ? `transform 280ms ${HUD_CUBIC_OUT}`
-                  : `transform 160ms ${HUD_CUBIC_OUT}`,
+                transition:
+                  isFreezetime && isHpIncreasing
+                    ? 'none'
+                    : isHpIncreasing
+                      ? `transform 280ms ${HUD_CUBIC_OUT}`
+                      : `transform 160ms ${HUD_CUBIC_OUT}`,
               }}
               className="pointer-events-none z-[1]"
             />

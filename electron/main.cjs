@@ -6,6 +6,7 @@ const {
   Menu,
   clipboard,
   dialog,
+  globalShortcut,
   ipcMain,
   powerSaveBlocker,
   screen,
@@ -18,26 +19,25 @@ const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
 
-// Prevent Chromium & Windows DWM from throttling timers, rAF, WebSockets, or GPU compositing
-// when CS2 runs fullscreen/borderless on top and StageX / OBS are occluded behind the game.
-app.commandLine.appendSwitch('disable-renderer-backgrounding');
+// Keep timers accurate for HUD/overlay windows without forcing the background Director UI
+// to compete with CS2 and OBS Studio for GPU scheduling while recording.
 app.commandLine.appendSwitch('disable-background-timer-throttling');
-app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
-app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
 
 function getDesktopSettingsPath() {
   return path.join(app.getPath('userData'), 'desktop-settings.json');
 }
 
 function loadDesktopSettings() {
-  const defaults = { hardwareAcceleration: true };
+  // Default OFF so StageX Desktop uses 0% GPU and leaves full GPU/NVENC headroom
+  // for CS2 and OBS Studio recording on single-PC setups.
+  const defaults = { hardwareAcceleration: false };
   try {
     const filePath = getDesktopSettingsPath();
     if (!fs.existsSync(filePath)) return defaults;
     const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
     return {
       hardwareAcceleration:
-        typeof parsed?.hardwareAcceleration === 'boolean' ? parsed.hardwareAcceleration : true,
+        typeof parsed?.hardwareAcceleration === 'boolean' ? parsed.hardwareAcceleration : false,
     };
   } catch {
     return defaults;
@@ -56,10 +56,10 @@ function saveDesktopSettings(nextSettings) {
 
 const desktopSettings = loadDesktopSettings();
 const isHardwareAccelerationEnabled =
-  process.env.STAGEX_DISABLE_HW_ACCEL !== '1' && desktopSettings.hardwareAcceleration !== false;
+  process.env.STAGEX_ENABLE_HW_ACCEL === '1' ||
+  (process.env.STAGEX_DISABLE_HW_ACCEL !== '1' && desktopSettings.hardwareAcceleration === true);
 
 if (isHardwareAccelerationEnabled) {
-  // Enable full GPU hardware acceleration by default for smooth 60fps HUD & WebGL rendering
   app.commandLine.appendSwitch('ignore-gpu-blocklist');
   app.commandLine.appendSwitch('enable-gpu-rasterization');
   app.commandLine.appendSwitch('enable-accelerated-2d-canvas');
@@ -138,7 +138,7 @@ function getServerInfo() {
   };
 }
 
-function isPortAvailable(port) {
+function canBindPortOnHost(port, host) {
   return new Promise((resolve) => {
     const tester = net
       .createServer()
@@ -146,12 +146,20 @@ function isPortAvailable(port) {
       .once('listening', () => {
         tester.close(() => resolve(true));
       })
-      .listen(port, '127.0.0.1');
+      .listen({ port, host, exclusive: true });
   });
 }
 
+async function isPortAvailable(port) {
+  const canBindAny = await canBindPortOnHost(port, '0.0.0.0');
+  if (!canBindAny) return false;
+  return canBindPortOnHost(port, '127.0.0.1');
+}
+
 async function resolveAvailablePort(preferredPort) {
-  for (let candidate = preferredPort; candidate < preferredPort + 20; candidate += 1) {
+  for (let candidate = preferredPort; candidate < preferredPort + 25; candidate += 1) {
+    // Reserve 3001 for the companion GSI bridge so the primary UI port never collides with it
+    if (candidate === 3001 && preferredPort === 3000) continue;
     if (await isPortAvailable(candidate)) {
       return candidate;
     }
@@ -159,7 +167,7 @@ async function resolveAvailablePort(preferredPort) {
   return preferredPort;
 }
 
-function checkHealth(port) {
+function checkHealth(port, expectedPid) {
   return new Promise((resolve) => {
     const req = http.get(
       {
@@ -169,8 +177,30 @@ function checkHealth(port) {
         timeout: 1500,
       },
       (res) => {
-        res.resume();
-        resolve(res.statusCode >= 200 && res.statusCode < 500);
+        let body = '';
+        res.setEncoding('utf8');
+        res.on('data', (chunk) => {
+          body += chunk;
+        });
+        res.on('end', () => {
+          if (res.statusCode !== 200) {
+            resolve(false);
+            return;
+          }
+          try {
+            const parsed = JSON.parse(body);
+            const isStageXBridge =
+              parsed && parsed.ok === true && parsed.service === 'stagex-gsi-bridge';
+            const pidMatches =
+              typeof expectedPid !== 'number' ||
+              expectedPid <= 0 ||
+              typeof parsed.pid !== 'number' ||
+              parsed.pid === expectedPid;
+            resolve(Boolean(isStageXBridge && pidMatches));
+          } catch {
+            resolve(false);
+          }
+        });
       },
     );
     req.on('error', () => resolve(false));
@@ -181,7 +211,30 @@ function checkHealth(port) {
   });
 }
 
-async function waitForServerReady(port, timeoutMs = 25000) {
+function checkDirectorRouteReady(port) {
+  return new Promise((resolve) => {
+    const req = http.get(
+      {
+        hostname: '127.0.0.1',
+        port,
+        path: '/director',
+        timeout: 2000,
+      },
+      (res) => {
+        const contentType = String(res.headers['content-type'] || '').toLowerCase();
+        res.resume();
+        resolve(res.statusCode === 200 && contentType.includes('text/html'));
+      },
+    );
+    req.on('error', () => resolve(false));
+    req.on('timeout', () => {
+      req.destroy();
+      resolve(false);
+    });
+  });
+}
+
+async function waitForServerReady(port, expectedPid, timeoutMs = 25000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (serverProcess && serverProcess.exitCode !== null) {
@@ -189,7 +242,7 @@ async function waitForServerReady(port, timeoutMs = 25000) {
         `Local StageX server exited unexpectedly (code ${serverProcess.exitCode}).\n\n${serverLogTail.slice(-12).join('\n')}`,
       );
     }
-    if (await checkHealth(port)) {
+    if ((await checkHealth(port, expectedPid)) && (await checkDirectorRouteReady(port))) {
       return;
     }
     await new Promise((resolve) => setTimeout(resolve, 250));
@@ -258,7 +311,7 @@ async function startEmbeddedServer() {
     }
   });
 
-  await waitForServerReady(activePort);
+  await waitForServerReady(activePort, serverProcess.pid);
 }
 
 function stopEmbeddedServer() {
@@ -397,19 +450,73 @@ function createMainWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: false,
-      backgroundThrottling: false,
+      // Allow the Director control panel to throttle naturally when occluded behind CS2
+      // so it does not steal CPU/GPU headroom from the game or OBS Studio recording.
+      backgroundThrottling: true,
     },
   });
 
-  mainWindow.webContents.setBackgroundThrottling(false);
+  let mainLoadRetries = 0;
+  let mainLoadRetryTimer = null;
+  let mainWindowRevealed = false;
+  let lastMainFrameStatusCode = 0;
 
-  mainWindow.once('ready-to-show', () => {
+  const revealMainWindow = () => {
+    if (mainWindowRevealed) return;
+    mainWindowRevealed = true;
     if (splashWindow && !splashWindow.isDestroyed()) {
       splashWindow.close();
     }
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.show();
       mainWindow.focus();
+    }
+  };
+
+  const scheduleMainLoadRetry = () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    if (mainLoadRetries >= 8) {
+      revealMainWindow();
+      return;
+    }
+    mainLoadRetries += 1;
+    if (mainLoadRetryTimer) {
+      clearTimeout(mainLoadRetryTimer);
+    }
+    mainLoadRetryTimer = setTimeout(() => {
+      mainLoadRetryTimer = null;
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        void mainWindow.loadURL(info.directorUrl);
+      }
+    }, 350);
+  };
+
+  mainWindow.webContents.on('did-fail-load', (_event, errorCode, _errorDescription, _url, isMainFrame) => {
+    if (!isMainFrame || errorCode === -3) return;
+    scheduleMainLoadRetry();
+  });
+
+  mainWindow.webContents.session.webRequest.onCompleted(
+    { urls: [`${info.baseUrl}/*`] },
+    (details) => {
+      if (details.resourceType === 'mainFrame') {
+        lastMainFrameStatusCode = details.statusCode;
+      }
+    },
+  );
+
+  mainWindow.webContents.on('did-finish-load', () => {
+    if (lastMainFrameStatusCode >= 400) {
+      scheduleMainLoadRetry();
+      return;
+    }
+    mainLoadRetries = 0;
+    revealMainWindow();
+  });
+
+  mainWindow.once('ready-to-show', () => {
+    if (lastMainFrameStatusCode >= 200 && lastMainFrameStatusCode < 400) {
+      revealMainWindow();
     }
   });
 
@@ -426,6 +533,10 @@ function createMainWindow() {
   });
 
   mainWindow.on('closed', () => {
+    if (mainLoadRetryTimer) {
+      clearTimeout(mainLoadRetryTimer);
+      mainLoadRetryTimer = null;
+    }
     closeHudOverlayWindow();
     mainWindow = null;
   });
@@ -783,7 +894,7 @@ function installAppMenu() {
         {
           label: 'Hardware Acceleration (GPU)',
           type: 'checkbox',
-          checked: desktopSettings.hardwareAcceleration !== false,
+          checked: desktopSettings.hardwareAcceleration === true,
           click: async (menuItem) => {
             desktopSettings.hardwareAcceleration = Boolean(menuItem.checked);
             saveDesktopSettings(desktopSettings);
@@ -890,6 +1001,51 @@ function registerIpcHandlers() {
       return false;
     }
   });
+
+  const registeredGlobalAccelerators = new Set();
+
+  ipcMain.handle('stagex:sync-global-hotkeys', (_event, bindings) => {
+    for (const accel of registeredGlobalAccelerators) {
+      try {
+        globalShortcut.unregister(accel);
+      } catch {
+        // Ignore
+      }
+    }
+    registeredGlobalAccelerators.clear();
+
+    if (!bindings || typeof bindings !== 'object') {
+      return { ok: true, registered: [] };
+    }
+
+    const registered = [];
+    for (const [actionId, rawAccel] of Object.entries(bindings)) {
+      if (typeof rawAccel !== 'string') continue;
+      const accel = rawAccel.trim();
+      if (!accel) continue;
+      // Avoid duplicate accelerator collisions in Electron globalShortcut
+      if (registeredGlobalAccelerators.has(accel)) continue;
+      try {
+        const ok = globalShortcut.register(accel, () => {
+          if (actionId === 'toggleHudOverlay') {
+            toggleHudOverlayWindow('/hud?obs=true&overlay=true');
+            return;
+          }
+          if (mainWindow && !mainWindow.isDestroyed()) {
+            mainWindow.webContents.send('stagex:global-hotkey', actionId);
+          }
+        });
+        if (ok) {
+          registeredGlobalAccelerators.add(accel);
+          registered.push(`${actionId}:${accel}`);
+        }
+      } catch {
+        // Ignore unsupported accelerator format
+      }
+    }
+
+    return { ok: true, registered };
+  });
 }
 
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
@@ -952,6 +1108,11 @@ if (!gotSingleInstanceLock) {
 
   app.on('will-quit', () => {
     isQuitting = true;
+    try {
+      globalShortcut.unregisterAll();
+    } catch {
+      // Ignore
+    }
     stopPowerSaveBlocker();
     stopEmbeddedServer();
   });
