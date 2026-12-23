@@ -22,7 +22,10 @@ import { UploadedWeaponIcon } from '../shared/UploadedWeaponIcon';
 import { useHudDemoPreview } from './HudModeContext';
 import { HudComponentAnchor } from './HudComponentAnchor';
 import { useHudComponentTrigger } from './useHudComponentTrigger';
-import { triggerUnthrottledReveal } from '../../utils/unthrottledTicker';
+import {
+  scheduleUnthrottledTimeout,
+  triggerUnthrottledReveal,
+} from '../../utils/unthrottledTicker';
 
 // TODO: Insert Mockplus SVG/CSS layout here - StageX Custom Broadcast Killfeed Overlay
 
@@ -492,10 +495,9 @@ export const CustomKillfeed: React.FC<CustomKillfeedProps> = ({
     }
 
     const delayMs = Math.max(0, nextMilestoneMs - (Date.now() + killfeedClockOffsetMs)) + 2;
-    const id = window.setTimeout(() => {
+    return scheduleUnthrottledTimeout(() => {
       setNowMs(Date.now() + killfeedClockOffsetMs);
     }, delayMs);
-    return () => window.clearTimeout(id);
   }, [killfeedEvents, killfeedClockOffsetMs, nowMs, effectiveTimescale, scaledExitLeadMs]);
 
   const hudTheme = useMemo(() => resolveHudTheme(branding), [branding]);

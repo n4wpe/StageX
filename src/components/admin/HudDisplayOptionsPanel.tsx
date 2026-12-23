@@ -63,11 +63,11 @@ export function HudDisplayOptionsPanel({
         <div className="flex items-center justify-between gap-2">
           <div>
             <span className="block text-xs font-medium text-[#0F172A]">
-              Radar Auto-Zoom
+              {hd.radarAutoZoom}
             </span>
             {!compact && (
               <span className="block text-[11px] text-slate-500 mt-0.5">
-                Dynamically frames active engagements and bomb sites on the custom minimap.
+                {hd.radarAutoZoomHint}
               </span>
             )}
           </div>
@@ -107,9 +107,9 @@ export function HudDisplayOptionsPanel({
         {Boolean(overlayFlags.radarAutoZoom) && (overlayFlags.minimapMode ?? 'CUSTOM') === 'CUSTOM' && (
           <div className="grid grid-cols-3 gap-1 p-1 bg-slate-50 border border-slate-200 rounded-lg">
             {[
-              { value: 1.5, label: '1.5x Subtle' },
-              { value: 1.85, label: '1.85x Pro' },
-              { value: 2.2, label: '2.2x Tight' },
+              { value: 1.5, label: hd.zoomSubtle },
+              { value: 1.85, label: hd.zoomPro },
+              { value: 2.2, label: hd.zoomTight },
             ].map((preset) => {
               const currentMax = overlayFlags.radarAutoZoomMax ?? 1.85;
               const active = Math.abs(currentMax - preset.value) < 0.05;
@@ -170,10 +170,10 @@ export function HudDisplayOptionsPanel({
       {/* 1v1 Auto-Switch Mode */}
       <div className={compact ? 'pt-2 border-t border-slate-200 space-y-2' : 'space-y-1.5'}>
         <div>
-          <span className="block text-xs font-medium text-[#0F172A]">1v1 Auto-Switch Mode</span>
+          <span className="block text-xs font-medium text-[#0F172A]">{hd.auto1v1Mode}</span>
           {!compact && (
             <span className="block text-[11px] text-slate-500 mt-0.5">
-              Automatically transition left and right player cards into the dedicated 1v1 clutch layout.
+              {hd.auto1v1ModeHint}
             </span>
           )}
         </div>

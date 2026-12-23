@@ -1778,11 +1778,11 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
               type="button"
               data-testid="director-swap-sides-btn"
               onClick={swapSides}
-              title="Swap CT / T Sides (Alt+S)"
+              title={`${ui.director.swapSidesBtn} (Alt+S)`}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-[10px] bg-[#D97706] hover:bg-[#B45309] text-white text-xs font-bold transition-colors cursor-pointer"
             >
               <ArrowLeftRight className="w-3.5 h-3.5" />
-              <span>Swap CT / T Sides</span>
+              <span>{ui.director.swapSidesBtn}</span>
               <kbd className="ml-0.5 rounded bg-white/20 px-1.5 py-0.5 font-mono-tabular text-[10px] font-bold leading-none text-white">
                 Alt+S
               </kbd>

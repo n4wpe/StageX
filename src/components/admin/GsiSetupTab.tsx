@@ -237,7 +237,7 @@ export function GsiSetupTab({
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
               >
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>Steam Auto-Detect Wizard</span>
+                <span>{ui.sidebar.actions.setupWizard}</span>
               </button>
             )}
             {showCs2Ui && (

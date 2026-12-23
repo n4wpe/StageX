@@ -10,6 +10,7 @@ import {
 import { SquareWarpText } from '../../shared/SquareWarpText';
 import { TeamLogo } from '../../shared/TeamLogo';
 import { IemArenaShell } from './IemArenaShell';
+import { subscribeUnthrottledInterval } from '../../../utils/unthrottledTicker';
 
 // TODO: Insert Mockplus SVG/CSS layout here - StageX Broadcast Matchup VS Scene
 
@@ -51,10 +52,9 @@ export function MatchupScene() {
   useEffect(() => {
     if (sponsorItems.length <= 1) return;
     const intervalMs = normalizeSponsorRotationIntervalMs(branding.sponsorRotationIntervalMs);
-    const id = window.setInterval(() => {
+    return subscribeUnthrottledInterval(() => {
       setSponsorIdx((prev) => (prev + 1) % sponsorItems.length);
     }, intervalMs);
-    return () => window.clearInterval(id);
   }, [sponsorItems.length, branding.sponsorRotationIntervalMs]);
 
   const activeSponsor = sponsorItems[sponsorIdx % Math.max(1, sponsorItems.length)] ?? null;

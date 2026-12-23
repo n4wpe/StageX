@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
+import { interpolate } from '../../i18n/translations';
 import { useStageX } from '../../context/StageXContext';
 import type { ScreenshotGameVersion } from '../../utils/stagexLogic';
 import { buildGsiEndpointUrl, buildObsHudUrl, downloadGsiConfigFile } from '../../utils/gsiConfig';
@@ -91,11 +92,13 @@ export function WelcomeSetupWizardModal({
     socketUrl,
   } = useStageX();
   const {
+    ui,
     uiLanguage,
     setUiLanguage,
     setHudLanguage,
     languages,
   } = useLanguage();
+  const wz = ui.welcomeWizard;
 
   const [step, setStep] = useState<WizardStep>(1);
   const [selectedGame, setSelectedGame] = useState<ScreenshotGameVersion | null>(preferredCsVersion);
@@ -130,20 +133,20 @@ export function WelcomeSetupWizardModal({
         const res = await fetch(`/api/setup/detect-steam?${params.toString()}`);
         const data = await res.json();
         if (!res.ok || !data?.ok) {
-          throw new Error(data?.error || 'Could not scan Steam libraries.');
+          throw new Error(data?.error || wz.detectUnavailable);
         }
         setInstallations(Array.isArray(data.installations) ? data.installations : []);
       } catch (err) {
         setDetectError(
           err instanceof Error
             ? err.message
-            : 'Steam auto-detection unavailable on this host. You can still download the .cfg below.',
+            : wz.detectUnavailable,
         );
       } finally {
         setIsDetecting(false);
       }
     },
-    [gsiEndpoint],
+    [gsiEndpoint, wz.detectUnavailable],
   );
 
   useEffect(() => {
@@ -176,17 +179,17 @@ export function WelcomeSetupWizardModal({
       });
       const data = await res.json();
       if (!res.ok || !data?.ok) {
-        throw new Error(data?.error || 'Failed to install GSI config.');
+        throw new Error(data?.error || wz.installFailed);
       }
       setInstallFeedback({
         kind: 'ok',
-        text: `Installed gamestate_integration_stagex.cfg into ${data.cfgDir}`,
+        text: interpolate(wz.installedToast, { dir: String(data.cfgDir || '') }),
       });
       await scanSteamLibraries(customDirInput);
     } catch (err) {
       setInstallFeedback({
         kind: 'err',
-        text: err instanceof Error ? err.message : 'Failed to install GSI config.',
+        text: err instanceof Error ? err.message : wz.installFailed,
       });
     } finally {
       setInstallingId(null);
@@ -230,20 +233,20 @@ export function WelcomeSetupWizardModal({
           <div className="space-y-1">
             <div className="inline-flex items-center gap-1.5 text-[11px] font-mono-tabular uppercase tracking-widest text-amber-300">
               <Sparkles className="w-3.5 h-3.5" />
-              <span>StageX Broadcast Quick Setup · Step {step} of 3</span>
+              <span>{interpolate(wz.eyebrow, { step })}</span>
             </div>
             <h2 id="welcome-wizard-title" className="text-xl font-bold tracking-tight">
-              Welcome to StageX Broadcast HUD
+              {wz.title}
             </h2>
             <p className="text-xs text-slate-300">
-              Configure your game edition, install the Counter-Strike GSI config in one click, and connect OBS.
+              {wz.subtitle}
             </p>
           </div>
           <button
             type="button"
             data-testid="welcome-wizard-close-btn"
             onClick={() => handleFinish()}
-            aria-label="Close setup wizard"
+            aria-label={wz.closeAria}
             className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
@@ -253,9 +256,9 @@ export function WelcomeSetupWizardModal({
         {/* Stepper Bar */}
         <div className="grid grid-cols-3 border-b border-slate-200 bg-slate-50 text-xs font-semibold">
           {[
-            { id: 1 as WizardStep, label: '1. Game & Language', icon: Gamepad2 },
-            { id: 2 as WizardStep, label: '2. Steam Auto-Detect GSI', icon: Wrench },
-            { id: 3 as WizardStep, label: '3. OBS & Ready', icon: Rocket },
+            { id: 1 as WizardStep, label: wz.step1Label, icon: Gamepad2 },
+            { id: 2 as WizardStep, label: wz.step2Label, icon: Wrench },
+            { id: 3 as WizardStep, label: wz.step3Label, icon: Rocket },
           ].map((item) => {
             const Icon = item.icon;
             const active = step === item.id;
@@ -288,7 +291,7 @@ export function WelcomeSetupWizardModal({
               <div className="space-y-2">
                 <div className="flex items-center gap-1.5 text-xs font-semibold text-[#0F172A]">
                   <Globe className="w-3.5 h-3.5 text-[#0284C7]" />
-                  <span>Manager &amp; HUD Language</span>
+                  <span>{wz.languageLabel}</span>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {languages.map((lang) => {
@@ -318,24 +321,24 @@ export function WelcomeSetupWizardModal({
               <div className="space-y-2">
                 <div className="flex items-center gap-1.5 text-xs font-semibold text-[#0F172A]">
                   <Gamepad2 className="w-3.5 h-3.5 text-[#D97706]" />
-                  <span>Select Counter-Strike Edition</span>
+                  <span>{wz.editionLabel}</span>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   {[
                     {
                       id: 'CS2' as const,
                       title: 'Counter-Strike 2',
-                      desc: 'MR12 rules, CS2 maps & Source 2 GSI.',
+                      desc: wz.cs2Desc,
                     },
                     {
                       id: 'CSGO_LEGACY' as const,
                       title: 'CS:GO Legacy',
-                      desc: 'MR15 rules, classic maps & legacy cfg.',
+                      desc: wz.csgoDesc,
                     },
                     {
                       id: null,
-                      title: 'Both Editions',
-                      desc: 'Keep both CS2 & CS:GO controls visible.',
+                      title: wz.bothTitle,
+                      desc: wz.bothDesc,
                     },
                   ].map((opt) => {
                     const active = selectedGame === opt.id;
@@ -369,12 +372,10 @@ export function WelcomeSetupWizardModal({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h3 className="text-sm font-semibold text-[#0F172A]">
-                    One-Click Steam Library Auto-Detect
+                    {wz.detectTitle}
                   </h3>
                   <p className="text-xs text-slate-500">
-                    Scans Steam <code className="font-mono-tabular">libraryfolders.vdf</code> and writes{' '}
-                    <code className="font-mono-tabular">gamestate_integration_stagex.cfg</code> pointing to{' '}
-                    <code className="font-mono-tabular text-[#0284C7]">{gsiEndpoint}</code>.
+                    {interpolate(wz.detectDesc, { endpoint: gsiEndpoint })}
                   </p>
                 </div>
                 <button
@@ -389,7 +390,7 @@ export function WelcomeSetupWizardModal({
                   ) : (
                     <RefreshCw className="w-3.5 h-3.5" />
                   )}
-                  <span>Scan Steam</span>
+                  <span>{wz.scanSteamBtn}</span>
                 </button>
               </div>
 
@@ -416,7 +417,7 @@ export function WelcomeSetupWizardModal({
               {isDetecting ? (
                 <div className="flex items-center justify-center gap-2 py-8 rounded-xl border border-dashed border-slate-300 bg-slate-50 text-xs text-slate-500">
                   <Loader2 className="w-4 h-4 animate-spin text-[#0284C7]" />
-                  <span>Scanning local Steam libraries for CS2 / CS:GO...</span>
+                  <span>{wz.scanningLabel}</span>
                 </div>
               ) : installations.length > 0 ? (
                 <div className="space-y-2.5">
@@ -433,15 +434,15 @@ export function WelcomeSetupWizardModal({
                             <span className="text-xs font-bold text-[#0F172A]">{inst.label}</span>
                             {inst.gsiInstalled && inst.gsiSynced ? (
                               <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-700 text-[10px] font-bold uppercase">
-                                Installed &amp; Synced
+                                {wz.statusSynced}
                               </span>
                             ) : inst.gsiInstalled ? (
                               <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold uppercase">
-                                Needs URI Update
+                                {wz.statusNeedsUpdate}
                               </span>
                             ) : (
                               <span className="px-2 py-0.5 rounded bg-slate-200 text-slate-700 text-[10px] font-bold uppercase">
-                                Ready to Install
+                                {wz.statusReady}
                               </span>
                             )}
                           </div>
@@ -466,8 +467,8 @@ export function WelcomeSetupWizardModal({
                           )}
                           <span>
                             {inst.gsiInstalled && inst.gsiSynced
-                              ? 'Re-Install GSI'
-                              : '1-Click Install GSI'}
+                              ? wz.reinstallBtn
+                              : wz.installBtn}
                           </span>
                         </button>
                       </div>
@@ -478,12 +479,10 @@ export function WelcomeSetupWizardModal({
                 <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 space-y-2">
                   <div className="flex items-center gap-2 text-xs font-semibold text-slate-700">
                     <FolderSearch className="w-4 h-4 text-slate-500" />
-                    <span>No local Steam CS2/CS:GO folder auto-detected on this machine.</span>
+                    <span>{wz.noneDetectedTitle}</span>
                   </div>
                   <p className="text-[11px] text-slate-500">
-                    Paste your Counter-Strike install folder below (e.g.{' '}
-                    <code className="font-mono-tabular">D:\SteamLibrary\steamapps\common\Counter-Strike Global Offensive</code>)
-                    or download the ready-to-use <code className="font-mono-tabular">.cfg</code> file.
+                    {wz.noneDetectedDesc}
                   </p>
                 </div>
               )}
@@ -494,7 +493,7 @@ export function WelcomeSetupWizardModal({
                   htmlFor="welcome-custom-cs-path"
                   className="block text-xs font-semibold text-[#0F172A]"
                 >
-                  Custom CS2 / CS:GO Folder Path
+                  {wz.customPathLabel}
                 </label>
                 <div className="flex flex-wrap gap-2">
                   <input
@@ -524,12 +523,12 @@ export function WelcomeSetupWizardModal({
                     ) : (
                       <Wrench className="w-3.5 h-3.5" />
                     )}
-                    <span>Install Here</span>
+                    <span>{wz.installHereBtn}</span>
                   </button>
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                   <span className="text-[11px] text-slate-500">
-                    Running CS2 on a separate gaming PC? Download the file and drop it into <code className="font-mono-tabular">game/csgo/cfg/</code>.
+                    {wz.separatePcHint}
                   </span>
                   <button
                     type="button"
@@ -542,7 +541,7 @@ export function WelcomeSetupWizardModal({
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-[#0F172A] transition-colors cursor-pointer"
                   >
                     <Download className="w-3.5 h-3.5" />
-                    <span>Download .cfg</span>
+                    <span>{wz.downloadCfgBtn}</span>
                   </button>
                 </div>
               </div>
@@ -554,7 +553,7 @@ export function WelcomeSetupWizardModal({
               <div className="rounded-xl border border-sky-200 bg-sky-50/70 p-4 space-y-2.5">
                 <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#0284C7]">
                   <Monitor className="w-4 h-4" />
-                  <span>OBS Browser Source (1920 × 1080 Transparent)</span>
+                  <span>{wz.obsTitle}</span>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <code className="flex-1 min-w-[200px] px-3 py-2 rounded-lg bg-white border border-sky-200 text-xs font-mono-tabular text-[#0F172A] truncate">
@@ -567,31 +566,31 @@ export function WelcomeSetupWizardModal({
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-bold transition-colors cursor-pointer"
                   >
                     {copiedObs ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                    <span>{copiedObs ? 'Copied!' : 'Copy OBS URL'}</span>
+                    <span>{copiedObs ? ui.common.copied : wz.copyObsBtn}</span>
                   </button>
                 </div>
                 <p className="text-[11px] text-slate-600">
-                  In OBS Studio, add a <strong>Browser</strong> source set to <strong>1920 × 1080</strong> and paste this URL.
+                  {wz.obsHint}
                 </p>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
                 <div className="p-3 rounded-xl border border-slate-200 bg-slate-50 space-y-1">
-                  <div className="font-bold text-[#0F172A]">1. Fixtures Tab</div>
+                  <div className="font-bold text-[#0F172A]">{wz.tip1Title}</div>
                   <p className="text-[11px] text-slate-500">
-                    Create matches &amp; click <strong>Use for HUD</strong> to push a series live.
+                    {wz.tip1Desc}
                   </p>
                 </div>
                 <div className="p-3 rounded-xl border border-slate-200 bg-slate-50 space-y-1">
-                  <div className="font-bold text-[#0F172A]">2. Match Tab</div>
+                  <div className="font-bold text-[#0F172A]">{wz.tip2Title}</div>
                   <p className="text-[11px] text-slate-500">
-                    Manage the live series score, map veto, label styles &amp; HUD toggles.
+                    {wz.tip2Desc}
                   </p>
                 </div>
                 <div className="p-3 rounded-xl border border-slate-200 bg-slate-50 space-y-1">
-                  <div className="font-bold text-[#0F172A]">3. Theme Tab</div>
+                  <div className="font-bold text-[#0F172A]">{wz.tip3Title}</div>
                   <p className="text-[11px] text-slate-500">
-                    Customize HUD colors, opacity, backgrounds &amp; tournament sponsor logos.
+                    {wz.tip3Desc}
                   </p>
                 </div>
               </div>
@@ -602,7 +601,7 @@ export function WelcomeSetupWizardModal({
         {/* Footer */}
         <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
           <span className="text-[11px] text-slate-500">
-            Shown once on first install. You can reopen it anytime from Settings.
+            {wz.footerNote}
           </span>
 
           <div className="flex items-center gap-2">
@@ -612,7 +611,7 @@ export function WelcomeSetupWizardModal({
                 onClick={() => setStep((s) => (s > 1 ? ((s - 1) as WizardStep) : s))}
                 className="px-3.5 py-2 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-xs font-semibold text-slate-700 transition-colors cursor-pointer"
               >
-                Back
+                {wz.backBtn}
               </button>
             )}
             {step < 3 ? (
@@ -622,7 +621,7 @@ export function WelcomeSetupWizardModal({
                 onClick={() => setStep((s) => (s < 3 ? ((s + 1) as WizardStep) : s))}
                 className="px-4 py-2 rounded-lg bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-bold transition-colors cursor-pointer"
               >
-                Continue
+                {wz.continueBtn}
               </button>
             ) : (
               <div className="flex items-center gap-2">
@@ -633,7 +632,7 @@ export function WelcomeSetupWizardModal({
                     onClick={() => handleFinish('/fixtures')}
                     className="px-3.5 py-2 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-xs font-semibold text-[#0F172A] transition-colors cursor-pointer"
                   >
-                    Create Match in Fixtures
+                    {wz.createMatchBtn}
                   </button>
                 )}
                 <button
@@ -642,7 +641,7 @@ export function WelcomeSetupWizardModal({
                   onClick={() => handleFinish()}
                   className="px-4 py-2 rounded-lg bg-[#D97706] hover:bg-[#B45309] text-white text-xs font-bold transition-colors cursor-pointer"
                 >
-                  Start Broadcasting
+                  {wz.startBtn}
                 </button>
               </div>
             )}

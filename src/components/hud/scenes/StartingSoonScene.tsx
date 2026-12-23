@@ -20,6 +20,7 @@ import { getYouTubeEmbedUrl, parseYouTubeId } from '../../../utils/youtubeUtils'
 import { BreakCountdownClock } from '../../shared/BreakCountdownClock';
 import { SquareWarpText } from '../../shared/SquareWarpText';
 import { TeamLogo } from '../../shared/TeamLogo';
+import { subscribeUnthrottledInterval } from '../../../utils/unthrottledTicker';
 
 // TODO: Insert Mockplus SVG/CSS layout here - Snapped Lower-Third ESL Break & Starting Soon Scene (y: 910px, h: 118px)
 
@@ -432,10 +433,9 @@ export function StartingSoonScene({
   useEffect(() => {
     if (!breakTimer.autoRotateHeadlines || validHeadlines.length <= 1) return;
     const cycleMs = Math.max(2000, (breakTimer.headlineCycleSeconds || 6) * 1000);
-    const id = window.setInterval(() => {
+    return subscribeUnthrottledInterval(() => {
       setHeadlineIndex((prev) => getNextHeadlineIndex(prev, validHeadlines.length));
     }, cycleMs);
-    return () => window.clearInterval(id);
   }, [breakTimer.autoRotateHeadlines, breakTimer.headlineCycleSeconds, validHeadlines.length]);
 
   const activeHeadline =
@@ -518,10 +518,9 @@ export function StartingSoonScene({
   useEffect(() => {
     if (sponsorItems.length <= 1) return;
     const intervalMs = normalizeSponsorRotationIntervalMs(branding.sponsorRotationIntervalMs);
-    const id = window.setInterval(() => {
+    return subscribeUnthrottledInterval(() => {
       setSponsorIdx((prev) => (prev + 1) % sponsorItems.length);
     }, intervalMs);
-    return () => window.clearInterval(id);
   }, [sponsorItems.length, branding.sponsorRotationIntervalMs]);
 
   const [tourneyLogoFailed, setTourneyLogoFailed] = useState(false);

@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "updatedAtMs": 1797697094092,
-  "uiLanguage": "en",
-  "hudLanguage": "en",
+  "updatedAtMs": 1798000658124,
+  "uiLanguage": "zh",
+  "hudLanguage": "ja",
   "autoSyncLiveStatsToDb": true,
   "autoSyncSteamAvatars": false,
   "autoRemoveBgOnUpload": false,

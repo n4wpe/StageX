@@ -1,5 +1,5 @@
 appId: com.stagex.hud
-productName: StageX HUD 1.0.1 (Open Beta)
+productName: StageX HUD
 copyright: Copyright © 2026 StageX Broadcast Suite
 asar: false
 
@@ -44,7 +44,7 @@ win:
     - target: nsis
       arch:
         - x64
-  artifactName: StageX-HUD-Setup-1.0.1-Open-Beta.exe
+  artifactName: StageX-HUD-Setup.exe
 
 nsis:
   oneClick: false
@@ -52,7 +52,7 @@ nsis:
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   createStartMenuShortcut: true
-  shortcutName: StageX HUD 1.0.1 (Open Beta)
+  shortcutName: StageX HUD
   runAfterFinish: true
   installerLanguages:
     - zh_CN
@@ -60,4 +60,4 @@ nsis:
   displayLanguageSelector: false
 
 portable:
-  artifactName: StageX-HUD-Portable-1.0.1-Open-Beta.exe
+  artifactName: StageX-HUD-Portable.exe

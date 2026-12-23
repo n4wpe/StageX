@@ -4,6 +4,7 @@ import { getLogoColorFilter } from '../../../utils/logoColorMode';
 import { buildVerticalRailSceneBgStyle } from '../../../utils/hudBgLoader';
 import { VerticalWarpText } from '../../shared/SquareWarpText';
 import { useHudTransition } from '../HudModeContext';
+import { scheduleUnthrottledTimeout } from '../../../utils/unthrottledTicker';
 
 interface IemArenaShellProps {
   testId: string;
@@ -93,10 +94,9 @@ export const IemArenaShell: React.FC<IemArenaShellProps> = ({
       return;
     }
     setEntranceSettled(false);
-    const timer = window.setTimeout(() => {
+    return scheduleUnthrottledTimeout(() => {
       setEntranceSettled(true);
     }, WIPE_SETTLE_MS);
-    return () => window.clearTimeout(timer);
   }, [isEmbeddedMonitor, railTransitionKind]);
 
   useEffect(() => {

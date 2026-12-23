@@ -107,6 +107,7 @@ import {
   createInitialGsiStatsTracker,
   createInitialMapEndSeriesTracker,
   detectGsiGameVersion,
+  detectZeroIndexedObserverSlots,
   evaluateAutoSideSwap,
   extractBundledFilesFromRawImport,
   getTrackerComputedStats,
@@ -125,6 +126,7 @@ import {
   purgeLegacySeedEntries,
   resetGsiStatsTracker,
   resetPlayersGsiStats,
+  resolveCanonicalObserverSlot,
   resolveForfeitSeriesScores,
   resolveWinnerModeForGameOver,
   sanitizeBroadcastScene,
@@ -5755,18 +5757,28 @@ function normalizeDualGameGsiPayload(
           : undefined);
 
   let normalizedAllPlayers = payload.allplayers;
+  let isZeroIndexedSlots = false;
   if (payload.allplayers) {
+    const rawEntries = Object.entries(payload.allplayers);
+    isZeroIndexedSlots = detectZeroIndexedObserverSlots(
+      rawEntries.map(([, p]) => ({ teamSide: p.team, rawSlot: p.observer_slot })),
+      gameSource,
+    );
     let ctSlot = 1;
     let tSlot = 6;
     normalizedAllPlayers = Object.fromEntries(
-      Object.entries(payload.allplayers).map(([steamId64, p], idx) => {
+      rawEntries.map(([steamId64, p], idx) => {
         const fallbackSlot =
           p.team === 'CT' ? ctSlot++ : p.team === 'T' ? tSlot++ : idx + 1;
         return [
           steamId64,
           {
             ...p,
-            observer_slot: normalizeObserverSlot(p.observer_slot, fallbackSlot),
+            observer_slot: resolveCanonicalObserverSlot(
+              p.observer_slot,
+              isZeroIndexedSlots,
+              fallbackSlot,
+            ),
             state: p.state
               ? {
                   ...p.state,
@@ -5781,9 +5793,21 @@ function normalizeDualGameGsiPayload(
     );
   }
 
+  const normalizedObservedPlayer =
+    payload.player &&
+    isZeroIndexedSlots &&
+    payload.player.observer_slot !== undefined &&
+    payload.player.observer_slot !== -1
+      ? {
+          ...payload.player,
+          observer_slot: resolveCanonicalObserverSlot(payload.player.observer_slot, true, 1),
+        }
+      : payload.player;
+
   return {
     ...payload,
     gameSource,
+    ...(normalizedObservedPlayer ? { player: normalizedObservedPlayer } : {}),
     ...(resolvedBombState
       ? {
           bomb: {
@@ -6035,6 +6059,7 @@ function processIncomingGsi(req: Request, res: Response, listenPort: number) {
     ctScore: gsiCtScore,
     tScore: gsiTScore,
     halftimeFormat: authoritativeState.audioConfig?.halftimeFormat,
+    gameSource: normalizedPayload.gameSource,
     currentTeamASide,
     teamAId: authoritativeState.matchConfig?.teamAId,
     teamBId: authoritativeState.matchConfig?.teamBId,

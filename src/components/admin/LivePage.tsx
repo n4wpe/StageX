@@ -34,12 +34,14 @@ import {
   computeLiveKastPercent,
   computeLivePlayerRating,
   computeSxRating2Breakdown,
+  detectZeroIndexedObserverSlots,
   formatCountdown,
   formatGsiStatusLabel,
   formatMoneyUsd,
   formatObserverHotkey,
   normalizeMapKey,
   normalizeObserverSlot,
+  resolveCanonicalObserverSlot,
   resolveDefaultTeamForLivePlayer,
 } from '../../utils/stagexLogic';
 import { TeamLogo } from '../shared/TeamLogo';
@@ -125,9 +127,26 @@ export function LivePage() {
     MAP_DISPLAY_NAMES[live.map.name] ??
     normalizedLiveMapKey.replace(/^de_/, '');
 
-  const { teamAPlayers, teamBPlayers, unregisteredPlayers } = useMemo(() => {
+  const { teamAPlayers, teamBPlayers, unregisteredPlayers, canonicalSlotBySteamId } = useMemo(() => {
+    const isZeroIndexed = detectZeroIndexedObserverSlots(
+      live.players.map((p) => ({
+        teamSide: p.teamSide,
+        rawSlot: typeof p.rawObserverSlot === 'number' ? p.rawObserverSlot : p.observerSlot,
+      })),
+      live.gameSource,
+    );
+    const slotMap = new Map<string, number>();
+    for (const p of live.players) {
+      const slot =
+        isZeroIndexed && typeof p.rawObserverSlot === 'number'
+          ? resolveCanonicalObserverSlot(p.rawObserverSlot, true, p.observerSlot)
+          : normalizeObserverSlot(p.observerSlot);
+      slotMap.set(p.steamId64, slot);
+    }
     const sorted = [...live.players].sort(
-      (a, b) => normalizeObserverSlot(a.observerSlot) - normalizeObserverSlot(b.observerSlot),
+      (a, b) =>
+        (slotMap.get(a.steamId64) ?? normalizeObserverSlot(a.observerSlot)) -
+        (slotMap.get(b.steamId64) ?? normalizeObserverSlot(b.observerSlot)),
     );
     return {
       teamAPlayers: sorted.filter((p) => p.teamSide === hydratedTeamA.side),
@@ -140,8 +159,9 @@ export function LivePage() {
             matchConfig,
           ),
       ),
+      canonicalSlotBySteamId: slotMap,
     };
-  }, [live.players, playerLookupIndex, matchConfig, hydratedTeamA.side, hydratedTeamB.side]);
+  }, [live.players, live.gameSource, playerLookupIndex, matchConfig, hydratedTeamA.side, hydratedTeamB.side]);
 
   const getAssignedTeamId = (livePlayer: LivePlayerState): string => {
     if (Object.prototype.hasOwnProperty.call(teamOverrides, livePlayer.steamId64)) {
@@ -311,7 +331,9 @@ export function LivePage() {
                   );
                   const dbPlayer = resolvedDbMatch?.player;
                   const dbTeam = dbPlayer?.teamId ? teamById.get(dbPlayer.teamId) : undefined;
-                  const slotLabel = formatObserverHotkey(p.observerSlot, idx, teamSlot === 'A');
+                  const canonicalSlot =
+                    canonicalSlotBySteamId.get(p.steamId64) ?? p.observerSlot;
+                  const slotLabel = formatObserverHotkey(canonicalSlot, idx, teamSlot === 'A');
                   const kills = ledger?.kills ?? p.kills;
                   const deaths = ledger?.deaths ?? p.deaths;
                   const assists = ledger?.assists ?? p.assists;

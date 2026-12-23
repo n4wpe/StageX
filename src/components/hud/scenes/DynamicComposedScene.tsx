@@ -17,6 +17,10 @@ import { SquareWarpText } from '../../shared/SquareWarpText';
 import { TeamLogo } from '../../shared/TeamLogo';
 import { useHudTransition } from '../HudModeContext';
 import { HUD_EASE_IN, HUD_EASE_OUT } from '../../../utils/hudEasingPresets';
+import {
+  scheduleUnthrottledTimeout,
+  triggerUnthrottledReveal,
+} from '../../../utils/unthrottledTicker';
 import { IemArenaShell } from './IemArenaShell';
 
 interface DynamicComposedSceneProps {
@@ -1450,11 +1454,11 @@ export function DynamicComposedScene({ compositionOverride }: DynamicComposedSce
       setBarsArmed(true);
       return;
     }
-    const raf = window.requestAnimationFrame(() => setEntered(true));
-    const timer = window.setTimeout(() => setBarsArmed(true), 140);
+    const cancelReveal = triggerUnthrottledReveal(() => setEntered(true));
+    const cancelBars = scheduleUnthrottledTimeout(() => setBarsArmed(true), 140);
     return () => {
-      window.cancelAnimationFrame(raf);
-      window.clearTimeout(timer);
+      cancelReveal();
+      cancelBars();
     };
   }, [embedded]);
 
@@ -1483,28 +1487,24 @@ export function DynamicComposedScene({ compositionOverride }: DynamicComposedSce
     setEntered(false);
     setBarsArmed(false);
 
-    let raf2 = 0;
-    const raf1 = window.requestAnimationFrame(() => {
-      raf2 = window.requestAnimationFrame(() => {
-        setOutgoingExiting(true);
-        setEntered(true);
-      });
+    const cancelReveal = triggerUnthrottledReveal(() => {
+      setOutgoingExiting(true);
+      setEntered(true);
     });
 
-    const barTimer = window.setTimeout(() => {
+    const cancelBars = scheduleUnthrottledTimeout(() => {
       setBarsArmed(true);
     }, 180);
 
-    const clearOutgoingTimer = window.setTimeout(() => {
+    const cancelOutgoing = scheduleUnthrottledTimeout(() => {
       setOutgoing(null);
       setOutgoingExiting(false);
     }, CROSS_TRANSITION_MS);
 
     return () => {
-      window.cancelAnimationFrame(raf1);
-      if (raf2) window.cancelAnimationFrame(raf2);
-      window.clearTimeout(barTimer);
-      window.clearTimeout(clearOutgoingTimer);
+      cancelReveal();
+      cancelBars();
+      cancelOutgoing();
     };
   }, [incomingKey, incomingComposition, embedded]);
 

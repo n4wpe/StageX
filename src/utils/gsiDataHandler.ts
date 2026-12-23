@@ -12,9 +12,11 @@ import type {
 import { normalizeRadarMapName, resolveBombsiteFromPosition } from './radarCalibration';
 import {
   type ComputedGsiPlayerStats,
+  detectZeroIndexedObserverSlots,
   hydratePlayersAndTeams,
   normalizeObserverSlot,
   parseGsiNumber,
+  resolveCanonicalObserverSlot,
 } from './stagexLogic';
 import { buildPlayerLookupIndex, resolveRegisteredPlayerForLive } from './playerMatcher';
 
@@ -690,67 +692,16 @@ export function getCanonicalSlotWeight(rawSlot: unknown, fallback = 1): number {
   return normalizeObserverSlot(rawSlot, fallback);
 }
 
-/**
- * Detects whether a team's raw observer slots appear 0-indexed (e.g. [0,1,2,3,4] or [5,6,7,8,9]).
- * In canonical CS2 GSI, `0` represents the 10th player on the right team (paired with 6..9).
- * If `0` appears alongside `1,2,3,4` without `5` (or with another team holding `5..9`), it was shifted by -1.
- */
-function hasZeroIndexedShift(teamPlayers: HydratedPlayer[], allPlayers: HydratedPlayer[]): boolean {
-  const teamRawSlots = teamPlayers
-    .map((p) => (typeof p.rawObserverSlot === 'number' ? p.rawObserverSlot : p.observerSlot === 10 ? 0 : p.observerSlot))
-    .filter((s) => Number.isFinite(s));
-
-  const allRawSlots = allPlayers
-    .map((p) => (typeof p.rawObserverSlot === 'number' ? p.rawObserverSlot : p.observerSlot === 10 ? 0 : p.observerSlot))
-    .filter((s) => Number.isFinite(s));
-
-  const teamHasZero = teamRawSlots.includes(0);
-  const teamHasOneToFour =
-    teamRawSlots.includes(1) ||
-    teamRawSlots.includes(2) ||
-    teamRawSlots.includes(3) ||
-    teamRawSlots.includes(4);
-  const teamHasFive = teamRawSlots.includes(5);
-  const teamHasSixToNine =
-    teamRawSlots.includes(6) ||
-    teamRawSlots.includes(7) ||
-    teamRawSlots.includes(8) ||
-    teamRawSlots.includes(9);
-
-  // Explicit 0..4 team pattern (0 is player 1, no 5 in this team, no 6..9 in this team)
-  if (teamHasZero && teamHasOneToFour && !teamHasFive && !teamHasSixToNine) {
-    return true;
-  }
-
-  // Global 0..9 span pattern (any 0..4 on one team and 5..9 on the other)
-  const minAll = allRawSlots.length > 0 ? Math.min(...allRawSlots) : 1;
-  const maxAll = allRawSlots.length > 0 ? Math.max(...allRawSlots) : 10;
-  if (minAll === 0 && maxAll === 9 && allRawSlots.includes(5) && !allRawSlots.includes(10)) {
-    // Only treat as 0-indexed if 0 is NOT paired with 6,7,8,9 in the same team
-    if (!(teamHasZero && teamHasSixToNine && !teamHasOneToFour)) {
-      return true;
-    }
-  }
-
-  return false;
-}
-
 function getTeamSortWeight(
   player: HydratedPlayer,
   isZeroShifted: boolean,
   fallbackIndex: number,
 ): number {
-  const raw =
-    typeof player.rawObserverSlot === 'number'
-      ? player.rawObserverSlot
-      : player.observerSlot === 10
-      ? 0
-      : player.observerSlot;
-
-  if (isZeroShifted && Number.isFinite(raw) && raw >= 0 && raw <= 9) {
-    return raw + 1;
+  const hasRaw = typeof player.rawObserverSlot === 'number' && Number.isFinite(player.rawObserverSlot);
+  if (isZeroShifted && hasRaw) {
+    return resolveCanonicalObserverSlot(player.rawObserverSlot, true, fallbackIndex + 1);
   }
-  return getCanonicalSlotWeight(raw, fallbackIndex + 1);
+  return getCanonicalSlotWeight(player.observerSlot, fallbackIndex + 1);
 }
 
 /**
@@ -803,8 +754,13 @@ export function buildNormalizedHudState(
   const rawTeamBPlayers = hydrated.hydratedTeamB.players;
   const allRaw = [...rawTeamAPlayers, ...rawTeamBPlayers];
 
-  const teamAZeroShifted = hasZeroIndexedShift(rawTeamAPlayers, allRaw);
-  const teamBZeroShifted = hasZeroIndexedShift(rawTeamBPlayers, allRaw);
+  const isZeroShifted = detectZeroIndexedObserverSlots(
+    allRaw.map((p) => ({
+      teamSide: p.teamSide,
+      rawSlot: typeof p.rawObserverSlot === 'number' ? p.rawObserverSlot : p.observerSlot,
+    })),
+    live.gameSource,
+  );
 
   const manualMap = matchConfig.manualSlotMap ?? {};
 
@@ -826,8 +782,8 @@ export function buildNormalizedHudState(
     if (slotB !== undefined) return 1;
     const defaultSideOffset = hydrated.hydratedTeamA.side === 'CT' ? 0 : 5;
     return (
-      getTeamSortWeight(a, teamAZeroShifted, defaultSideOffset) -
-      getTeamSortWeight(b, teamAZeroShifted, defaultSideOffset)
+      getTeamSortWeight(a, isZeroShifted, defaultSideOffset) -
+      getTeamSortWeight(b, isZeroShifted, defaultSideOffset)
     );
   });
   const sortedTeamB = [...rawTeamBPlayers].sort((a, b) => {
@@ -838,8 +794,8 @@ export function buildNormalizedHudState(
     if (slotB !== undefined) return 1;
     const defaultSideOffset = hydrated.hydratedTeamB.side === 'T' ? 5 : 0;
     return (
-      getTeamSortWeight(a, teamBZeroShifted, defaultSideOffset) -
-      getTeamSortWeight(b, teamBZeroShifted, defaultSideOffset)
+      getTeamSortWeight(a, isZeroShifted, defaultSideOffset) -
+      getTeamSortWeight(b, isZeroShifted, defaultSideOffset)
     );
   });
 
@@ -972,21 +928,42 @@ export function buildNormalizedHudState(
     };
   };
 
-  // Left Rail is strictly Team A (Canonical slots 1..5 -> hotkeys '1'..'5')
-  const normTeamA: NormalizedPlayer[] = sortedTeamA.slice(0, 5).map((p, idx) => {
+  // Left Rail is Team A (Canonical slots 1..5 -> hotkeys '1'..'5').
+  // Preserve exact distinct CS2 slots in 1..5 when present (e.g. 4v5 missing slot 3 keeps 1,2,4,5).
+  const topTeamA = sortedTeamA.slice(0, 5);
+  const teamACanonicalSlots = topTeamA.map((p, idx) => getTeamSortWeight(p, isZeroShifted, idx));
+  const useExactTeamASlots =
+    topTeamA.every((p) => resolveManualSlot(p) === undefined) &&
+    teamACanonicalSlots.every((s) => s >= 1 && s <= 5) &&
+    new Set(teamACanonicalSlots).size === teamACanonicalSlots.length;
+  const normTeamA: NormalizedPlayer[] = topTeamA.map((p, idx) => {
     const manual = resolveManualSlot(p);
-    const slot = manual !== undefined && manual >= 1 && manual <= 5 ? manual : idx + 1;
+    const slot =
+      manual !== undefined && manual >= 1 && manual <= 5
+        ? manual
+        : useExactTeamASlots
+        ? teamACanonicalSlots[idx]
+        : idx + 1;
     return toNormalized(p, slot);
   });
 
-  // Right Rail is strictly Team B (Canonical slots 6..10 -> hotkeys '6'..'9','0')
-  const normTeamB: NormalizedPlayer[] = sortedTeamB.slice(0, 5).map((p, idx) => {
+  // Right Rail is Team B (Canonical slots 6..10 -> hotkeys '6'..'9','0').
+  // Preserve exact distinct CS2 slots in 6..10 when present.
+  const topTeamB = sortedTeamB.slice(0, 5);
+  const teamBCanonicalSlots = topTeamB.map((p, idx) => getTeamSortWeight(p, isZeroShifted, idx + 5));
+  const useExactTeamBSlots =
+    topTeamB.every((p) => resolveManualSlot(p) === undefined) &&
+    teamBCanonicalSlots.every((s) => s >= 6 && s <= 10) &&
+    new Set(teamBCanonicalSlots).size === teamBCanonicalSlots.length;
+  const normTeamB: NormalizedPlayer[] = topTeamB.map((p, idx) => {
     const manual = resolveManualSlot(p);
     const slot =
       manual !== undefined && ((manual >= 6 && manual <= 10) || manual === 0)
         ? manual === 0
           ? 10
           : manual
+        : useExactTeamBSlots
+        ? teamBCanonicalSlots[idx]
         : idx + 6;
     return toNormalized(p, slot);
   });

@@ -216,6 +216,10 @@ import {
   type TacticalTimeoutCommand,
 } from '../utils/tacticalTimeoutLogic';
 import {
+  scheduleUnthrottledTimeout,
+  subscribeUnthrottledInterval,
+} from '../utils/unthrottledTicker';
+import {
   AUTO_CROSSFADE_OUT_DURATION_MS,
   AUTO_FADE_IN_DURATION_MS,
   AUTO_WINNER_SCENE_DELAY_MS,
@@ -1074,6 +1078,10 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
   const [roundDamageTracker, setRoundDamageTracker] = useState<RoundDamageTracker>(
     createInitialRoundDamageTracker,
   );
+  const roundDamageTrackerRef = useRef<RoundDamageTracker>(roundDamageTracker);
+  roundDamageTrackerRef.current = roundDamageTracker;
+  const liveLedgerRef = useRef<Record<string, LiveMatchPlayerLedger>>(liveLedger);
+  liveLedgerRef.current = liveLedger;
   const prevLiveForTrackerRef = useRef<LiveGsiTelemetry>(live);
   const consecutiveWinTrackerRef = useRef<ConsecutiveWinTrackerState>(
     createInitialConsecutiveWinTracker({
@@ -1094,8 +1102,13 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const prevLive = prevLiveForTrackerRef.current;
+    if (prevLive === live) return;
     prevLiveForTrackerRef.current = live;
-    setRoundDamageTracker((curr) => advanceRoundDamageTracker(curr, prevLive, live));
+    setRoundDamageTracker((curr) => {
+      const nextTracker = advanceRoundDamageTracker(curr, prevLive, live);
+      roundDamageTrackerRef.current = nextTracker;
+      return nextTracker;
+    });
   }, [live]);
 
   const prevPhaseRef = useRef<{ roundPhase?: string; mapPhase?: string }>({
@@ -1573,6 +1586,7 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
       ctScore: live.map.ctScore,
       tScore: live.map.tScore,
       halftimeFormat: audioConfig.halftimeFormat,
+      gameSource: live.gameSource,
       currentTeamASide: matchConfig.teamASide,
       teamAId: matchConfig.teamAId,
       teamBId: matchConfig.teamBId,
@@ -2154,6 +2168,127 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
 
     let lastImmediateGsiSig = '';
     let lastImmediateGsiAtMs = 0;
+    let lastGsiCommitPerfMs = 0;
+    let lastGsiLastPacketStateMs = 0;
+    let pendingGsiFlushCancel: (() => void) | null = null;
+    let hasPendingGsiCommit = false;
+    let pendingGsiPacketMs = 0;
+
+    const areGsiPlayerStatsEqual = (
+      prev: Record<string, ComputedGsiPlayerStats>,
+      next: Record<string, ComputedGsiPlayerStats>,
+    ): boolean => {
+      if (prev === next) return true;
+      const prevKeys = Object.keys(prev);
+      const nextKeys = Object.keys(next);
+      if (prevKeys.length !== nextKeys.length) return false;
+      for (let i = 0; i < nextKeys.length; i += 1) {
+        const key = nextKeys[i];
+        const a = prev[key];
+        const b = next[key];
+        if (!a || !b) return false;
+        if (
+          a.statKills !== b.statKills ||
+          a.statDeaths !== b.statDeaths ||
+          a.statHeadshots !== b.statHeadshots ||
+          a.statDamage !== b.statDamage ||
+          a.statRoundsPlayed !== b.statRoundsPlayed ||
+          a.statAdr !== b.statAdr ||
+          a.statKd !== b.statKd ||
+          a.statHsPercent !== b.statHsPercent ||
+          a.signatureWeapon !== b.signatureWeapon
+        ) {
+          return false;
+        }
+        const aWk = a.statWeaponKills;
+        const bWk = b.statWeaponKills;
+        if (aWk !== bWk) {
+          const aWkKeys = aWk ? Object.keys(aWk) : [];
+          const bWkKeys = bWk ? Object.keys(bWk) : [];
+          if (aWkKeys.length !== bWkKeys.length) return false;
+          for (let j = 0; j < bWkKeys.length; j += 1) {
+            const wk = bWkKeys[j];
+            if ((aWk?.[wk] ?? 0) !== (bWk?.[wk] ?? 0)) return false;
+          }
+        }
+      }
+      return true;
+    };
+
+    const flushPendingGsiCommit = () => {
+      if (pendingGsiFlushCancel) {
+        pendingGsiFlushCancel();
+        pendingGsiFlushCancel = null;
+      }
+      if (cancelled || !hasPendingGsiCommit) return;
+      hasPendingGsiCommit = false;
+      lastGsiCommitPerfMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      const nextLive = liveRef.current;
+      const nextTracker = roundDamageTrackerRef.current;
+      const nextLedger = liveLedgerRef.current;
+      const packetMs = pendingGsiPacketMs || Date.now();
+
+      // Mark prevLiveForTrackerRef before setLive so the fallback useEffect([live])
+      // does not schedule a redundant second full-HUD React render.
+      prevLiveForTrackerRef.current = nextLive;
+
+      const isHudOrObs = isHudReceiverRouteRef.current || isObsMode;
+      if (!isHudOrObs || packetMs - lastGsiLastPacketStateMs >= 1000 || lastGsiLastPacketStateMs === 0) {
+        lastGsiLastPacketStateMs = packetMs;
+        setGsiLastPacketMs(packetMs);
+      }
+      setLive(nextLive);
+      setRoundDamageTracker(nextTracker);
+      setLiveLedger(nextLedger);
+    };
+
+    const enqueueGsiTelemetryUpdate = (
+      prev: LiveGsiTelemetry,
+      next: LiveGsiTelemetry,
+      packetMs: number,
+    ) => {
+      // Advance refs synchronously on every single packet so no damage, kill, or shot is ever lost
+      liveRef.current = next;
+      gsiLastPacketMsRef.current = packetMs;
+      roundDamageTrackerRef.current = advanceRoundDamageTracker(
+        roundDamageTrackerRef.current,
+        prev,
+        next,
+      );
+      liveLedgerRef.current = advanceLiveLedgerFromTelemetry(
+        liveLedgerRef.current,
+        prev,
+        next,
+        packetMs,
+      );
+      hasPendingGsiCommit = true;
+      pendingGsiPacketMs = packetMs;
+
+      const isPriorityTransition =
+        prev.round.phase !== next.round.phase ||
+        prev.map.phase !== next.map.phase ||
+        prev.map.ctScore !== next.map.ctScore ||
+        prev.map.tScore !== next.map.tScore ||
+        prev.round.bombState !== next.round.bombState ||
+        prev.focusedSteamId64 !== next.focusedSteamId64;
+
+      const isHudOrObs = isHudReceiverRouteRef.current || isObsMode;
+      const isHiddenDirector =
+        !isHudOrObs &&
+        typeof document !== 'undefined' &&
+        document.visibilityState === 'hidden';
+      const minCommitIntervalMs = isHiddenDirector ? 100 : 16;
+      const nowPerf = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      const elapsedMs = nowPerf - lastGsiCommitPerfMs;
+
+      if (isPriorityTransition || elapsedMs >= minCommitIntervalMs) {
+        flushPendingGsiCommit();
+      } else if (!pendingGsiFlushCancel) {
+        const waitMs = Math.max(4, Math.ceil(minCommitIntervalMs - elapsedMs));
+        pendingGsiFlushCancel = scheduleUnthrottledTimeout(flushPendingGsiCommit, waitMs);
+      }
+    };
+
     const buildGsiPayloadSig = (raw: RawCs2GsiPayload): string =>
       `${raw.map?.name ?? ''}|${raw.map?.phase ?? ''}|${raw.map?.round ?? ''}|${raw.map?.team_ct?.score ?? ''}:${raw.map?.team_t?.score ?? ''}|${raw.round?.phase ?? ''}|${raw.bomb?.state ?? raw.round?.bomb ?? ''}:${raw.bomb?.countdown ?? ''}|${raw.phase_countdowns?.phase ?? ''}:${raw.phase_countdowns?.phase_ends_in ?? ''}|${raw.player?.steamid ?? ''}:${raw.player?.state?.health ?? ''}`;
 
@@ -2177,10 +2312,7 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
         parsed.round.hostTimescale === activeHostTimescaleLocal
           ? parsed
           : { ...parsed, round: { ...parsed.round, hostTimescale: activeHostTimescaleLocal } };
-      liveRef.current = next;
-      setGsiLastPacketMs(packetMs);
-      setLive(next);
-      setLiveLedger((currLedger) => advanceLiveLedgerFromTelemetry(currLedger, prev, next, packetMs));
+      enqueueGsiTelemetryUpdate(prev, next, packetMs);
     });
 
     socket.on(
@@ -2230,10 +2362,7 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
             parsed.round.hostTimescale === activeHostTimescaleLocal
               ? parsed
               : { ...parsed, round: { ...parsed.round, hostTimescale: activeHostTimescaleLocal } };
-          liveRef.current = next;
-          setGsiLastPacketMs(packetMs);
-          setLive(next);
-          setLiveLedger((currLedger) => advanceLiveLedgerFromTelemetry(currLedger, prev, next, packetMs));
+          enqueueGsiTelemetryUpdate(prev, next, packetMs);
         } else if (timescaleChanged) {
           next = {
             ...liveRef.current,
@@ -2243,6 +2372,7 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
             },
           };
           liveRef.current = next;
+          prevLiveForTrackerRef.current = next;
           setLive(next);
         }
 
@@ -2278,7 +2408,10 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
           });
         }
         if (data.playerStatsPatch && typeof data.playerStatsPatch === 'object') {
-          setLatestGsiPlayerStats(data.playerStatsPatch);
+          const incomingStats = data.playerStatsPatch;
+          setLatestGsiPlayerStats((prevStats) =>
+            areGsiPlayerStatsEqual(prevStats, incomingStats) ? prevStats : incomingStats,
+          );
         }
         if (!isHudReceiverRoute && !isObsMode) {
           const entry =
@@ -2301,8 +2434,10 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
       if (cancelled) return;
       const targetId = data?.steamId64 ?? null;
       if (!targetId) {
+        const freshTracker = createInitialRoundDamageTracker();
+        roundDamageTrackerRef.current = freshTracker;
         setLatestGsiPlayerStats({});
-        setRoundDamageTracker(createInitialRoundDamageTracker());
+        setRoundDamageTracker(freshTracker);
       } else {
         setLatestGsiPlayerStats((prev) => {
           const next = { ...prev };
@@ -2540,6 +2675,10 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
 
     return () => {
       cancelled = true;
+      if (pendingGsiFlushCancel) {
+        pendingGsiFlushCancel();
+        pendingGsiFlushCancel = null;
+      }
       clearDisconnectGraceTimer();
       window.clearTimeout(safetyTimer);
       if (typeof window !== 'undefined') {
@@ -5318,7 +5457,7 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
     if ((!timeoutState.isActive && !needsOfflineFreezetimeTicker) || socketStatus === 'CONNECTED') {
       return;
     }
-    const timer = window.setInterval(() => {
+    return subscribeUnthrottledInterval(() => {
       if (timeoutState.isActive) {
         setTimeoutState((prev) => {
           const { state, changed } = advanceTimeoutCarouselTick(prev, Date.now());
@@ -5331,7 +5470,6 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
       }
       setOfflineTimeoutPollTick((t) => (t + 1) % 10000);
     }, 250);
-    return () => window.clearInterval(timer);
   }, [timeoutState.isActive, needsOfflineFreezetimeTicker, socketStatus, broadcastSync]);
 
   // Offline-only phase audio automation fallback (when connected, Node/Express server is single source of truth)

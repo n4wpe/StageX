@@ -1,8 +1,8 @@
 {
   "name": "stagex-hud",
   "private": true,
-  "version": "1.0.1",
-  "description": "StageX CS2 GSI Broadcast HUD & Tournament Manager (Open Beta)",
+  "version": "1.0.2",
+  "description": "StageX CS2 GSI Broadcast HUD & Tournament Manager",
   "author": "StageX",
   "type": "module",
   "main": "electron/main.cjs",
@@ -19,6 +19,7 @@
     "electron:build:win": "npm run build && electron-builder --win nsis --x64",
     "electron:build:portable": "npm run build && electron-builder --win portable --x64",
     "electron:build:dir": "npm run build && electron-builder --dir",
+    "version:bump": "node scripts/bump-version.mjs",
     "lint": "tsc --noEmit"
   },
   "dependencies": {

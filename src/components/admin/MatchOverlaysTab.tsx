@@ -363,7 +363,7 @@ pause`;
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-bold uppercase tracking-wider">
                     <Radio className="w-3 h-3" />
-                    <span>Live on HUD</span>
+                    <span>{ui.match.liveOnHudBadge}</span>
                   </span>
                   <span className="px-2 py-0.5 rounded bg-white border border-slate-200 text-[11px] font-mono-tabular font-bold text-[#B45309]">
                     {matchConfig.seriesFormat}
@@ -375,8 +375,7 @@ pause`;
                   )}
                 </div>
                 <p className="text-[11px] text-slate-600">
-                  Displaying the active broadcast match. Create or switch matches from the{' '}
-                  <strong>Fixtures</strong> tab.
+                  {ui.match.activeMatchBannerDesc}
                 </p>
               </div>
               {onNavigate && (
@@ -387,7 +386,7 @@ pause`;
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-bold transition-colors whitespace-nowrap cursor-pointer"
                 >
                   <Calendar className="w-3.5 h-3.5" />
-                  <span>Create / Switch in Fixtures</span>
+                  <span>{ui.match.createSwitchFixturesBtn}</span>
                 </button>
               )}
             </div>

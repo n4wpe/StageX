@@ -289,7 +289,7 @@ export function TopSwitcherBar({
     if (!bridge?.toggleHudOverlay) {
       setDbFeedback({
         kind: 'err',
-        text: 'In-game overlay requires StageX Desktop (.exe). For OBS, use /hud?obs=true.',
+        text: ui.sidebar.overlay.desktopOnlyToast,
       });
       return;
     }
@@ -300,13 +300,13 @@ export function TopSwitcherBar({
       setDbFeedback({
         kind: 'ok',
         text: next?.isOpen
-          ? 'In-game HUD overlay opened (click-through, always on top).'
-          : 'In-game HUD overlay closed.',
+          ? ui.sidebar.overlay.openedToast
+          : ui.sidebar.overlay.closedToast,
       });
     } catch {
       setDbFeedback({
         kind: 'err',
-        text: 'Failed to toggle in-game HUD overlay.',
+        text: ui.sidebar.overlay.failedToast,
       });
     } finally {
       setIsTogglingOverlay(false);
@@ -768,8 +768,8 @@ export function TopSwitcherBar({
             onClick={() => void handleToggleHudOverlay()}
             title={
               overlayWindowOpen
-                ? 'Close transparent always-on-top in-game HUD overlay (Ctrl+Shift+O)'
-                : 'Open transparent always-on-top click-through HUD overlay over CS2 (Ctrl+Shift+O)'
+                ? ui.sidebar.overlay.tooltipClose
+                : ui.sidebar.overlay.tooltipOpen
             }
             className={`w-full flex items-center rounded-md border text-[11px] font-semibold transition-colors cursor-pointer disabled:opacity-60 ${
               isCollapsed ? 'justify-center p-1.5' : 'justify-between gap-1.5 px-2 py-1.5'
@@ -783,7 +783,7 @@ export function TopSwitcherBar({
               <Layers className="w-3.5 h-3.5 shrink-0" />
               {!isCollapsed && (
                 <span className="truncate">
-                  {overlayWindowOpen ? 'Close HUD Overlay' : 'Open HUD Overlay'}
+                  {overlayWindowOpen ? ui.sidebar.overlay.close : ui.sidebar.overlay.open}
                 </span>
               )}
             </span>
@@ -795,7 +795,7 @@ export function TopSwitcherBar({
                     : 'bg-white/15 text-slate-200'
                 }`}
               >
-                {overlayWindowOpen ? 'ON' : 'BETA'}
+                {overlayWindowOpen ? ui.common.on.toUpperCase() : ui.common.off.toUpperCase()}
               </span>
             )}
           </button>
@@ -1014,8 +1014,8 @@ export function TopSwitcherBar({
                 type="button"
                 data-testid="open-welcome-wizard-btn"
                 onClick={() => onOpenWelcomeWizard?.()}
-                title="Steam Auto-Detect Setup Wizard"
-                aria-label="Steam Auto-Detect Setup Wizard"
+                title={ui.sidebar.actions.setupWizard}
+                aria-label={ui.sidebar.actions.setupWizard}
                 className="flex items-center justify-center p-1.5 rounded-md text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 transition-colors cursor-pointer"
               >
                 <Sparkles className="w-3.5 h-3.5" />

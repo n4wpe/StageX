@@ -1533,7 +1533,7 @@ export const TopScoreboard: React.FC<TopScoreboardProps> = ({
       }
     };
     syncBarDom();
-    return subscribeUnthrottledInterval(syncBarDom, 50);
+    return subscribeUnthrottledInterval(syncBarDom, 16);
   }, [isPlanted, isDefusing]);
 
   const isFreezetime = live.round.phase === 'freezetime';
@@ -2333,7 +2333,7 @@ export const TopScoreboard: React.FC<TopScoreboardProps> = ({
       timeoutFillRef.current.style.transform = `scaleX(${Math.max(0, Math.min(1, pct / 100))})`;
     };
     syncTimeoutBarDom();
-    return subscribeUnthrottledInterval(syncTimeoutBarDom, 50);
+    return subscribeUnthrottledInterval(syncTimeoutBarDom, 16);
   }, [isTimeoutTimerBarVisible, computeTimeoutBarPct]);
 
   const rawSite = (normalizedHud.c4.site || '').trim().toUpperCase();

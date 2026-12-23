@@ -58,7 +58,7 @@ interface AliveOdometerDigitProps {
 
 const AliveOdometerDigit: React.FC<AliveOdometerDigitProps> = ({ count, color, testId }) => {
   const prevCountRef = useRef<number>(count);
-  const clearTimerRef = useRef<number | null>(null);
+  const clearTimerRef = useRef<(() => void) | null>(null);
   const [rollState, setRollState] = useState<{
     outgoing: number | null;
     incoming: number;
@@ -76,7 +76,7 @@ const AliveOdometerDigit: React.FC<AliveOdometerDigitProps> = ({ count, color, t
     if (count === prev) return;
 
     if (clearTimerRef.current !== null) {
-      window.clearTimeout(clearTimerRef.current);
+      clearTimerRef.current();
       clearTimerRef.current = null;
     }
 
@@ -88,7 +88,7 @@ const AliveOdometerDigit: React.FC<AliveOdometerDigitProps> = ({ count, color, t
       nonce: cur.nonce + 1,
     }));
 
-    clearTimerRef.current = window.setTimeout(() => {
+    clearTimerRef.current = scheduleUnthrottledTimeout(() => {
       setRollState((cur) => ({ ...cur, outgoing: null }));
       clearTimerRef.current = null;
     }, ALIVE_ODOMETER_DURATION_MS + 40);
@@ -99,7 +99,7 @@ const AliveOdometerDigit: React.FC<AliveOdometerDigitProps> = ({ count, color, t
   useEffect(() => {
     return () => {
       if (clearTimerRef.current !== null) {
-        window.clearTimeout(clearTimerRef.current);
+        clearTimerRef.current();
       }
     };
   }, []);

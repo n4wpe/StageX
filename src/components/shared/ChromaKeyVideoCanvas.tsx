@@ -269,10 +269,10 @@ export const ChromaKeyVideoCanvas: React.FC<ChromaKeyVideoCanvasProps> = ({
           return;
         }
         // Only pump when rVFC / rAF is suspended due to OBS window occlusion behind the game
-        if (performance.now() - lastRenderedAtMs >= 55) {
+        if (performance.now() - lastRenderedAtMs >= 28) {
           renderFrame(false);
         }
-      }, 40);
+      }, 16);
     };
 
     const scheduleNextFrame = () => {

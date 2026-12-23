@@ -1,0 +1,169 @@
+name: Auto Version, Build Desktop & Release
+
+on:
+  push:
+    branches:
+      - main
+      - master
+
+permissions:
+  contents: write
+
+concurrency:
+  group: auto-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  bump-version:
+    name: Bump Version & Prepare Patch Notes
+    runs-on: ubuntu-latest
+    if: >-
+      !contains(github.event.head_commit.message, '[skip ci]') &&
+      !startsWith(github.event.head_commit.message, 'chore(release):')
+    outputs:
+      version: ${{ steps.bump.outputs.version }}
+      previous_version: ${{ steps.bump.outputs.previous_version }}
+      tag: ${{ steps.bump.outputs.tag }}
+    steps:
+      - name: Checkout repository with tags
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Compute and bump next version
+        id: bump
+        run: |
+          git fetch --tags --force
+          node scripts/bump-version.mjs
+
+      - name: Generate release patch notes
+        run: |
+          node scripts/generate-release-notes.mjs \
+            --version "${{ steps.bump.outputs.version }}" \
+            --previous "${{ steps.bump.outputs.previous_version }}" \
+            --repo "${{ github.repository }}" \
+            --out release-notes.md
+
+      - name: Upload release notes artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-notes
+          path: release-notes.md
+          retention-days: 7
+
+      - name: Commit bumped version and push tag
+        run: |
+          TAG="${{ steps.bump.outputs.tag }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(release): ${TAG} [skip ci]"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
+          git tag -a "${TAG}" -m "StageX HUD ${TAG}"
+          git push origin "${TAG}"
+
+  build-windows-and-publish:
+    name: Build Windows Desktop Apps & Publish Release
+    needs: bump-version
+    runs-on: windows-latest
+    steps:
+      - name: Checkout tagged release commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.bump-version.outputs.tag }}
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Download release notes
+        uses: actions/download-artifact@v4
+        with:
+          name: release-notes
+
+      - name: Install dependencies
+        shell: pwsh
+        run: npm install --no-audit --no-fund
+
+      - name: Build StageX Web + Server bundle
+        shell: pwsh
+        run: npm run build
+
+      - name: Build StageX-HUD-Setup.exe (NSIS Installer)
+        shell: pwsh
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npx electron-builder --win nsis --x64 --publish never
+
+      - name: Build StageX-HUD-Portable.exe (Portable)
+        shell: pwsh
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npx electron-builder --win portable --x64 --publish never
+
+      - name: Verify built executables exist
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "release/StageX-HUD-Setup.exe")) { throw "Missing release/StageX-HUD-Setup.exe" }
+          if (-not (Test-Path "release/StageX-HUD-Portable.exe")) { throw "Missing release/StageX-HUD-Portable.exe" }
+          Get-Item "release/StageX-HUD-Setup.exe", "release/StageX-HUD-Portable.exe" | Format-Table Name, Length
+
+      - name: Publish GitHub Release with Windows Desktop Apps
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "${{ needs.bump-version.outputs.tag }}"
+          $title = "StageX HUD $tag"
+          gh release create $tag `
+            "release/StageX-HUD-Setup.exe" `
+            "release/StageX-HUD-Portable.exe" `
+            --title $title `
+            --notes-file "release-notes.md" `
+            --latest
+
+  fallback-draft-release:
+    name: Create Draft Release (Fallback if Desktop Build Fails)
+    needs: [bump-version, build-windows-and-publish]
+    if: always() && needs.bump-version.result == 'success' && needs.build-windows-and-publish.result != 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout tagged release commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.bump-version.outputs.tag }}
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Generate draft release notes
+        run: |
+          node scripts/generate-release-notes.mjs \
+            --version "${{ needs.bump-version.outputs.version }}" \
+            --previous "${{ needs.bump-version.outputs.previous_version }}" \
+            --repo "${{ github.repository }}" \
+            --draft-fallback \
+            --out release-notes.md
+
+      - name: Create Draft GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ needs.bump-version.outputs.tag }}"
+          gh release create "${TAG}" \
+            --draft \
+            --title "StageX HUD ${TAG}" \
+            --notes-file release-notes.md

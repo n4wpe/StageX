@@ -2,7 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { MatchConfig, PlayerMetadata, RawCs2GsiPayload, TeamMetadata } from '../types/stagex';
 import { createInitialLiveTelemetry } from './defaultData';
-import { parseRawGsiPayload } from './stagexLogic';
+import {
+  createInitialAutoSideSwapTracker,
+  detectZeroIndexedObserverSlots,
+  evaluateAutoSideSwap,
+  inferLeftSideFromObserverSlots,
+  parseRawGsiPayload,
+  resolveCanonicalObserverSlot,
+} from './stagexLogic';
+import { resolveSpecPlayerSlot } from './smartObserverEngine';
 import {
   advanceRoundDamageTracker,
   buildNormalizedHudState,
@@ -732,4 +740,159 @@ test('Unspectated free-cam / observer-self GSI payloads clear focusedSteamId64 a
     5000,
   );
   assert.equal(partialUpdate.focusedSteamId64, '76561198000000001');
+});
+
+test('CS2 0-indexed observer_slot (0..4 T, 5..9 CT) maps 1:1 to keyboard keys 1..5 / 6..0 across LivePage, SmartObserver, and HUD without slot 1->5 rotation', () => {
+  const prev = createInitialLiveTelemetry('de_mirage');
+  const cs2DemoPayload: RawCs2GsiPayload = {
+    provider: { name: 'Counter-Strike Global Offensive', appid: 730, version: 14050 },
+    map: { name: 'de_mirage', phase: 'live', round: 3, team_ct: { score: 1 }, team_t: { score: 2 } },
+    round: { phase: 'live' },
+    player: { steamid: '76561198100000001', name: 'T_Key1', observer_slot: 0, team: 'T' },
+    allplayers: {
+      '76561198100000001': { name: 'T_Key1', observer_slot: 0, team: 'T', state: { health: 100 } },
+      '76561198100000002': { name: 'T_Key2', observer_slot: 1, team: 'T', state: { health: 100 } },
+      '76561198100000003': { name: 'T_Key3', observer_slot: 2, team: 'T', state: { health: 100 } },
+      '76561198100000004': { name: 'T_Key4', observer_slot: 3, team: 'T', state: { health: 100 } },
+      '76561198100000005': { name: 'T_Key5', observer_slot: 4, team: 'T', state: { health: 100 } },
+      '76561198100000006': { name: 'CT_Key6', observer_slot: 5, team: 'CT', state: { health: 100 } },
+      '76561198100000007': { name: 'CT_Key7', observer_slot: 6, team: 'CT', state: { health: 100 } },
+      '76561198100000008': { name: 'CT_Key8', observer_slot: 7, team: 'CT', state: { health: 100 } },
+      '76561198100000009': { name: 'CT_Key9', observer_slot: 8, team: 'CT', state: { health: 100 } },
+      '76561198100000010': { name: 'CT_Key0', observer_slot: 9, team: 'CT', state: { health: 100 } },
+    },
+  };
+
+  // Simulate server-side normalizeDualGameGsiPayload -> client parseRawGsiPayload (must be idempotent!)
+  const serverEntries = Object.entries(cs2DemoPayload.allplayers!);
+  const serverZeroIndexed = detectZeroIndexedObserverSlots(
+    serverEntries.map(([, p]) => ({ teamSide: p.team, rawSlot: p.observer_slot })),
+    'CS2',
+  );
+  assert.equal(serverZeroIndexed, true);
+
+  const serverNormalizedPayload: RawCs2GsiPayload = {
+    ...cs2DemoPayload,
+    gameSource: 'CS2',
+    allplayers: Object.fromEntries(
+      serverEntries.map(([id, p]) => [
+        id,
+        { ...p, observer_slot: resolveCanonicalObserverSlot(p.observer_slot, serverZeroIndexed, 1) },
+      ]),
+    ),
+  };
+
+  // Both direct raw parse AND server-normalized parse must yield identical 1..10 slots
+  for (const payload of [cs2DemoPayload, serverNormalizedPayload]) {
+    const live = parseRawGsiPayload(payload, prev, 40_000);
+    assert.deepEqual(
+      live.players.map((p) => `${p.observerSlot}:${p.name}:${resolveSpecPlayerSlot(p)}`),
+      [
+        '1:T_Key1:1',
+        '2:T_Key2:2',
+        '3:T_Key3:3',
+        '4:T_Key4:4',
+        '5:T_Key5:5',
+        '6:CT_Key6:6',
+        '7:CT_Key7:7',
+        '8:CT_Key8:8',
+        '9:CT_Key9:9',
+        '10:CT_Key0:10',
+      ],
+    );
+
+    // Unassigned demo auto-side-swap follows CS2's actual left team (T on 1..5) even after an empty initial packet
+    let tracker = createInitialAutoSideSwapTracker();
+    const emptyPacket = evaluateAutoSideSwap(tracker, {
+      mapName: 'de_mirage',
+      mapPhase: 'live',
+      roundPhase: 'freezetime',
+      round: 0,
+      ctScore: 0,
+      tScore: 0,
+      halftimeFormat: 'CS2_MR12',
+      gameSource: 'CS2',
+      currentTeamASide: 'CT',
+    });
+    tracker = emptyPacket.tracker;
+
+    assert.equal(inferLeftSideFromObserverSlots({ rawAllPlayers: payload.allplayers, gameSource: 'CS2' }), 'T');
+    const syncedPacket = evaluateAutoSideSwap(tracker, {
+      mapName: 'de_mirage',
+      mapPhase: 'live',
+      roundPhase: 'live',
+      round: 3,
+      ctScore: 1,
+      tScore: 2,
+      halftimeFormat: 'CS2_MR12',
+      gameSource: 'CS2',
+      currentTeamASide: emptyPacket.nextTeamASide,
+      rawAllPlayers: payload.allplayers,
+    });
+    assert.equal(syncedPacket.swapped, true);
+    assert.equal(syncedPacket.nextTeamASide, 'T');
+
+    // Manual override in the same half is NOT reverted on subsequent packets
+    const afterManualSwap = evaluateAutoSideSwap(syncedPacket.tracker, {
+      mapName: 'de_mirage',
+      mapPhase: 'live',
+      roundPhase: 'live',
+      round: 4,
+      ctScore: 2,
+      tScore: 2,
+      halftimeFormat: 'CS2_MR12',
+      gameSource: 'CS2',
+      currentTeamASide: 'CT',
+      rawAllPlayers: payload.allplayers,
+    });
+    assert.equal(afterManualSwap.swapped, false);
+    assert.equal(afterManualSwap.nextTeamASide, 'CT');
+
+    const hud = buildNormalizedHudState(live, TEAMS, [], {
+      ...MATCH_CONFIG,
+      teamASide: syncedPacket.nextTeamASide,
+    });
+    assert.equal(hud.teamA.side, 'T');
+    assert.equal(hud.teamB.side, 'CT');
+    assert.deepEqual(
+      hud.teamA.players.map((p) => `${p.hotkeyLabel}:${p.name}`),
+      ['1:T_Key1', '2:T_Key2', '3:T_Key3', '4:T_Key4', '5:T_Key5'],
+    );
+    assert.deepEqual(
+      hud.teamB.players.map((p) => `${p.hotkeyLabel}:${p.name}`),
+      ['6:CT_Key6', '7:CT_Key7', '8:CT_Key8', '9:CT_Key9', '0:CT_Key0'],
+    );
+  }
+});
+
+test('4v5 partial CS2 roster preserves exact keyboard hotkeys when a middle slot is disconnected', () => {
+  const prev = createInitialLiveTelemetry('de_inferno');
+  const partialPayload: RawCs2GsiPayload = {
+    provider: { name: 'Counter-Strike Global Offensive', appid: 730, version: 14050 },
+    map: { name: 'de_inferno', phase: 'live', round: 5, team_ct: { score: 3 }, team_t: { score: 2 } },
+    round: { phase: 'live' },
+    allplayers: {
+      // Slot 3 (raw 2) disconnected on CT!
+      '76561198200000001': { name: 'CT1', observer_slot: 0, team: 'CT', state: { health: 100 } },
+      '76561198200000002': { name: 'CT2', observer_slot: 1, team: 'CT', state: { health: 100 } },
+      '76561198200000004': { name: 'CT4', observer_slot: 3, team: 'CT', state: { health: 100 } },
+      '76561198200000005': { name: 'CT5', observer_slot: 4, team: 'CT', state: { health: 100 } },
+      '76561198200000006': { name: 'T6', observer_slot: 5, team: 'T', state: { health: 100 } },
+      '76561198200000007': { name: 'T7', observer_slot: 6, team: 'T', state: { health: 100 } },
+      '76561198200000008': { name: 'T8', observer_slot: 7, team: 'T', state: { health: 100 } },
+      '76561198200000009': { name: 'T9', observer_slot: 8, team: 'T', state: { health: 100 } },
+      '76561198200000010': { name: 'T0', observer_slot: 9, team: 'T', state: { health: 100 } },
+    },
+  };
+
+  const live = parseRawGsiPayload(partialPayload, prev, 50_000);
+  const hud = buildNormalizedHudState(live, TEAMS, [], { ...MATCH_CONFIG, teamASide: 'CT' });
+  assert.deepEqual(
+    hud.teamA.players.map((p) => `${p.hotkeyLabel}:${p.name}`),
+    ['1:CT1', '2:CT2', '4:CT4', '5:CT5'],
+  );
+  assert.deepEqual(
+    hud.teamB.players.map((p) => `${p.hotkeyLabel}:${p.name}`),
+    ['6:T6', '7:T7', '8:T8', '9:T9', '0:T0'],
+  );
 });

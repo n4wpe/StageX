@@ -12,6 +12,7 @@ import { PlayerFlag } from '../shared/PlayerFlag';
 import { VerticalWarpText } from '../shared/SquareWarpText';
 import { TeamLogo } from '../shared/TeamLogo';
 import { useHudEmbedded } from './HudModeContext';
+import { scheduleUnthrottledTimeout } from '../../utils/unthrottledTicker';
 
 // TODO: Insert Mockplus SVG/CSS layout here
 
@@ -176,10 +177,9 @@ export const FaceOffBroadcastStinger: React.FC<FaceOffBroadcastStingerProps> = (
       return;
     }
     setEntranceSettled(false);
-    const timer = window.setTimeout(() => {
+    return scheduleUnthrottledTimeout(() => {
       setEntranceSettled(true);
     }, WIPE_SETTLE_MS);
-    return () => window.clearTimeout(timer);
   }, [isEmbeddedMonitor, playId]);
 
   useEffect(() => {

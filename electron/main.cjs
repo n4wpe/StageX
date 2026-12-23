@@ -7,6 +7,7 @@ const {
   clipboard,
   dialog,
   ipcMain,
+  powerSaveBlocker,
   screen,
   shell,
 } = require('electron');
@@ -14,7 +15,58 @@ const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const http = require('node:http');
 const net = require('node:net');
+const os = require('node:os');
 const path = require('node:path');
+
+// Prevent Chromium & Windows DWM from throttling timers, rAF, WebSockets, or GPU compositing
+// when CS2 runs fullscreen/borderless on top and StageX / OBS are occluded behind the game.
+app.commandLine.appendSwitch('disable-renderer-backgrounding');
+app.commandLine.appendSwitch('disable-background-timer-throttling');
+app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
+app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
+
+function getDesktopSettingsPath() {
+  return path.join(app.getPath('userData'), 'desktop-settings.json');
+}
+
+function loadDesktopSettings() {
+  const defaults = { hardwareAcceleration: true };
+  try {
+    const filePath = getDesktopSettingsPath();
+    if (!fs.existsSync(filePath)) return defaults;
+    const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    return {
+      hardwareAcceleration:
+        typeof parsed?.hardwareAcceleration === 'boolean' ? parsed.hardwareAcceleration : true,
+    };
+  } catch {
+    return defaults;
+  }
+}
+
+function saveDesktopSettings(nextSettings) {
+  try {
+    const filePath = getDesktopSettingsPath();
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    fs.writeFileSync(filePath, `${JSON.stringify(nextSettings, null, 2)}\n`, 'utf8');
+  } catch {
+    // Ignore disk write errors
+  }
+}
+
+const desktopSettings = loadDesktopSettings();
+const isHardwareAccelerationEnabled =
+  process.env.STAGEX_DISABLE_HW_ACCEL !== '1' && desktopSettings.hardwareAcceleration !== false;
+
+if (isHardwareAccelerationEnabled) {
+  // Enable full GPU hardware acceleration by default for smooth 60fps HUD & WebGL rendering
+  app.commandLine.appendSwitch('ignore-gpu-blocklist');
+  app.commandLine.appendSwitch('enable-gpu-rasterization');
+  app.commandLine.appendSwitch('enable-accelerated-2d-canvas');
+  app.commandLine.appendSwitch('enable-accelerated-video-decode');
+} else {
+  app.disableHardwareAcceleration();
+}
 
 const DEFAULT_PORT = Number(process.env.PORT) || 3000;
 const DEV_SERVER_URL = (process.env.STAGEX_DEV_SERVER_URL || '').trim();
@@ -24,6 +76,7 @@ let splashWindow = null;
 let hudWindow = null;
 let overlayWindow = null;
 let serverProcess = null;
+let powerSaveBlockerId = null;
 let activePort = DEFAULT_PORT;
 let isQuitting = false;
 let serverLogTail = [];
@@ -80,6 +133,8 @@ function getServerInfo() {
     dataDir,
     uploadsDir,
     isPackaged: app.isPackaged,
+    version: app.getVersion(),
+    hardwareAcceleration: isHardwareAccelerationEnabled,
   };
 }
 
@@ -181,6 +236,14 @@ async function startEmbeddedServer() {
     stdio: ['ignore', 'pipe', 'pipe'],
     windowsHide: true,
   });
+
+  if (typeof serverProcess.pid === 'number' && serverProcess.pid > 0) {
+    try {
+      os.setPriority(serverProcess.pid, os.constants.priority.PRIORITY_ABOVE_NORMAL);
+    } catch {
+      // Ignore if OS restricts process priority changes
+    }
+  }
 
   if (serverProcess.stdout) {
     serverProcess.stdout.on('data', recordServerLog);
@@ -325,7 +388,7 @@ function createMainWindow() {
     height: 900,
     minWidth: 1024,
     minHeight: 680,
-    title: 'StageX HUD 1.0.1 (Open Beta) — CS2 Broadcast Director',
+    title: 'StageX HUD — CS2 Broadcast Director',
     backgroundColor: '#090C12',
     icon,
     show: false,
@@ -334,8 +397,11 @@ function createMainWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: false,
+      backgroundThrottling: false,
     },
   });
+
+  mainWindow.webContents.setBackgroundThrottling(false);
 
   mainWindow.once('ready-to-show', () => {
     if (splashWindow && !splashWindow.isDestroyed()) {
@@ -393,8 +459,11 @@ function openHudPreviewWindow(routePath = '/hud?obs=true') {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: false,
+      backgroundThrottling: false,
     },
   });
+
+  hudWindow.webContents.setBackgroundThrottling(false);
 
   hudWindow.on('closed', () => {
     hudWindow = null;
@@ -475,9 +544,11 @@ function openHudOverlayWindow(routePath = '/hud?obs=true&overlay=true') {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: false,
+      backgroundThrottling: false,
     },
   });
 
+  overlayWindow.webContents.setBackgroundThrottling(false);
   overlayWindow.setAlwaysOnTop(true, 'screen-saver');
   overlayWindow.setIgnoreMouseEvents(true, { forward: true });
   overlayWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
@@ -709,6 +780,30 @@ function installAppMenu() {
             void shell.openPath(path.dirname(dataDir));
           },
         },
+        {
+          label: 'Hardware Acceleration (GPU)',
+          type: 'checkbox',
+          checked: desktopSettings.hardwareAcceleration !== false,
+          click: async (menuItem) => {
+            desktopSettings.hardwareAcceleration = Boolean(menuItem.checked);
+            saveDesktopSettings(desktopSettings);
+            const res = await dialog.showMessageBox(mainWindow || undefined, {
+              type: 'info',
+              buttons: ['Restart Now', 'Later'],
+              defaultId: 0,
+              cancelId: 1,
+              title: 'Hardware Acceleration Updated',
+              message: `Hardware acceleration has been turned ${
+                desktopSettings.hardwareAcceleration ? 'ON' : 'OFF'
+              }.`,
+              detail: 'Restart StageX HUD for this GPU setting to take effect.',
+            });
+            if (res.response === 0) {
+              app.relaunch();
+              app.exit(0);
+            }
+          },
+        },
         { type: 'separator' },
         {
           label: 'Open Setup Guide (中文新手教程 PDF)',
@@ -717,6 +812,10 @@ function installAppMenu() {
           },
         },
         { type: 'separator' },
+        {
+          label: `Version ${app.getVersion()}`,
+          enabled: false,
+        },
         { role: 'quit' },
       ],
     },
@@ -804,7 +903,25 @@ if (!gotSingleInstanceLock) {
     }
   });
 
+  function stopPowerSaveBlocker() {
+    if (powerSaveBlockerId !== null) {
+      try {
+        if (powerSaveBlocker.isStarted(powerSaveBlockerId)) {
+          powerSaveBlocker.stop(powerSaveBlockerId);
+        }
+      } catch {
+        // Ignore
+      }
+      powerSaveBlockerId = null;
+    }
+  }
+
   app.whenReady().then(async () => {
+    try {
+      powerSaveBlockerId = powerSaveBlocker.start('prevent-app-suspension');
+    } catch {
+      powerSaveBlockerId = null;
+    }
     screen.on('display-metrics-changed', syncOverlayBounds);
     registerIpcHandlers();
     installAppMenu();
@@ -829,11 +946,13 @@ if (!gotSingleInstanceLock) {
 
   app.on('before-quit', () => {
     isQuitting = true;
+    stopPowerSaveBlocker();
     stopEmbeddedServer();
   });
 
   app.on('will-quit', () => {
     isQuitting = true;
+    stopPowerSaveBlocker();
     stopEmbeddedServer();
   });
 

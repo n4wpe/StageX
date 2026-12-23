@@ -69,7 +69,10 @@ import {
 } from '../../utils/hudTheme';
 import { resolveHudFonts } from '../../utils/hudFonts';
 import { useHudFontsMetrics } from '../../utils/useHudFontsMetrics';
-import { subscribeUnthrottledInterval } from '../../utils/unthrottledTicker';
+import {
+  scheduleUnthrottledTimeout,
+  subscribeUnthrottledInterval,
+} from '../../utils/unthrottledTicker';
 
 export interface BroadcastMinimapProps {
   /** Target pixel width of the radar container (default 349px for 1920x1080 HUD) */
@@ -407,7 +410,7 @@ export const BroadcastMinimap: React.FC<BroadcastMinimapProps> = ({
       if (rem > maxRemainingVirtualMs) maxRemainingVirtualMs = rem;
     }
     const delayMs = Math.max(16, scaleDurationMs(maxRemainingVirtualMs, hostTimescale) + 12);
-    const timerId = window.setTimeout(() => {
+    return scheduleUnthrottledTimeout(() => {
       const sweepNow = readVirtualNowMs();
       const { state: purgedShots, changed } = purgeExpiredMinimapGunshots(
         gunshotTrackerRef.current,
@@ -419,7 +422,6 @@ export const BroadcastMinimap: React.FC<BroadcastMinimapProps> = ({
         setAnimNowMs(sweepNow);
       }
     }, delayMs);
-    return () => window.clearTimeout(timerId);
   }, [gunshotState.activeGunshots, hostTimescale]);
 
   const hasActiveSmokeBloom = useMemo(() => {
@@ -470,7 +472,7 @@ export const BroadcastMinimap: React.FC<BroadcastMinimapProps> = ({
     };
 
     tick();
-    return subscribeUnthrottledInterval(tick, 40);
+    return subscribeUnthrottledInterval(tick, 20);
   }, [hasActiveAnimation, usingPreviewUtilitySamples, normalizedHud.round.phase, hostTimescale]);
 
   const previewShowcaseFrame = useMemo(

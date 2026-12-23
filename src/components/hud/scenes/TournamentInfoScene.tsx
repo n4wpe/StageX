@@ -6,6 +6,7 @@ import { resolveTeamLogoBgColor } from '../../../utils/logoColorMode';
 import { SquareWarpText } from '../../shared/SquareWarpText';
 import { TeamLogo } from '../../shared/TeamLogo';
 import { IemArenaShell } from './IemArenaShell';
+import { subscribeUnthrottledInterval } from '../../../utils/unthrottledTicker';
 
 // TODO: Insert Mockplus SVG/CSS layout here - StageX Broadcast Tournament Overview Scene
 
@@ -26,10 +27,9 @@ export function TournamentInfoScene() {
 
   useEffect(() => {
     if (totalPages <= 1) return;
-    const id = window.setInterval(() => {
+    return subscribeUnthrottledInterval(() => {
       setPageIdx((prev) => (prev + 1) % totalPages);
     }, 8000);
-    return () => window.clearInterval(id);
   }, [totalPages]);
 
   const currentTeams = teams.slice(

@@ -654,10 +654,13 @@ export function createInitialSmartObserverTracker(): SmartObserverTrackerState {
 export function resolveSpecPlayerSlot(
   player: Pick<LivePlayerState, 'observerSlot' | 'rawObserverSlot'>,
 ): number {
+  if (typeof player.observerSlot === 'number' && Number.isFinite(player.observerSlot)) {
+    return normalizeObserverSlot(player.observerSlot);
+  }
   const raw =
     typeof player.rawObserverSlot === 'number' && Number.isFinite(player.rawObserverSlot)
       ? player.rawObserverSlot
-      : player.observerSlot;
+      : 1;
   if (raw === 0) return 10;
   return normalizeObserverSlot(raw);
 }

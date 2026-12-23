@@ -601,15 +601,26 @@ export function hydratePlayersAndTeams(
   };
 
   const allHydrated = live.players.map(hydrate);
+  const isZeroIndexed = detectZeroIndexedObserverSlots(
+    allHydrated.map((p) => ({
+      teamSide: p.teamSide,
+      rawSlot: typeof p.rawObserverSlot === 'number' ? p.rawObserverSlot : p.observerSlot,
+    })),
+    live.gameSource,
+  );
+  const sortSlotWeight = (p: HydratedPlayer) =>
+    isZeroIndexed && typeof p.rawObserverSlot === 'number'
+      ? resolveCanonicalObserverSlot(p.rawObserverSlot, true, p.observerSlot)
+      : normalizeObserverSlot(p.observerSlot);
 
   const teamAPlayers = allHydrated
     .filter((p) => p.teamSide === teamASide)
-    .sort((a, b) => normalizeObserverSlot(a.observerSlot) - normalizeObserverSlot(b.observerSlot))
+    .sort((a, b) => sortSlotWeight(a) - sortSlotWeight(b))
     .slice(0, 5);
 
   const teamBPlayers = allHydrated
     .filter((p) => p.teamSide === teamBSide)
-    .sort((a, b) => normalizeObserverSlot(a.observerSlot) - normalizeObserverSlot(b.observerSlot))
+    .sort((a, b) => sortSlotWeight(a) - sortSlotWeight(b))
     .slice(0, 5);
 
   const focusedPlayer = live.focusedSteamId64
@@ -744,6 +755,162 @@ export function normalizeObserverSlot(rawSlot: unknown, fallbackSlot = 1): numbe
   if (candidate >= 1 && candidate <= 10) return candidate;
   const wrapped = ((candidate % 10) + 10) % 10;
   return wrapped === 0 ? 10 : wrapped;
+}
+
+export interface ObserverSlotTeamSample {
+  teamSide?: TeamSide | string | null;
+  rawSlot?: unknown;
+}
+
+/**
+ * Detects whether a GSI `allplayers` snapshot uses 0-indexed observer slots (`0..4` for keys 1–5
+ * and `5..9` for keys 6–0, as emitted by CS2 demos & GOTV) rather than CS:GO's legacy 1-indexed
+ * scheme (`1..5` for keys 1–5 and `6..9, 0` for keys 6–0).
+ */
+export function detectZeroIndexedObserverSlots(
+  samples: ObserverSlotTeamSample[],
+  gameSource: GsiGameSource = 'UNKNOWN',
+): boolean {
+  const validEntries: Array<{ team: TeamSide | null; slot: number }> = [];
+  for (const s of samples) {
+    if (s.rawSlot === undefined || s.rawSlot === null || s.rawSlot === '') continue;
+    const parsed = Math.trunc(parseGsiNumber(s.rawSlot, Number.NaN));
+    if (!Number.isFinite(parsed) || parsed < 0 || parsed > 10) continue;
+    const team: TeamSide | null = s.teamSide === 'CT' || s.teamSide === 'T' ? s.teamSide : null;
+    validEntries.push({ team, slot: parsed });
+  }
+  if (validEntries.length === 0) return false;
+
+  const allSlots = validEntries.map((e) => e.slot);
+  if (allSlots.includes(10)) return false;
+
+  const ctSlots = validEntries.filter((e) => e.team === 'CT').map((e) => e.slot);
+  const tSlots = validEntries.filter((e) => e.team === 'T').map((e) => e.slot);
+  const teamBuckets = [ctSlots, tSlots].filter((arr) => arr.length > 0);
+
+  // Definitive 1-indexed (CS:GO legacy) counter-evidence:
+  // `0` paired on the same team with `6..9` (0 means key 0 / slot 10)
+  // OR `5` paired on the same team with `1..4` (5 means key 5 / slot 5)
+  for (const slots of teamBuckets) {
+    const hasZero = slots.includes(0);
+    const hasOneToFour = slots.some((s) => s >= 1 && s <= 4);
+    const hasFive = slots.includes(5);
+    const hasSixToNine = slots.some((s) => s >= 6 && s <= 9);
+    if (hasZero && hasSixToNine && !hasOneToFour) return false;
+    if (hasFive && hasOneToFour && !hasSixToNine) return false;
+  }
+
+  // Definitive 0-indexed (CS2 Source 2) evidence:
+  // `0` paired on the same team with `1..4` (and not `5..9`)
+  // OR `5` paired on the same team with `6..9` (and not `0..4`)
+  for (const slots of teamBuckets) {
+    const hasZero = slots.includes(0);
+    const hasOneToFour = slots.some((s) => s >= 1 && s <= 4);
+    const hasFive = slots.includes(5);
+    const hasSixToNine = slots.some((s) => s >= 6 && s <= 9);
+    if (hasZero && hasOneToFour && !hasFive && !hasSixToNine) return true;
+    if (hasFive && hasSixToNine && !hasZero && !hasOneToFour) return true;
+  }
+
+  // Team-partition check: one team is strictly within 0..4 and the other strictly within 5..9
+  if (teamBuckets.length === 2) {
+    const [a, b] = teamBuckets;
+    const isRange04 = (arr: number[]) => arr.every((s) => s >= 0 && s <= 4);
+    const isRange59 = (arr: number[]) => arr.every((s) => s >= 5 && s <= 9);
+    if ((isRange04(a) && isRange59(b)) || (isRange59(a) && isRange04(b))) {
+      return true;
+    }
+  }
+
+  // Single-team / partial CS2 payload with slot 0 and no slots > 4
+  if (gameSource === 'CS2' && allSlots.includes(0) && allSlots.every((s) => s >= 0 && s <= 4)) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * Resolves a raw GSI `observer_slot` into canonical 1..10 keyboard slot numbering
+ * (1..5 = left team keys '1'..'5', 6..9 = keys '6'..'9', 10 = key '0').
+ */
+export function resolveCanonicalObserverSlot(
+  rawSlot: unknown,
+  isZeroIndexed: boolean,
+  fallbackSlot = 1,
+): number {
+  const parsed = Math.trunc(parseGsiNumber(rawSlot, Number.NaN));
+  if (isZeroIndexed && Number.isFinite(parsed) && parsed >= 0 && parsed <= 9) {
+    return parsed + 1;
+  }
+  return normalizeObserverSlot(rawSlot, fallbackSlot);
+}
+
+/**
+ * Infers which side ('CT' or 'T') occupies the left scoreboard slots (canonical 1..5,
+ * keyboard keys 1–5) vs right scoreboard slots (canonical 6..10, keyboard keys 6–0)
+ * in the live CS2/CS:GO demo or GOTV feed.
+ */
+export function inferLeftSideFromObserverSlots(input: {
+  rawAllPlayers?: RawCs2GsiPayload['allplayers'];
+  livePlayers?: Array<Pick<LivePlayerState, 'teamSide'> & { observerSlot?: number; rawObserverSlot?: number }>;
+  gameSource?: GsiGameSource;
+}): TeamSide | null {
+  const entries: Array<{ team: TeamSide; canonicalSlot: number }> = [];
+
+  if (input.rawAllPlayers && Object.keys(input.rawAllPlayers).length > 0) {
+    const rawList = Object.values(input.rawAllPlayers).filter(
+      (p): p is NonNullable<typeof p> => Boolean(p && (p.team === 'CT' || p.team === 'T')),
+    );
+    const isZeroIndexed = detectZeroIndexedObserverSlots(
+      rawList.map((p) => ({ teamSide: p.team, rawSlot: p.observer_slot })),
+      input.gameSource ?? 'UNKNOWN',
+    );
+    for (const p of rawList) {
+      if (p.observer_slot === undefined || p.observer_slot === null) continue;
+      const parsed = Math.trunc(parseGsiNumber(p.observer_slot, Number.NaN));
+      if (!Number.isFinite(parsed) || parsed < 0 || parsed > 10) continue;
+      const canonicalSlot = resolveCanonicalObserverSlot(parsed, isZeroIndexed, 1);
+      entries.push({ team: p.team as TeamSide, canonicalSlot });
+    }
+  } else if (Array.isArray(input.livePlayers) && input.livePlayers.length > 0) {
+    const validLive = input.livePlayers.filter(
+      (p) => (p.teamSide === 'CT' || p.teamSide === 'T') && (typeof p.observerSlot === 'number' || typeof p.rawObserverSlot === 'number'),
+    );
+    const isZeroIndexed = detectZeroIndexedObserverSlots(
+      validLive.map((p) => ({
+        teamSide: p.teamSide,
+        rawSlot: typeof p.rawObserverSlot === 'number' ? p.rawObserverSlot : p.observerSlot,
+      })),
+      input.gameSource ?? 'UNKNOWN',
+    );
+    for (const p of validLive) {
+      const hasRaw = typeof p.rawObserverSlot === 'number' && Number.isFinite(p.rawObserverSlot);
+      const hasObs = typeof p.observerSlot === 'number' && Number.isFinite(p.observerSlot);
+      const canonicalSlot =
+        isZeroIndexed && hasRaw
+          ? resolveCanonicalObserverSlot(p.rawObserverSlot, true, hasObs ? p.observerSlot : 1)
+          : normalizeObserverSlot(hasObs ? p.observerSlot : p.rawObserverSlot);
+      entries.push({ team: p.teamSide, canonicalSlot });
+    }
+  }
+
+  if (entries.length === 0) return null;
+
+  let ctLeftVotes = 0;
+  let tLeftVotes = 0;
+  for (const e of entries) {
+    if (e.canonicalSlot >= 1 && e.canonicalSlot <= 5) {
+      if (e.team === 'CT') ctLeftVotes += 1;
+      else tLeftVotes += 1;
+    } else if (e.canonicalSlot >= 6 && e.canonicalSlot <= 10) {
+      if (e.team === 'T') ctLeftVotes += 1;
+      else tLeftVotes += 1;
+    }
+  }
+
+  if (ctLeftVotes === tLeftVotes) return null;
+  return ctLeftVotes > tLeftVotes ? 'CT' : 'T';
 }
 
 export function isValidGsiPayload(body: unknown): body is RawCs2GsiPayload {
@@ -1283,6 +1450,11 @@ export function parseRawGsiPayload(
     isRoundNumberChanged;
 
   const prevPlayersMap = new Map(prevTelemetry.players.map((p) => [p.steamId64, p]));
+  const allPlayerEntries = raw.allplayers ? Object.entries(raw.allplayers) : [];
+  const isZeroIndexedSlots = detectZeroIndexedObserverSlots(
+    allPlayerEntries.map(([, p]) => ({ teamSide: p.team, rawSlot: p.observer_slot })),
+    gameSource,
+  );
   let ctFallbackSlot = 1;
   let tFallbackSlot = 6;
 
@@ -1389,7 +1561,11 @@ export function parseRawGsiPayload(
       p.match_stats?.damage !== undefined
         ? Number((totalMatchDamage / completedOrCurrentRounds).toFixed(1))
         : Number((prevP?.adr ?? 0).toFixed(1));
-    const observerSlot = normalizeObserverSlot(p.observer_slot, fallbackSlot);
+    const observerSlot = resolveCanonicalObserverSlot(
+      p.observer_slot,
+      isZeroIndexedSlots,
+      fallbackSlot,
+    );
     const parsedRawSlot =
       p.observer_slot !== undefined
         ? Math.trunc(parseGsiNumber(p.observer_slot, Number.NaN))
@@ -1441,7 +1617,6 @@ export function parseRawGsiPayload(
     };
   };
 
-  const allPlayerEntries = raw.allplayers ? Object.entries(raw.allplayers) : [];
   let parsedPlayers: LivePlayerState[];
 
   if (allPlayerEntries.length > 0) {
@@ -1476,7 +1651,11 @@ export function parseRawGsiPayload(
     raw.player?.observer_slot !== undefined &&
     !isExplicitFreeCamSlot
   ) {
-    const targetSlot = normalizeObserverSlot(raw.player.observer_slot, -1);
+    const targetSlot = resolveCanonicalObserverSlot(
+      raw.player.observer_slot,
+      isZeroIndexedSlots,
+      -1,
+    );
     const matchedBySlot =
       targetSlot >= 0
         ? parsedPlayers.find(
@@ -7257,6 +7436,7 @@ export interface AutoSideSwapTrackerState {
   prevMapName: string;
   prevEffectiveRound?: number;
   prevMapPhase?: string;
+  syncedSlotEvidenceHalfKey?: string | null;
 }
 
 export interface AutoSideSwapInput {
@@ -7267,6 +7447,7 @@ export interface AutoSideSwapInput {
   ctScore: number;
   tScore: number;
   halftimeFormat?: HalftimeFormat;
+  gameSource?: GsiGameSource;
   currentTeamASide: TeamSide;
   teamAId?: string;
   teamBId?: string;
@@ -7278,7 +7459,12 @@ export interface AutoSideSwapInput {
   tTeamName?: string | null;
   players?: PlayerMetadata[];
   rawAllPlayers?: RawCs2GsiPayload['allplayers'];
-  livePlayers?: Array<{ steamId64: string; teamSide: TeamSide }>;
+  livePlayers?: Array<{
+    steamId64: string;
+    teamSide: TeamSide;
+    observerSlot?: number;
+    rawObserverSlot?: number;
+  }>;
 }
 
 export interface AutoSideSwapResult {
@@ -7297,6 +7483,9 @@ export function createInitialAutoSideSwapTracker(
       ? { prevEffectiveRound: initial.prevEffectiveRound }
       : {}),
     ...(initial?.prevMapPhase !== undefined ? { prevMapPhase: initial.prevMapPhase } : {}),
+    ...(initial?.syncedSlotEvidenceHalfKey !== undefined
+      ? { syncedSlotEvidenceHalfKey: initial.syncedSlotEvidenceHalfKey }
+      : {}),
   };
 }
 
@@ -7383,12 +7572,14 @@ export function evaluateAutoSideSwap(
   const isResetCondition = isMapChanged || isWarmupEntry || isScoreZeroRestart;
 
   let lastSwappedHalfKey = isResetCondition ? null : prev.lastSwappedHalfKey;
+  let syncedSlotEvidenceHalfKey = isResetCondition ? null : prev.syncedSlotEvidenceHalfKey ?? null;
   const halfKey = `${nextMap || 'default'}:${halftimeFormat}:${segment}`;
 
   const nextBaseTracker = {
     prevMapName: nextMap,
     prevEffectiveRound: effectiveRound,
     prevMapPhase: input.mapPhase ?? prev.prevMapPhase,
+    syncedSlotEvidenceHalfKey,
   };
 
   if (input.mapPhase === 'gameover') {
@@ -7412,7 +7603,15 @@ export function evaluateAutoSideSwap(
     };
   }
 
-  if (lastSwappedHalfKey === halfKey) {
+  const demoObserverLeftSide = inferLeftSideFromObserverSlots({
+    rawAllPlayers: input.rawAllPlayers,
+    livePlayers: input.livePlayers,
+    gameSource: input.gameSource,
+  });
+  const shouldSyncNewlyArrivedSlotEvidence =
+    demoObserverLeftSide !== null && syncedSlotEvidenceHalfKey !== halfKey;
+
+  if (lastSwappedHalfKey === halfKey && !shouldSyncNewlyArrivedSlotEvidence) {
     return {
       tracker: { lastSwappedHalfKey, ...nextBaseTracker },
       swapped: false,
@@ -7492,7 +7691,14 @@ export function evaluateAutoSideSwap(
     }
   }
 
-  // 3. Unassigned match automatic side binding & halftime/OT progression:
+  // 3. Live demo/GOTV observer_slot alignment: when no registered teams/names matched,
+  //    follow whichever side holds canonical keyboard slots 1–5 on CS2's actual scoreboard
+  //    so Left (1–5) and Right (6–0) match the demo directly without forcing CT/T sides.
+  if (!observedTeamASide && demoObserverLeftSide) {
+    observedTeamASide = demoObserverLeftSide;
+  }
+
+  // 4. Unassigned match automatic side binding & halftime/OT progression (fallback when no players present):
   //    - Half 1 (Rounds 1-12 MR12 / 1-15 MR15): starting CT -> Team A (Left), T -> Team B (Right)
   //    - Consecutive half boundary (H1->H2 at round 12/15, OT switches): flips current side (or matches H2=T / OT parity)
   //    - Fresh connect / demo seek / map switch: binds canonical half parity (`CT` in H1, `T` in H2, etc.)
@@ -7515,8 +7721,15 @@ export function evaluateAutoSideSwap(
     (effectiveRound >= halfLength || segment === 0 ? unassignedTargetSide : input.currentTeamASide);
 
   lastSwappedHalfKey = halfKey;
+  if (demoObserverLeftSide !== null) {
+    syncedSlotEvidenceHalfKey = halfKey;
+  }
   return {
-    tracker: { lastSwappedHalfKey, ...nextBaseTracker },
+    tracker: {
+      lastSwappedHalfKey,
+      ...nextBaseTracker,
+      syncedSlotEvidenceHalfKey,
+    },
     swapped: targetSide !== input.currentTeamASide,
     nextTeamASide: targetSide,
   };

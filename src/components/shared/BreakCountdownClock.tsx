@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import type { BreakTimerState } from '../../types/stagex';
 import { computeBreakRemainingSeconds, formatCountdown } from '../../utils/stagexLogic';
+import { subscribeUnthrottledInterval } from '../../utils/unthrottledTicker';
 
 interface BreakCountdownClockProps {
   timer: Pick<BreakTimerState, 'isRunning' | 'startedAtMs' | 'pausedRemainingSeconds'>;
@@ -25,11 +26,9 @@ export const BreakCountdownClock = React.memo(function BreakCountdownClock({
       return;
     }
 
-    const intervalId = window.setInterval(() => {
+    return subscribeUnthrottledInterval(() => {
       setRemaining(computeBreakRemainingSeconds(timer, Date.now()));
     }, 250);
-
-    return () => window.clearInterval(intervalId);
   }, [timer.isRunning, timer.startedAtMs, timer.pausedRemainingSeconds]);
 
   return (

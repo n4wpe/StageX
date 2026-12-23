@@ -6,9 +6,11 @@ import type { LivePlayerState, PlayerMetadata } from '../../types/stagex';
 import {
   buildPlayerFromGsiTelemetry,
   computeGsiConnectionStatus,
+  detectZeroIndexedObserverSlots,
   formatGsiStatusLabel,
   formatObserverHotkey,
   normalizeObserverSlot,
+  resolveCanonicalObserverSlot,
   resolveDefaultTeamForLivePlayer,
 } from '../../utils/stagexLogic';
 import {
@@ -37,11 +39,31 @@ export function LiveGsiPlayerScanner() {
   const playerLookupIndex = useMemo(() => buildPlayerLookupIndex(players), [players]);
   const teamMap = useMemo(() => new Map(teams.map((t) => [t.id, t])), [teams]);
 
-  const sortedLivePlayers = useMemo(() => {
-    return [...live.players].sort(
-      (a, b) => normalizeObserverSlot(a.observerSlot) - normalizeObserverSlot(b.observerSlot),
+  const { sortedLivePlayers, canonicalSlotBySteamId } = useMemo(() => {
+    const isZeroIndexed = detectZeroIndexedObserverSlots(
+      live.players.map((p) => ({
+        teamSide: p.teamSide,
+        rawSlot: typeof p.rawObserverSlot === 'number' ? p.rawObserverSlot : p.observerSlot,
+      })),
+      live.gameSource,
     );
-  }, [live.players]);
+    const slotMap = new Map<string, number>();
+    for (const p of live.players) {
+      const slot =
+        isZeroIndexed && typeof p.rawObserverSlot === 'number'
+          ? resolveCanonicalObserverSlot(p.rawObserverSlot, true, p.observerSlot)
+          : normalizeObserverSlot(p.observerSlot);
+      slotMap.set(p.steamId64, slot);
+    }
+    return {
+      sortedLivePlayers: [...live.players].sort(
+        (a, b) =>
+          (slotMap.get(a.steamId64) ?? normalizeObserverSlot(a.observerSlot)) -
+          (slotMap.get(b.steamId64) ?? normalizeObserverSlot(b.observerSlot)),
+      ),
+      canonicalSlotBySteamId: slotMap,
+    };
+  }, [live.players, live.gameSource]);
 
   const resolveMatch = (lp: LivePlayerState) =>
     resolveRegisteredPlayerForLive(
@@ -194,7 +216,9 @@ export function LiveGsiPlayerScanner() {
             const registered = match?.player;
             const matchMethod = match?.method;
             const registeredTeam = registered?.teamId ? teamMap.get(registered.teamId) : undefined;
-            const slotLabel = formatObserverHotkey(lp.observerSlot, idx, lp.teamSide === 'CT');
+            const canonicalSlot =
+              canonicalSlotBySteamId.get(lp.steamId64) ?? lp.observerSlot;
+            const slotLabel = formatObserverHotkey(canonicalSlot, idx, lp.teamSide === 'CT');
             const selectedTeamId = getAssignedTeamId(lp);
             const isCopied = copiedSteamId === lp.steamId64;
 
