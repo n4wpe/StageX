@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>StageX</title>
+    <link rel="icon" type="image/png" sizes="256x256" href="/sx.png" />
+    <link rel="icon" type="image/x-icon" href="/favicon.ico" />
+    <link rel="shortcut icon" href="/favicon.ico" />
+    <link rel="apple-touch-icon" href="/sx.png" />
+    <meta name="description" content="Counter-Strike 2 Game State Integration Broadcast HUD, Scene Director & Tournament Producer Manager" />
+    <meta property="og:title" content="StageX — CS2 Broadcast HUD & Tournament Producer" />
+    <meta property="og:description" content="Counter-Strike 2 Game State Integration Broadcast HUD, Scene Director & Tournament Producer Manager" />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preload" href="/fonts/IntelClear_Rg.ttf" as="font" type="font/ttf" crossorigin />
+    <link rel="preload" href="/fonts/legend-regular.otf" as="font" type="font/otf" crossorigin />
+    <link rel="preload" href="/fonts/stratum2regular.ttf" as="font" type="font/ttf" crossorigin />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <script>
+      (function () {
+        function isExtensionError(msg, file, stack) {
+          var m = String(msg || '').toLowerCase();
+          var f = String(file || '').toLowerCase();
+          var s = String(stack || '').toLowerCase();
+          return (
+            f.indexOf('chrome-extension://') === 0 ||
+            f.indexOf('moz-extension://') === 0 ||
+            f.indexOf('safari-web-extension://') === 0 ||
+            s.indexOf('chrome-extension://') !== -1 ||
+            s.indexOf('moz-extension://') !== -1 ||
+            s.indexOf('safari-web-extension://') !== -1 ||
+            m.indexOf('chrome: call method') !== -1 ||
+            m.indexOf('extension context invalidated') !== -1
+          );
+        }
+        window.addEventListener(
+          'error',
+          function (event) {
+            var err = event && event.error;
+            if (
+              isExtensionError(
+                (event && event.message) || (err && err.message),
+                event && event.filename,
+                err && err.stack,
+              )
+            ) {
+              event.preventDefault();
+              event.stopImmediatePropagation();
+            }
+          },
+          true,
+        );
+        window.addEventListener(
+          'unhandledrejection',
+          function (event) {
+            var reason = event && event.reason;
+            var msg = typeof reason === 'string' ? reason : reason && reason.message;
+            var stack = reason && reason.stack;
+            if (isExtensionError(msg, '', stack)) {
+              event.preventDefault();
+              event.stopImmediatePropagation();
+            }
+          },
+          true,
+        );
+      })();
+    </script>
+  </head>
+  <body class="bg-[#090d14] text-slate-100 antialiased selection:bg-amber-500/30 selection:text-amber-100">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

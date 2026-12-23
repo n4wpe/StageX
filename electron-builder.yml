@@ -1,0 +1,63 @@
+appId: com.stagex.hud
+productName: StageX HUD
+copyright: Copyright © 2026 StageX Broadcast Suite
+asar: false
+
+directories:
+  output: release
+
+files:
+  - electron/**/*
+  - dist/**/*
+  - dist-server/**/*
+  - public/**/*
+  - bghud/**/*
+  - csgomapscreenshots/**/*
+  - gamestate_integration_stagex.cfg
+  - GAMEON.mp4
+  - fire.mp4
+  - firevfx.mp4
+  - smoke.mp4
+  - stinger.mp3
+  - h2hstinger.m4a
+  - timeout01.MP3
+  - timeout02.MP3
+  - timeout03.MP3
+  - blinded.svg
+  - nothing.png
+  - package.json
+  - "!release/**"
+  - "!src/**"
+  - "!server/**"
+  - "!scripts/**"
+  - "!db/**"
+  - "!uploads/**"
+  - "!data/**"
+  - "!.git/**"
+  - "!*.log"
+  - "!match_history.json"
+  - "!stagex-state.json"
+
+win:
+  icon: public/favicon.ico
+  target:
+    - target: nsis
+      arch:
+        - x64
+  artifactName: StageX-HUD-Setup-${version}.exe
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: StageX HUD
+  runAfterFinish: true
+  installerLanguages:
+    - zh_CN
+    - en_US
+  displayLanguageSelector: false
+
+portable:
+  artifactName: StageX-HUD-Portable-${version}.exe

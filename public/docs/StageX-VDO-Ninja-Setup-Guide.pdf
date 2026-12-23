@@ -1,0 +1,210 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+2 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold >>
+endobj
+5 0 obj
+<< /Type /Pages /Kids [8 0 R 10 0 R 12 0 R] /Count 3 >>
+endobj
+6 0 obj
+<< /Type /Catalog /Pages 5 0 R >>
+endobj
+7 0 obj
+<< /Length 4592 >>
+stream
+0.01 0.52 0.78 rg 0 780 612 12 re f
+BT 0.06 0.09 0.16 rg /F2 9 Tf 50 762 Td (STAGEX BROADCAST DOCUMENTATION) Tj ET
+BT 0.45 0.52 0.62 rg /F1 9 Tf 446 762 Td (VDO.Ninja Integration Guide) Tj ET
+0.88 0.91 0.94 RG 0.7 w 50 755 m 562 755 l S
+BT 0.06 0.09 0.16 rg /F2 17 Tf 50 730 Td (StageX Broadcast Setup Guide: VDO.Ninja Live Player) Tj ET
+BT 0.06 0.09 0.16 rg /F2 17 Tf 50 709 Td (Webcams) Tj ET
+BT 0.35 0.42 0.52 rg /F1 10 Tf 50 686 Td (Step-by-step instructions for starting a VDO.Ninja server, distributing player push) Tj ET
+BT 0.35 0.42 0.52 rg /F1 10 Tf 50 672.5 Td (links, and connecting feeds into StageX.) Tj ET
+0.94 0.97 1.0 rg 50 639 512 22 re f
+0.01 0.52 0.78 rg 50 639 4 22 re f
+BT 0.06 0.09 0.16 rg /F2 12 Tf 62 645 Td (Part 1: Starting a VDO.Ninja Server) Tj ET
+BT 0.20 0.26 0.34 rg /F1 9.8 Tf 50 621 Td (Choose Option A \(recommended for any internet-connected venue\) or Option B \(for 100%) Tj ET
+BT 0.20 0.26 0.34 rg /F1 9.8 Tf 50 607.5 Td (offline LAN events\).) Tj ET
+BT 0.01 0.41 0.63 rg /F2 10.5 Tf 50 586.5 Td (Option A - Standard P2P Room via https://vdo.ninja \(Recommended\)) Tj ET
+BT 0.20 0.26 0.34 rg /F1 9.8 Tf 50 570.5 Td (VDO.Ninja uses WebRTC peer-to-peer streaming. The vdo.ninja website only handles the) Tj ET
+BT 0.20 0.26 0.34 rg /F1 9.8 Tf 50 557 Td (initial handshake; once connected, video flows directly from each player PC to your) Tj ET
+BT 0.20 0.26 0.34 rg /F1 9.8 Tf 50 543.5 Td (broadcast PC.) Tj ET
+BT 0.06 0.09 0.16 rg /F2 9.8 Tf 50 527.5 Td (1. On your producer/broadcast PC, open Chrome or Edge and navigate to:) Tj ET
+0.96 0.97 0.99 rg 56 500.5 506 22.5 re f
+0.82 0.86 0.91 RG 0.6 w 56 500.5 506 22.5 re S
+BT 0.06 0.09 0.16 rg /F4 8.5 Tf 64 511 Td (https://vdo.ninja/?director=StageX) Tj ET
+BT 0.20 0.26 0.34 rg /F1 9.8 Tf 50 483.5 Td (Replace StageX with any unique match room name \(letters, numbers, _, or - only, e.g.) Tj ET
+BT 0.20 0.26 0.34 rg /F1 9.8 Tf 50 470 Td (StageX_Major_QF1\). Keep this Director tab open during the entire match to monitor camera) Tj ET
+BT 0.20 0.26 0.34 rg /F1 9.8 Tf 50 456.5 Td (connections.) Tj ET
+BT 0.20 0.26 0.34 rg /F1 9.8 Tf 50 440.5 Td (Optional security: append &password=YourSecretHere if you want a room password.) Tj ET
+BT 0.01 0.41 0.63 rg /F2 10.5 Tf 50 419.5 Td (Option B - Self-Hosted VDO.Ninja Server \(Offline LAN / Custom Domain\)) Tj ET
+BT 0.20 0.26 0.34 rg /F1 9.8 Tf 50 403.5 Td (IMPORTANT: Both browser WebRTC camera capture and StageX URL validation require HTTPS for) Tj ET
+BT 0.20 0.26 0.34 rg /F1 9.8 Tf 50 390 Td (non-localhost addresses. Plain http://192.168.x.x URLs are blocked by Chrome and rejected) Tj ET
+BT 0.20 0.26 0.34 rg /F1 9.8 Tf 50 376.5 Td (by StageX. Put Caddy or Nginx with TLS in front of your LAN server.) Tj ET
+BT 0.06 0.09 0.16 rg /F2 9.8 Tf 50 360.5 Td (1. Install and start the VDO.Ninja WebSocket signaling server \(Node.js\):) Tj ET
+0.96 0.97 0.99 rg 56 321 506 35 re f
+0.82 0.86 0.91 RG 0.6 w 56 321 506 35 re S
+BT 0.06 0.09 0.16 rg /F4 8.5 Tf 64 344 Td (git clone https://github.com/steveseguin/wss.git vdo-wss && cd vdo-wss && npm) Tj ET
+BT 0.06 0.09 0.16 rg /F4 8.5 Tf 64 331.5 Td (install && node server.js) Tj ET
+BT 0.06 0.09 0.16 rg /F2 9.8 Tf 50 304 Td (2. Download the static VDO.Ninja web application:) Tj ET
+0.96 0.97 0.99 rg 56 277 506 22.5 re f
+0.82 0.86 0.91 RG 0.6 w 56 277 506 22.5 re S
+BT 0.06 0.09 0.16 rg /F4 8.5 Tf 64 287.5 Td (git clone https://github.com/steveseguin/vdo.ninja.git vdo-web) Tj ET
+BT 0.06 0.09 0.16 rg /F2 9.8 Tf 50 260 Td (3. Serve both over HTTPS \(example Caddyfile with internal LAN TLS\):) Tj ET
+0.96 0.97 0.99 rg 56 233 506 22.5 re f
+0.82 0.86 0.91 RG 0.6 w 56 233 506 22.5 re S
+BT 0.06 0.09 0.16 rg /F4 8.5 Tf 64 243.5 Td (cam.lan.local { tls internal  root * /path/to/vdo-web  file_server }) Tj ET
+0.96 0.97 0.99 rg 56 204.5 506 22.5 re f
+0.82 0.86 0.91 RG 0.6 w 56 204.5 506 22.5 re S
+BT 0.06 0.09 0.16 rg /F4 8.5 Tf 64 215 Td (wss.lan.local { tls internal  reverse_proxy localhost:8443 }) Tj ET
+BT 0.20 0.26 0.34 rg /F1 9.8 Tf 50 187.5 Td (Install your local Caddy/mkcert root CA certificate once on player PCs and your OBS) Tj ET
+BT 0.20 0.26 0.34 rg /F1 9.8 Tf 50 174 Td (broadcast PC. Then open your self-hosted Director dashboard at:) Tj ET
+0.96 0.97 0.99 rg 56 146.5 506 22.5 re f
+0.82 0.86 0.91 RG 0.6 w 56 146.5 506 22.5 re S
+BT 0.06 0.09 0.16 rg /F4 8.5 Tf 64 157 Td (https://cam.lan.local/?director=StageX&wss=wss.lan.local) Tj ET
+BT 0.45 0.52 0.62 rg /F1 8.5 Tf 50 32 Td (StageX CS2 Broadcast HUD - VDO.Ninja Live Player Webcams) Tj ET
+BT 0.45 0.52 0.62 rg /F1 8.5 Tf 515 32 Td (Page 1 of 3) Tj ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 5 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 1 0 R /F2 2 0 R /F3 3 0 R /F4 4 0 R >> >> /Contents 7 0 R >>
+endobj
+9 0 obj
+<< /Length 5683 >>
+stream
+0.01 0.52 0.78 rg 0 780 612 12 re f
+BT 0.06 0.09 0.16 rg /F2 9 Tf 50 762 Td (STAGEX BROADCAST DOCUMENTATION) Tj ET
+BT 0.45 0.52 0.62 rg /F1 9 Tf 446 762 Td (VDO.Ninja Integration Guide) Tj ET
+0.88 0.91 0.94 RG 0.7 w 50 755 m 562 755 l S
+0.94 0.97 1.0 rg 50 716 512 22 re f
+0.01 0.52 0.78 rg 50 716 4 22 re f
+BT 0.06 0.09 0.16 rg /F2 12 Tf 62 722 Td (Part 2: Generating & Distributing Push Links to Players) Tj ET
+BT 0.01 0.41 0.63 rg /F2 10.5 Tf 50 693 Td (Method 1 - 1-Click Room Generator Inside StageX \(Easiest\)) Tj ET
+BT 0.06 0.09 0.16 rg /F2 9.8 Tf 50 677 Td (1. In StageX Admin, ensure Team A and Team B are selected for your match and all 10) Tj ET
+BT 0.06 0.09 0.16 rg /F2 9.8 Tf 50 663.5 Td (players exist in Players.) Tj ET
+BT 0.06 0.09 0.16 rg /F2 9.8 Tf 50 648 Td (2. Open Admin -> Players and locate the VDO.Ninja Live Player Webcams bar at the top.) Tj ET
+BT 0.06 0.09 0.16 rg /F2 9.8 Tf 50 632.5 Td (3. Enter a Room name \(default: StageX\) and click Generate VDO.Ninja Room Links.) Tj ET
+BT 0.20 0.26 0.34 rg /F1 9.8 Tf 50 617 Td (StageX assigns each player a clean privacy-safe Stream ID \(e.g. b1t_cam, donk_cam - never) Tj ET
+BT 0.20 0.26 0.34 rg /F1 9.8 Tf 50 603.5 Td (exposing SteamID64\) and automatically fills and saves their Feed \(?view=\) URL.) Tj ET
+BT 0.06 0.09 0.16 rg /F2 9.8 Tf 50 587.5 Td (4. Click Copy Push Link beside each player in the Players table and send each player) Tj ET
+BT 0.06 0.09 0.16 rg /F2 9.8 Tf 50 574 Td (their private link:) Tj ET
+0.96 0.97 0.99 rg 56 547 506 22.5 re f
+0.82 0.86 0.91 RG 0.6 w 56 547 506 22.5 re S
+BT 0.06 0.09 0.16 rg /F4 8.5 Tf 64 557.5 Td (https://vdo.ninja/?push=b1t_cam&room=StageX&label=b1t&webcam&noaudio&autostart) Tj ET
+BT 0.01 0.41 0.63 rg /F2 10.5 Tf 50 525 Td (Method 2 - Manual Push Links \(VDO.Ninja Director / Self-Hosted\)) Tj ET
+BT 0.20 0.26 0.34 rg /F1 9.8 Tf 50 509 Td (Construct one unique URL per player using a fixed &push= Stream ID so their camera ID) Tj ET
+BT 0.20 0.26 0.34 rg /F1 9.8 Tf 50 495.5 Td (stays identical even if they refresh their browser:) Tj ET
+0.96 0.97 0.99 rg 56 455.5 506 35 re f
+0.82 0.86 0.91 RG 0.6 w 56 455.5 506 35 re S
+BT 0.06 0.09 0.16 rg /F4 8.5 Tf 64 478.5 Td (https://vdo.ninja/?push=PLAYER_CAM&room=StageX&label=ALIAS&webcam&noaudio) Tj ET
+BT 0.06 0.09 0.16 rg /F4 8.5 Tf 64 466 Td (&autostart) Tj ET
+BT 0.01 0.52 0.78 rg /F2 10 Tf 55 438.5 Td (-) Tj ET
+BT 0.06 0.09 0.16 rg /F4 8.8 Tf 66 438.5 Td (&push=PLAYER_CAM) Tj ET
+BT 0.20 0.26 0.34 rg /F1 9.5 Tf 172 438.5 Td (Fixed Stream ID \(letters, numbers, _, - only\).) Tj ET
+BT 0.01 0.52 0.78 rg /F2 10 Tf 55 424 Td (-) Tj ET
+BT 0.06 0.09 0.16 rg /F4 8.8 Tf 66 424 Td (&webcam) Tj ET
+BT 0.20 0.26 0.34 rg /F1 9.5 Tf 172 424 Td (Skips screen-share picker and goes straight to webcam.) Tj ET
+BT 0.01 0.52 0.78 rg /F2 10 Tf 55 409.5 Td (-) Tj ET
+BT 0.06 0.09 0.16 rg /F4 8.8 Tf 66 409.5 Td (&noaudio) Tj ET
+BT 0.20 0.26 0.34 rg /F1 9.5 Tf 172 409.5 Td (Disables mic capture \(zero echo, lower CPU load\).) Tj ET
+BT 0.01 0.52 0.78 rg /F2 10 Tf 55 395 Td (-) Tj ET
+BT 0.06 0.09 0.16 rg /F4 8.8 Tf 66 395 Td (&autostart) Tj ET
+BT 0.20 0.26 0.34 rg /F1 9.5 Tf 172 395 Td (Starts publishing immediately once camera permission is granted.) Tj ET
+BT 0.01 0.52 0.78 rg /F2 10 Tf 55 380.5 Td (-) Tj ET
+BT 0.06 0.09 0.16 rg /F4 8.8 Tf 66 380.5 Td (&quality=2) Tj ET
+BT 0.20 0.26 0.34 rg /F1 9.5 Tf 172 380.5 Td (Optional quality cap for lower-end player PCs.) Tj ET
+BT 0.01 0.41 0.63 rg /F2 10.5 Tf 50 361 Td (Instructions to Give Your Players) Tj ET
+BT 0.06 0.09 0.16 rg /F2 9.8 Tf 50 345 Td (1. Open your personal push link in Google Chrome or Microsoft Edge.) Tj ET
+BT 0.06 0.09 0.16 rg /F2 9.8 Tf 50 329.5 Td (2. Click Allow when prompted for Camera access, select the right webcam, and verify) Tj ET
+BT 0.06 0.09 0.16 rg /F2 9.8 Tf 50 316 Td (preview.) Tj ET
+BT 0.06 0.09 0.16 rg /F2 9.8 Tf 50 300.5 Td (3. Minimize \(do NOT close\) the browser window while playing CS2.) Tj ET
+BT 0.20 0.26 0.34 rg /F1 9.8 Tf 50 285 Td (Tip: In Chrome -> Settings -> Performance, add vdo.ninja to Always keep these sites active) Tj ET
+BT 0.20 0.26 0.34 rg /F1 9.8 Tf 50 271.5 Td (so Chrome never puts background webcam tabs to sleep while CS2 runs fullscreen.) Tj ET
+0.94 0.97 1.0 rg 50 241.5 512 22 re f
+0.01 0.52 0.78 rg 50 241.5 4 22 re f
+BT 0.06 0.09 0.16 rg /F2 12 Tf 62 247.5 Td (Part 3: Connecting Each Player Feed Link Into StageX) Tj ET
+BT 0.20 0.26 0.34 rg /F1 9.8 Tf 50 223.5 Td (\(Skip Step 1 if you already used StageX Method 1 auto-generation.\)) Tj ET
+BT 0.06 0.09 0.16 rg /F2 9.8 Tf 50 207.5 Td (1. In your VDO.Ninja Director tab, click Copy Solo Link on each connected player card.) Tj ET
+BT 0.06 0.09 0.16 rg /F2 9.8 Tf 50 194 Td (Never copy the group room link - copy the individual ?view= link:) Tj ET
+0.96 0.97 0.99 rg 56 167 506 22.5 re f
+0.82 0.86 0.91 RG 0.6 w 56 167 506 22.5 re S
+BT 0.06 0.09 0.16 rg /F4 8.5 Tf 64 177.5 Td (https://vdo.ninja/?view=b1t_cam&room=StageX) Tj ET
+BT 0.06 0.09 0.16 rg /F2 9.8 Tf 50 150 Td (2. In StageX Admin -> Players, click Edit on the matching player.) Tj ET
+BT 0.06 0.09 0.16 rg /F2 9.8 Tf 50 134.5 Td (3. Scroll to VDO.Ninja Cam Link / Stream ID and paste either:) Tj ET
+BT 0.01 0.52 0.78 rg /F2 10 Tf 55 119 Td (-) Tj ET
+BT 0.15 0.22 0.31 rg /F1 9.5 Tf 66 119 Td (Full URL: https://.../?view=... \(required for self-hosted domains\), OR) Tj ET
+BT 0.01 0.52 0.78 rg /F2 10 Tf 55 104 Td (-) Tj ET
+BT 0.15 0.22 0.31 rg /F1 9.5 Tf 66 104 Td (Bare Stream ID: b1t_cam \(for standard vdo.ninja\).) Tj ET
+BT 0.45 0.52 0.62 rg /F1 8.5 Tf 50 32 Td (StageX CS2 Broadcast HUD - VDO.Ninja Live Player Webcams) Tj ET
+BT 0.45 0.52 0.62 rg /F1 8.5 Tf 515 32 Td (Page 2 of 3) Tj ET
+endstream
+endobj
+10 0 obj
+<< /Type /Page /Parent 5 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 1 0 R /F2 2 0 R /F3 3 0 R /F4 4 0 R >> >> /Contents 9 0 R >>
+endobj
+11 0 obj
+<< /Length 2559 >>
+stream
+0.01 0.52 0.78 rg 0 780 612 12 re f
+BT 0.06 0.09 0.16 rg /F2 9 Tf 50 762 Td (STAGEX BROADCAST DOCUMENTATION) Tj ET
+BT 0.45 0.52 0.62 rg /F1 9 Tf 446 762 Td (VDO.Ninja Integration Guide) Tj ET
+0.88 0.91 0.94 RG 0.7 w 50 755 m 562 755 l S
+BT 0.06 0.09 0.16 rg /F2 9.8 Tf 50 730 Td (4. Check the green preview box. StageX strips audio/UI clutter and normalizes every feed) Tj ET
+BT 0.06 0.09 0.16 rg /F2 9.8 Tf 50 716.5 Td (to:) Tj ET
+0.96 0.97 0.99 rg 56 677 506 35 re f
+0.82 0.86 0.91 RG 0.6 w 56 677 506 35 re S
+BT 0.06 0.09 0.16 rg /F4 8.5 Tf 64 700 Td (https://vdo.ninja/?view=b1t_cam&room=StageX&cleanoutput&autostart&muted&noaudio) Tj ET
+BT 0.06 0.09 0.16 rg /F4 8.5 Tf 64 687.5 Td (&transparent&bitrate=800&fps=30) Tj ET
+BT 0.06 0.09 0.16 rg /F2 9.8 Tf 50 660 Td (5. Click Save Changes.) Tj ET
+0.94 0.97 1.0 rg 50 630.5 512 22 re f
+0.01 0.52 0.78 rg 50 630.5 4 22 re f
+BT 0.06 0.09 0.16 rg /F2 12 Tf 62 636.5 Td (Part 4: Live Broadcast Behavior & OBS Checklist) Tj ET
+BT 0.01 0.52 0.78 rg /F2 10 Tf 55 612.5 Td (-) Tj ET
+BT 0.15 0.22 0.31 rg /F1 9.5 Tf 66 612.5 Td (Focused Player Placeholder \(330x185\): All 10 configured feeds are pre-mounted) Tj ET
+BT 0.15 0.22 0.31 rg /F1 9.5 Tf 66 599.5 Td (invisibly so pressing hotkeys 1-0 switches cameras in 0ms with zero black frames.) Tj ET
+BT 0.01 0.52 0.78 rg /F2 10 Tf 55 584.5 Td (-) Tj ET
+BT 0.15 0.22 0.31 rg /F1 9.5 Tf 66 584.5 Td (1v1 Clutch Side Cams \(290x174\): Automatically appear under the left/right 1v1) Tj ET
+BT 0.15 0.22 0.31 rg /F1 9.5 Tf 66 571.5 Td (sidebars during 1v1 clutches.) Tj ET
+BT 0.01 0.52 0.78 rg /F2 10 Tf 55 556.5 Td (-) Tj ET
+BT 0.15 0.22 0.31 rg /F1 9.5 Tf 66 556.5 Td (Automatic Fallback: If a player cam goes offline or has no link, the focused) Tj ET
+BT 0.15 0.22 0.31 rg /F1 9.5 Tf 66 543.5 Td (placeholder falls back to their uploaded Avatar, then to Focused Placeholder) Tj ET
+BT 0.15 0.22 0.31 rg /F1 9.5 Tf 66 530.5 Td (Fallback \(Silhouette Avatar or Transparent OBS Cutout in Director / Match Overlays\).) Tj ET
+BT 0.01 0.52 0.78 rg /F2 10 Tf 55 515.5 Td (-) Tj ET
+BT 0.15 0.22 0.31 rg /F1 9.5 Tf 66 515.5 Td (OBS Browser Source: Set /hud to 1920x1080, enable Hardware Acceleration, and keep) Tj ET
+BT 0.15 0.22 0.31 rg /F1 9.5 Tf 66 502.5 Td (Shutdown source when not visible UNCHECKED so WebRTC feeds stay hot across scene) Tj ET
+BT 0.15 0.22 0.31 rg /F1 9.5 Tf 66 489.5 Td (switches.) Tj ET
+BT 0.45 0.52 0.62 rg /F1 8.5 Tf 50 32 Td (StageX CS2 Broadcast HUD - VDO.Ninja Live Player Webcams) Tj ET
+BT 0.45 0.52 0.62 rg /F1 8.5 Tf 515 32 Td (Page 3 of 3) Tj ET
+endstream
+endobj
+12 0 obj
+<< /Type /Page /Parent 5 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 1 0 R /F2 2 0 R /F3 3 0 R /F4 4 0 R >> >> /Contents 11 0 R >>
+endobj
+xref
+0 13
+0000000000 65535 f 
+0000000009 00000 n 
+0000000079 00000 n 
+0000000154 00000 n 
+0000000222 00000 n 
+0000000295 00000 n 
+0000000366 00000 n 
+0000000415 00000 n 
+0000005058 00000 n 
+0000005214 00000 n 
+0000010948 00000 n 
+0000011105 00000 n 
+0000013716 00000 n 
+trailer
+<< /Size 13 /Root 6 0 R >>
+startxref
+13874
+%%EOF

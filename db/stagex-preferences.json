@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "updatedAtMs": 1797697094092,
+  "uiLanguage": "en",
+  "hudLanguage": "en",
+  "autoSyncLiveStatsToDb": true,
+  "autoSyncSteamAvatars": false,
+  "autoRemoveBgOnUpload": false,
+  "smartObserver": {
+    "mode": "SUGGEST",
+    "preset": "BALANCED",
+    "observerStrategy": "AUTO",
+    "minHoldSec": 3,
+    "switchMargin": 11,
+    "manualOverridePauseSec": 4,
+    "deathLingerMs": 0,
+    "focusBias": "BOTH",
+    "prioritizeUtilityThrows": true,
+    "cinematicFreezetime": false,
+    "freezetimeCycleSec": 4,
+    "cinematicPause": true,
+    "cinematicStackCams": true,
+    "pauseCamRotateSec": 8,
+    "excludedSteamIds": [],
+    "customFreezetimePresets": {},
+    "commandEndpoint": ""
+  }
+}

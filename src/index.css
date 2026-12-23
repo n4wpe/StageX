@@ -1,0 +1,2304 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  /* Unified smooth Ease In / Ease Out / Ease In-Out animation presets */
+  --stagex-ease-in: cubic-bezier(0.42, 0, 1, 1);
+  --stagex-ease-out: cubic-bezier(0, 0, 0.58, 1);
+  --stagex-ease-in-out: cubic-bezier(0.42, 0, 0.58, 1);
+  --stagex-cubic-in: var(--stagex-ease-in);
+  --stagex-cubic-out: var(--stagex-ease-out);
+  --stagex-cubic-ease: var(--stagex-ease-in-out);
+}
+
+/* ============================================================================
+   Local Broadcast Display, HUD & Control Panel Font Bundle
+   Active fonts in /public/fonts/: Legend, Calps Sans, Stratum 2, Intel Clear
+   ============================================================================ */
+
+@font-face {
+  font-family: 'Legend';
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  ascent-override: 85%;
+  descent-override: 15%;
+  line-gap-override: 0%;
+  src: url('/fonts/legend-regular.otf') format('opentype');
+}
+
+@font-face {
+  font-family: 'Legend';
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  ascent-override: 85%;
+  descent-override: 15%;
+  line-gap-override: 0%;
+  src: url('/fonts/LEGEND-BOLD.OTF') format('opentype');
+}
+
+@font-face {
+  font-family: 'Calps Sans';
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  ascent-override: 80.9%;
+  descent-override: 19.1%;
+  line-gap-override: 0%;
+  src: url('/fonts/CalpsSans-Regular.ttf') format('truetype');
+}
+
+@font-face {
+  font-family: 'Calps Sans';
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+  ascent-override: 80.9%;
+  descent-override: 19.1%;
+  line-gap-override: 0%;
+  src: url('/fonts/CalpsSans-Medium.ttf') format('truetype');
+}
+
+@font-face {
+  font-family: 'Calps Sans';
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  ascent-override: 80.9%;
+  descent-override: 19.1%;
+  line-gap-override: 0%;
+  src: url('/fonts/CALPSSANS-BOLD.TTF') format('truetype');
+}
+
+@font-face {
+  font-family: 'Stratum 2';
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  src: url('/fonts/stratum2regular.ttf') format('truetype');
+}
+
+@font-face {
+  font-family: 'Stratum 2';
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+  src: url('/fonts/stratum2regular.ttf') format('truetype');
+}
+
+@font-face {
+  font-family: 'Stratum 2';
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  src: url('/fonts/stratum2bold.ttf') format('truetype');
+}
+
+@font-face {
+  font-family: 'Intel Clear';
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  src: url('/fonts/IntelClear_Rg.ttf') format('truetype');
+}
+
+@font-face {
+  font-family: 'Intel Clear';
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+  src: url('/fonts/IntelClear_Rg.ttf') format('truetype');
+}
+
+@font-face {
+  font-family: 'Intel Clear';
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+  src: url('/fonts/IntelClear_Rg.ttf') format('truetype');
+}
+
+@font-face {
+  font-family: 'Intel Clear';
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  src: url('/fonts/IntelClear_Bd.ttf') format('truetype');
+}
+
+@font-face {
+  font-family: 'Intel Clear Regular';
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  src: url('/fonts/IntelClear_Rg.ttf') format('truetype');
+}
+
+@font-face {
+  font-family: 'Intel Clear Bold';
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  src: url('/fonts/IntelClear_Bd.ttf') format('truetype');
+}
+
+@theme {
+  --font-sans: 'Intel Clear', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-display: 'Intel Clear', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-legend: 'Legend', 'Calps Sans', ui-sans-serif, system-ui, sans-serif;
+  --font-calps: 'Calps Sans', 'Legend', ui-sans-serif, system-ui, sans-serif;
+  --font-stratum: 'Stratum 2', ui-sans-serif, system-ui, sans-serif;
+  --font-intel-clear: 'Intel Clear Bold', 'Intel Clear', ui-sans-serif, system-ui, sans-serif;
+  --font-intel-regular: 'Intel Clear Regular', 'Intel Clear', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer components {
+  .font-legend {
+    font-family: var(--stagex-hud-font-legend, 'Legend', 'Calps Sans', ui-sans-serif, system-ui, sans-serif) !important;
+    font-kerning: normal;
+    font-feature-settings: "kern" 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
+    text-box: trim-both cap alphabetic;
+  }
+
+  .font-calps {
+    font-family: var(--stagex-hud-font-calps, 'Calps Sans', 'Legend', ui-sans-serif, system-ui, sans-serif) !important;
+    font-kerning: normal;
+    font-feature-settings: "kern" 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
+    text-box: trim-both cap alphabetic;
+  }
+
+  .font-stratum {
+    font-family: var(--stagex-hud-font-stratum, 'Stratum 2', ui-sans-serif, system-ui, sans-serif) !important;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
+    text-box: trim-both cap alphabetic;
+  }
+
+  .font-intel-regular {
+    font-family: var(--stagex-hud-font-intel-regular, 'Intel Clear Regular', 'Intel Clear', ui-sans-serif, system-ui, sans-serif) !important;
+    font-weight: 400;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
+    text-box: trim-both cap alphabetic;
+  }
+
+  .font-intel-clear {
+    font-family: var(--stagex-hud-font-intel-bold, 'Intel Clear Bold', ui-sans-serif, system-ui, sans-serif) !important;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
+    text-box: trim-both cap alphabetic;
+  }
+
+  /* Stratum 2 OpenType metrics: unitsPerEm = 1000, OS/2 sCapHeight = 666 -> capRatio = 0.666 */
+  .timeout-row-cap-80 {
+    font-size: calc(var(--timeout-row-height, 32px) * 0.8 / var(--stratum-cap-ratio, 0.666));
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
+    text-box: trim-both cap alphabetic;
+  }
+
+  /* Intel Clear Bold OpenType metrics: unitsPerEm = 1000, OS/2 sCapHeight = 690 -> capRatio = 0.69 */
+  .intel-cap-121 {
+    font-size: calc(12.1px / var(--intel-cap-ratio, 0.69));
+    height: 12.1px;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
+    text-box: trim-both cap alphabetic;
+  }
+
+  .intel-cap-135 {
+    font-size: calc(13.5px / var(--intel-cap-ratio, 0.69));
+    height: 13.5px;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
+    text-box: trim-both cap alphabetic;
+  }
+
+  .intel-cap-14 {
+    font-size: calc(14px / var(--intel-cap-ratio, 0.69));
+    height: 14px;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
+    text-box: trim-both cap alphabetic;
+  }
+
+  .intel-cap-145 {
+    font-size: calc(14.5px / var(--intel-cap-ratio, 0.69));
+    height: 14.5px;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
+    text-box: trim-both cap alphabetic;
+  }
+
+  /* Exact visible cap-height sizing for Scorebug panels (`--scorebug-panel-height: 50px`).
+     OpenType metrics:
+     - ESL Legend: unitsPerEm = 1000, OS/2 sCapHeight = 700 -> capRatio = 0.700000
+     - Calps Sans: unitsPerEm = 1000, OS/2 sCapHeight = 618 -> capRatio = 0.618000
+     With text-box-trim: trim-both cap alphabetic, glyph ink height locks strictly to the target %. */
+  .scorebug-cap-46 {
+    font-size: calc(
+      var(--scorebug-panel-height, 50px) * 0.46 / var(--legend-cap-ratio, 0.7)
+    );
+    line-height: 1;
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
+    text-box: trim-both cap alphabetic;
+  }
+
+  .scorebug-cap-50 {
+    font-size: calc(
+      var(--scorebug-panel-height, 50px) * 0.5 / var(--legend-cap-ratio, 0.7)
+    );
+    line-height: 1;
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
+    text-box: trim-both cap alphabetic;
+  }
+
+  .scorebug-cap-52 {
+    font-size: calc(
+      var(--scorebug-panel-height, 50px) * 0.52 / var(--legend-cap-ratio, 0.7)
+    );
+    line-height: 1;
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
+    text-box: trim-both cap alphabetic;
+  }
+
+  .scorebug-cap-54 {
+    font-size: calc(
+      var(--scorebug-panel-height, 50px) * 0.54 / var(--legend-cap-ratio, 0.7)
+    );
+    line-height: 1;
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
+    text-box: trim-both cap alphabetic;
+  }
+
+  .scorebug-cap-58 {
+    font-size: calc(
+      var(--scorebug-panel-height, 50px) * 0.58 / var(--legend-cap-ratio, 0.7)
+    );
+    line-height: 1;
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
+    text-box: trim-both cap alphabetic;
+  }
+
+  .scorebug-cap-60 {
+    font-size: calc(
+      var(--scorebug-panel-height, 50px) * 0.6 / var(--legend-cap-ratio, 0.7)
+    );
+    line-height: 1;
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
+    text-box: trim-both cap alphabetic;
+  }
+
+  .scorebug-cap-44 {
+    font-size: calc(
+      var(--scorebug-panel-height, 50px) * 0.44 / var(--legend-cap-ratio, 0.7)
+    );
+    height: calc(var(--scorebug-panel-height, 50px) * 0.44);
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
+    text-box: trim-both cap alphabetic;
+  }
+
+  .calps-cap-11 {
+    font-size: calc(11px / var(--calps-cap-ratio, 0.618));
+    height: 11px;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
+    text-box: trim-both cap alphabetic;
+  }
+
+  .calps-cap-115 {
+    font-size: calc(11.5px / var(--calps-cap-ratio, 0.618));
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
+    text-box: trim-both cap alphabetic;
+  }
+
+  .calps-cap-13 {
+    font-size: calc(13px / var(--calps-cap-ratio, 0.618));
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
+    text-box: trim-both cap alphabetic;
+  }
+
+  .calps-cap-135 {
+    font-size: calc(13.5px / var(--calps-cap-ratio, 0.618));
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
+    text-box: trim-both cap alphabetic;
+  }
+
+  .calps-cap-14 {
+    font-size: calc(14px / var(--calps-cap-ratio, 0.618));
+    height: 14px;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
+    text-box: trim-both cap alphabetic;
+  }
+
+  .calps-cap-144 {
+    font-size: calc(14.4px / var(--calps-cap-ratio, 0.618));
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
+    text-box: trim-both cap alphabetic;
+  }
+
+  .calps-cap-15 {
+    font-size: calc(15px / var(--calps-cap-ratio, 0.618));
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
+    text-box: trim-both cap alphabetic;
+  }
+
+  .calps-cap-16 {
+    font-size: calc(16px / var(--calps-cap-ratio, 0.618));
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
+    text-box: trim-both cap alphabetic;
+  }
+
+  .calps-cap-169 {
+    font-size: calc(16.9px / var(--calps-cap-ratio, 0.618));
+    height: 16.9px;
+    line-height: 1;
+    margin: 0;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
+    text-box: trim-both cap alphabetic;
+  }
+
+  .calps-cap-173 {
+    font-size: calc(17.3px / var(--calps-cap-ratio, 0.618));
+    height: 17.3px;
+    line-height: 1;
+    margin: 0;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
+    text-box: trim-both cap alphabetic;
+  }
+
+  .calps-cap-22 {
+    font-size: calc(22px / var(--calps-cap-ratio, 0.618));
+    height: 22px;
+    line-height: 1;
+    margin: 0;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
+    text-box: trim-both cap alphabetic;
+  }
+
+  .calps-cap-22-truncate {
+    font-size: calc(22px / var(--calps-cap-ratio, 0.618));
+    line-height: 1;
+    margin: 0;
+    padding: 0;
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
+    text-box: trim-both cap alphabetic;
+  }
+
+  /* Exact ESL Rio Side-Column Row 1 HP/Name Bar Cap-Height Ratios (% of HP/name row height via container-type: size) */
+  .sidebar-top-strip-container {
+    container-type: size;
+    overflow-x: clip;
+    overflow-y: visible;
+  }
+
+  .sidebar-name-cap-ratio {
+    font-size: calc((57.1917808cqh / 0.618 - 6px) * var(--stagex-hud-scale-calps, 1));
+    line-height: 1.15;
+    margin: 0;
+    padding: 0;
+    display: inline;
+    overflow: visible;
+    white-space: nowrap;
+    text-box-trim: none;
+  }
+
+  .sidebar-hp-cap-ratio {
+    font-size: calc((57.1917808cqh / 0.618 - 5px) * var(--stagex-hud-scale-calps, 1));
+    height: auto;
+    line-height: 1;
+    margin: 0;
+    padding: 0;
+    font-variant-numeric: tabular-nums;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
+    text-box: trim-both cap alphabetic;
+  }
+
+  .legend-cap-12 {
+    font-size: calc(12px / var(--legend-cap-ratio, 0.7));
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
+    text-box: trim-both cap alphabetic;
+  }
+
+  .legend-cap-134 {
+    font-size: calc(13.4px / var(--legend-cap-ratio, 0.7));
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
+    text-box: trim-both cap alphabetic;
+  }
+
+  .legend-cap-15 {
+    font-size: calc(15px / var(--legend-cap-ratio, 0.7));
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
+    text-box: trim-both cap alphabetic;
+  }
+
+  .legend-cap-155 {
+    font-size: calc(15.5px / var(--legend-cap-ratio, 0.7));
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
+    text-box: trim-both cap alphabetic;
+  }
+
+  .legend-cap-16 {
+    font-size: calc(16px / var(--legend-cap-ratio, 0.7));
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
+    text-box: trim-both cap alphabetic;
+  }
+
+  .legend-cap-18 {
+    font-size: calc(18px / var(--legend-cap-ratio, 0.7));
+    height: 18px;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
+    text-box: trim-both cap alphabetic;
+  }
+
+  .calps-cap-16 {
+    font-size: calc(16px / var(--calps-cap-ratio, 0.618));
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
+    text-box: trim-both cap alphabetic;
+  }
+
+  .legend-cap-195 {
+    font-size: calc(19.5px / var(--legend-cap-ratio, 0.7));
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
+    text-box: trim-both cap alphabetic;
+  }
+
+  .players-alive-cap-22 {
+    font-size: calc(22px / var(--legend-cap-ratio, 0.7));
+    height: 22px;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
+    text-box: trim-both cap alphabetic;
+  }
+
+  .legend-cap-29 {
+    font-size: calc(29px / var(--legend-cap-ratio, 0.7));
+    height: 29px;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
+    text-box: trim-both cap alphabetic;
+  }
+
+  .legend-cap-20 {
+    font-size: calc(20px / var(--legend-cap-ratio, 0.7));
+    line-height: 1;
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
+    text-box: trim-both cap alphabetic;
+  }
+
+  .legend-cap-22 {
+    font-size: calc(22px / var(--legend-cap-ratio, 0.7));
+    line-height: 1;
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
+    text-box: trim-both cap alphabetic;
+  }
+
+  .legend-cap-23 {
+    font-size: calc(23px / var(--legend-cap-ratio, 0.7));
+    line-height: 1;
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
+    text-box: trim-both cap alphabetic;
+  }
+
+  .legend-cap-27 {
+    font-size: calc(27px / var(--legend-cap-ratio, 0.7));
+    line-height: 1;
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
+    text-box: trim-both cap alphabetic;
+  }
+
+  .legend-cap-28 {
+    font-size: calc(28px / var(--legend-cap-ratio, 0.7));
+    line-height: 1;
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
+    text-box: trim-both cap alphabetic;
+  }
+
+  .hud-ct-gradient {
+    background: linear-gradient(180deg, #0461b9 0%, #0086f8 100%);
+  }
+
+  .hud-t-gradient {
+    background: linear-gradient(180deg, #8e6208 0%, #bf8008 100%);
+  }
+}
+
+.font-legend.truncate,
+.font-calps.truncate {
+  display: block;
+  line-height: 1.15;
+  overflow-x: clip;
+  overflow-y: visible;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-box-trim: none;
+}
+
+.team-name-square-wrap,
+.font-legend.team-name-square-wrap,
+.font-calps.team-name-square-wrap {
+  display: block;
+  white-space: normal;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  line-height: 1.05;
+  text-wrap: balance;
+}
+
+.stagex-non-hud-scene {
+  font-family: var(--stagex-hud-font-legend, 'Legend', 'Calps Sans', ui-sans-serif, system-ui, sans-serif);
+}
+
+.stagex-non-hud-scene h1,
+.stagex-non-hud-scene h2,
+.stagex-non-hud-scene h3,
+.stagex-non-hud-scene h4,
+.stagex-non-hud-scene .scene-title,
+.stagex-non-hud-scene .team-code,
+.stagex-non-hud-scene .stage-header {
+  font-family: var(--stagex-hud-font-legend, 'Legend', 'Calps Sans', ui-sans-serif, system-ui, sans-serif);
+}
+
+.stagex-starting-soon-wrapper,
+.stagex-starting-soon-wrapper * {
+  font-family: var(--stagex-hud-font-legend, 'Legend', 'Calps Sans', ui-sans-serif, system-ui, sans-serif);
+}
+
+.stagex-admin-panel {
+  font-family: 'Intel Clear', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  background-color: #fafafa;
+  color: #0f172a;
+}
+
+.stagex-admin-panel h1,
+.stagex-admin-panel h2,
+.stagex-admin-panel h3,
+.stagex-admin-panel .panel-title {
+  font-family: 'Intel Clear', ui-sans-serif, system-ui, -apple-system, sans-serif;
+}
+
+/* Minimalist flat elevation for manager surfaces (strictly scoped to admin panel) */
+.stagex-admin-panel section,
+.stagex-admin-panel .shadow-sm,
+.stagex-admin-panel .shadow-xs,
+.stagex-admin-panel .shadow-2xs {
+  box-shadow: none;
+}
+
+.stagex-admin-panel input[type='text'],
+.stagex-admin-panel input[type='number'],
+.stagex-admin-panel input[type='url'],
+.stagex-admin-panel input[type='datetime-local'],
+.stagex-admin-panel select,
+.stagex-admin-panel textarea {
+  box-shadow: none;
+}
+
+@layer base {
+  :root {
+    --font-display: 'Intel Clear', ui-sans-serif, system-ui, -apple-system, sans-serif;
+    --font-sans: 'Intel Clear', ui-sans-serif, system-ui, -apple-system, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    --legend-cap-ratio: 0.7;
+    --calps-cap-ratio: 0.618;
+    --intel-cap-ratio: 0.69;
+    --stratum-cap-ratio: 0.666;
+    --scorebug-panel-height: 50px;
+    --scorebug-cap-ratio: 0.58;
+  }
+
+  html,
+  body {
+    font-family: var(--font-sans);
+    font-synthesis: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .radar-circle,
+  [data-testid="hud-minimap-container"] .rounded-full {
+    border-radius: 50% !important;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-tabular {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Optical zero-drift vertical centering for Intel Clear, Legend, Calps Sans, and Stratum 2 */
+.optical-center {
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding-top: 0;
+  padding-bottom: 0;
+  margin: 0;
+}
+
+.optical-center-lg {
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding-top: 0;
+  padding-bottom: 0;
+  margin: 0;
+}
+
+.obs-canvas .optical-center,
+.obs-canvas .optical-center-lg {
+  text-box-trim: trim-both;
+  text-box-edge: cap alphabetic;
+  text-box: trim-both cap alphabetic;
+}
+
+/* Exact mathematical cap-height dead-middle trimming for ESL Legend, Calps Sans, Intel Clear, and Stratum 2 */
+.optical-legend,
+.optical-calps,
+.optical-intel,
+.optical-stratum {
+  display: block;
+  line-height: 1;
+  padding-top: 0;
+  padding-bottom: 0;
+  margin: 0;
+  transform: none;
+  text-box-trim: trim-both;
+  text-box-edge: cap alphabetic;
+  text-box: trim-both cap alphabetic;
+}
+
+.truncate > .optical-legend,
+.truncate > .optical-calps {
+  display: inline;
+}
+
+/* ESL Legend OpenType ascender/descender metric leading trim (cap-height to alphabetic baseline) */
+.legend-trim {
+  line-height: 1;
+  text-box-trim: trim-both;
+  text-box-edge: cap alphabetic;
+  text-box: trim-both cap alphabetic;
+}
+
+/* Calps Sans cap-to-alphabetic leading trim for stacked wing callout lines (exact 1px rowGap) */
+.wing-callout-line-trim {
+  display: block;
+  line-height: 1;
+  margin: 0;
+  padding: 0;
+  text-box-trim: trim-both;
+  text-box-edge: cap alphabetic;
+  text-box: trim-both cap alphabetic;
+}
+
+@supports not (text-box-trim: trim-both) {
+  .legend-trim,
+  .optical-legend {
+    margin-top: -0.14em;
+    margin-bottom: -0.12em;
+  }
+
+  .wing-callout-line-trim {
+    margin-top: -0.17em;
+    margin-bottom: -0.212em;
+  }
+}
+
+/* OBS Transparent Broadcast Canvas Enforcement (ESL Legend Global Default Font) */
+.obs-canvas {
+  --font-sans: var(--stagex-hud-font-legend, 'Legend', 'Calps Sans', ui-sans-serif, system-ui, sans-serif);
+  --font-display: var(--stagex-hud-font-legend, 'Legend', 'Calps Sans', ui-sans-serif, system-ui, sans-serif);
+  width: 1920px;
+  height: 1080px;
+  font-family: var(--stagex-hud-font-legend, 'Legend', 'Calps Sans', ui-sans-serif, system-ui, sans-serif);
+  font-kerning: normal;
+  font-feature-settings: "kern" 1;
+  font-variant-numeric: tabular-nums;
+  font-synthesis: none;
+  background: transparent;
+  overflow: hidden;
+  position: relative;
+  user-select: none;
+}
+
+[data-stagex-hud-canvas="true"],
+[data-stagex-minimap-canvas="true"],
+[data-stagex-hud-font-preview="true"] {
+  --legend-cap-ratio: calc(0.7 / var(--stagex-hud-scale-legend, 1));
+  --calps-cap-ratio: calc(0.618 / var(--stagex-hud-scale-calps, 1));
+  --stratum-cap-ratio: calc(0.666 / var(--stagex-hud-scale-stratum, 1));
+  --intel-cap-ratio: calc(0.69 / var(--stagex-hud-scale-intel, 1));
+}
+
+[data-stagex-hud-canvas="true"][data-stagex-custom-fonts="true"],
+[data-stagex-hud-canvas="true"][data-stagex-custom-fonts="true"] *,
+[data-stagex-custom-fonts="true"],
+[data-stagex-custom-fonts="true"] * {
+  font-synthesis: weight;
+}
+
+/* Preserve Cap height to baseline trim without fixed-pixel vertical clipping when custom fonts or font scale sliders rescale */
+[data-stagex-custom-fonts="true"] .intel-cap-121,
+[data-stagex-font-scaled="true"] .intel-cap-121,
+[data-stagex-custom-fonts="true"] .intel-cap-135,
+[data-stagex-font-scaled="true"] .intel-cap-135,
+[data-stagex-custom-fonts="true"] .intel-cap-14,
+[data-stagex-font-scaled="true"] .intel-cap-14,
+[data-stagex-custom-fonts="true"] .intel-cap-145,
+[data-stagex-font-scaled="true"] .intel-cap-145,
+[data-stagex-custom-fonts="true"] .scorebug-cap-44,
+[data-stagex-font-scaled="true"] .scorebug-cap-44,
+[data-stagex-custom-fonts="true"] .calps-cap-11,
+[data-stagex-font-scaled="true"] .calps-cap-11,
+[data-stagex-custom-fonts="true"] .calps-cap-14,
+[data-stagex-font-scaled="true"] .calps-cap-14,
+[data-stagex-custom-fonts="true"] .calps-cap-169,
+[data-stagex-font-scaled="true"] .calps-cap-169,
+[data-stagex-custom-fonts="true"] .calps-cap-173,
+[data-stagex-font-scaled="true"] .calps-cap-173,
+[data-stagex-custom-fonts="true"] .calps-cap-22,
+[data-stagex-font-scaled="true"] .calps-cap-22,
+[data-stagex-custom-fonts="true"] .legend-cap-18,
+[data-stagex-font-scaled="true"] .legend-cap-18,
+[data-stagex-custom-fonts="true"] .players-alive-cap-22,
+[data-stagex-font-scaled="true"] .players-alive-cap-22,
+[data-stagex-custom-fonts="true"] .legend-cap-29,
+[data-stagex-font-scaled="true"] .legend-cap-29 {
+  height: auto !important;
+}
+
+/* Subtle checkerboard for non-OBS transparent cutout inspection */
+.obs-cutout-preview {
+  background-image:
+    linear-gradient(45deg, rgba(255, 255, 255, 0.03) 25%, transparent 25%),
+    linear-gradient(-45deg, rgba(255, 255, 255, 0.03) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgba(255, 255, 255, 0.03) 75%),
+    linear-gradient(-45deg, transparent 75%, rgba(255, 255, 255, 0.03) 75%);
+  background-size: 32px 32px;
+  background-position: 0 0, 0 16px, 16px -16px, -16px 0;
+}
+
+@keyframes broadcast-fade-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.996);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.animate-broadcast-in {
+  animation: broadcast-fade-in 520ms var(--stagex-cubic-out) forwards;
+}
+
+@keyframes broadcast-slide-up {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-broadcast-slide-up {
+  animation: broadcast-slide-up 500ms var(--stagex-cubic-out) forwards;
+}
+
+@keyframes stagex-headline-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-headline-in {
+  animation: stagex-headline-in 480ms var(--stagex-cubic-out) forwards;
+}
+
+@keyframes stagex-ticker-scroll {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.animate-ticker-scroll {
+  display: flex;
+  width: max-content;
+  animation: stagex-ticker-scroll 75s linear infinite;
+}
+
+@keyframes stagex-veto-pingpong {
+  0%,
+  12% {
+    transform: translate3d(0, 0, 0);
+  }
+  88%,
+  100% {
+    transform: translate3d(calc(-1 * var(--veto-overflow-px, 0px)), 0, 0);
+  }
+}
+
+.animate-veto-pingpong {
+  animation: stagex-veto-pingpong 7s ease-in-out infinite alternate;
+}
+
+@keyframes stagex-vertical-pingpong {
+  0%,
+  12% {
+    transform: translate3d(0, 0, 0);
+  }
+  88%,
+  100% {
+    transform: translate3d(0, -160px, 0);
+  }
+}
+
+.animate-vertical-pingpong {
+  animation: stagex-vertical-pingpong 14s ease-in-out infinite alternate;
+}
+
+/* GPU horizontal scaleX wipe-in for Round Win & Victory Banners (0 clip-path) */
+@keyframes banner-wipe-in {
+  0% {
+    transform: scaleX(0.4);
+    opacity: 0;
+  }
+  100% {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+}
+
+.animate-banner-wipe-in {
+  transform-origin: center center;
+  animation: banner-wipe-in 480ms var(--stagex-cubic-out) forwards;
+}
+
+/* Crisp vertical odometer score-roll (increment slides old upward out & new upward in) */
+@keyframes score-odometer-out {
+  0% {
+    transform: translate3d(0, 0%, 0);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, -115%, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes score-odometer-in {
+  0% {
+    transform: translate3d(0, 115%, 0);
+    opacity: 0;
+  }
+  100% {
+    transform: translate3d(0, 0%, 0);
+    opacity: 1;
+  }
+}
+
+@keyframes score-odometer-down-out {
+  0% {
+    transform: translate3d(0, 0%, 0);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, 115%, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes score-odometer-down-in {
+  0% {
+    transform: translate3d(0, -115%, 0);
+    opacity: 0;
+  }
+  100% {
+    transform: translate3d(0, 0%, 0);
+    opacity: 1;
+  }
+}
+
+.animate-score-odometer-out {
+  animation: score-odometer-out 480ms var(--stagex-ease-in) forwards;
+}
+
+.animate-score-odometer-in {
+  animation: score-odometer-in 480ms var(--stagex-ease-out) forwards;
+}
+
+.animate-alive-odometer-up-out {
+  animation: score-odometer-out 520ms var(--stagex-cubic-in) forwards;
+}
+
+.animate-alive-odometer-up-in {
+  animation: score-odometer-in 520ms var(--stagex-cubic-out) forwards;
+}
+
+.animate-alive-odometer-down-out {
+  animation: score-odometer-down-out 520ms var(--stagex-cubic-in) forwards;
+}
+
+.animate-alive-odometer-down-in {
+  animation: score-odometer-down-in 520ms var(--stagex-cubic-out) forwards;
+}
+
+@keyframes scoreboard-enter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-scoreboard-enter {
+  animation: scoreboard-enter 500ms var(--stagex-cubic-out) both;
+}
+
+@keyframes wing-expand-left {
+  0% {
+    opacity: 0;
+    transform: translate3d(10px, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes wing-expand-right {
+  0% {
+    opacity: 0;
+    transform: translate3d(-10px, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-wing-expand-left {
+  animation: wing-expand-left 480ms var(--stagex-cubic-out) both;
+}
+
+.animate-wing-expand-right {
+  animation: wing-expand-right 480ms var(--stagex-cubic-out) both;
+}
+
+@keyframes map-win-pip-flash {
+  0% {
+    transform: scale(0.9);
+    opacity: 0.65;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.animate-pip-flash {
+  animation: map-win-pip-flash 480ms var(--stagex-ease-out) both;
+}
+
+@keyframes swift-drop-down {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-swift-drop-down {
+  animation: swift-drop-down 450ms var(--stagex-cubic-out) both;
+}
+
+@keyframes swift-slide-down-16 {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-swift-slide-down {
+  animation: swift-slide-down-16 450ms var(--stagex-cubic-out) both;
+}
+
+@keyframes swift-slide-up {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-swift-slide-up {
+  animation: swift-slide-up 480ms var(--stagex-cubic-out) both;
+}
+
+@keyframes swift-slide-up-utility {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-swift-utility-up {
+  animation: swift-slide-up-utility 420ms var(--stagex-cubic-out) both;
+}
+
+@keyframes monument-scale-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-monument-scale-in {
+  animation: monument-scale-in 540ms var(--stagex-cubic-out) both;
+}
+
+/* Lightweight static highlight border instead of infinite box-shadow/outline repaints */
+.animate-clutch-pulse {
+  outline: 1px solid var(--clutch-pulse-color, rgba(0, 210, 255, 0.65));
+}
+
+@keyframes veto-card-stagger-up {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-veto-card-stagger {
+  animation: veto-card-stagger-up 480ms var(--stagex-cubic-out) both;
+}
+
+@keyframes timeout-pip-fill-in {
+  0% {
+    opacity: 0.35;
+    transform: scaleY(0.45);
+  }
+  100% {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+}
+
+.animate-timeout-pip-in {
+  animation: timeout-pip-fill-in 450ms var(--stagex-cubic-out) both;
+  transform-origin: bottom center;
+}
+
+/* Crisp vertical digit roll/pop for round score updates (GPU transform + opacity only) */
+@keyframes score-digit-roll {
+  0% {
+    transform: translate3d(0, 10px, 0) scale(0.94);
+    opacity: 0;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+  }
+}
+
+.animate-score-roll {
+  animation: score-digit-roll 480ms var(--stagex-ease-out) forwards;
+}
+
+/* Pure GPU directional slides for Top-Left and Top-Right headers */
+@keyframes header-clip-wipe-left {
+  0% {
+    opacity: 0;
+    transform: translate3d(-12px, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-header-wipe-left {
+  animation: header-clip-wipe-left 480ms var(--stagex-cubic-out) forwards;
+}
+
+@keyframes header-clip-wipe-right {
+  0% {
+    opacity: 0;
+    transform: translate3d(12px, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-header-wipe-right {
+  animation: header-clip-wipe-right 480ms var(--stagex-cubic-out) forwards;
+}
+
+/* Snappy scale-and-fade skull entrance for Stage 1 death impact card */
+@keyframes skull-impact-in {
+  0% {
+    opacity: 0;
+    transform: scale(1.15);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-skull-impact {
+  animation: skull-impact-in 380ms var(--stagex-cubic-out) forwards;
+}
+
+/* Defuse kit and C4 badge pop-in */
+@keyframes badge-pop-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-badge-pop {
+  animation: badge-pop-in 360ms var(--stagex-cubic-out) forwards;
+}
+
+/* Snappy numeric pulse on ammo/HP drop */
+@keyframes numeric-pop {
+  0% {
+    transform: scale(1.1);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.animate-numeric-pop {
+  animation: numeric-pop 360ms var(--stagex-cubic-out) forwards;
+}
+
+/* GPU bottom-to-top entrance slide for player cards (0 clip-path) */
+@keyframes card-wipe-up {
+  0% {
+    transform: translate3d(0, 14px, 0);
+    opacity: 0;
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+}
+
+.animate-card-wipe-up {
+  animation: card-wipe-up 480ms var(--stagex-cubic-out) both;
+}
+
+/* GPU horizontal slide/scale reveal for active spectated player & death footer */
+@keyframes focus-wipe-x {
+  0% {
+    transform: scaleX(0);
+    opacity: 0.6;
+  }
+  100% {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+}
+
+.animate-focus-wipe-x {
+  transform-origin: left center;
+  animation: focus-wipe-x 400ms var(--stagex-cubic-out) forwards;
+}
+
+@keyframes death-footer-wipe-x {
+  0% {
+    transform: translate3d(14px, 0, 0);
+    opacity: 0;
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+}
+
+.animate-death-footer-wipe-x {
+  animation: death-footer-wipe-x 400ms var(--stagex-cubic-out) forwards;
+}
+
+/* ============================================================================
+   Top Scoreboard "On Fire" Consecutive Win-Streak — Lightweight Static/Low-Cost Aura
+   ============================================================================ */
+
+.animate-stagex-flame-a,
+.animate-stagex-flame-b,
+.animate-stagex-ember,
+.animate-stagex-fire-rim {
+  opacity: 0.92;
+}
+
+/* ============================================================================
+   StageX Directional Tactical Blade Wipes (60fps GPU: translate3d, scaleX/Y, opacity; 0 clip-path)
+   ============================================================================ */
+
+@keyframes stagex-scene-outgoing-dissolve {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.animate-scene-outgoing-dissolve {
+  animation: stagex-scene-outgoing-dissolve 450ms var(--stagex-cubic-in) forwards;
+}
+
+@keyframes stagex-gpu-wipe-in-mask {
+  0% {
+    transform: translate3d(-100%, 0, 0);
+  }
+  100% {
+    transform: translate3d(0%, 0, 0);
+  }
+}
+
+@keyframes stagex-gpu-wipe-in-counter {
+  0% {
+    transform: translate3d(100%, 0, 0);
+  }
+  100% {
+    transform: translate3d(0%, 0, 0);
+  }
+}
+
+@keyframes stagex-gpu-wipe-out-mask {
+  0% {
+    transform: translate3d(0%, 0, 0);
+  }
+  100% {
+    transform: translate3d(-100%, 0, 0);
+  }
+}
+
+@keyframes stagex-gpu-wipe-out-counter {
+  0% {
+    transform: translate3d(0%, 0, 0);
+  }
+  100% {
+    transform: translate3d(100%, 0, 0);
+  }
+}
+
+@keyframes stagex-scene-leading-blade {
+  0% {
+    transform: translate3d(0px, 0, 0);
+    opacity: 1;
+  }
+  88% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(1920px, 0, 0);
+    opacity: 0;
+  }
+}
+
+.animate-scene-blade-wipe-mask {
+  animation: stagex-gpu-wipe-in-mask 780ms var(--stagex-cubic-out) forwards;
+}
+
+.animate-scene-blade-wipe-counter {
+  animation: stagex-gpu-wipe-in-counter 780ms var(--stagex-cubic-out) forwards;
+}
+
+.animate-scene-blade-wipe {
+  animation: broadcast-fade-in 600ms var(--stagex-cubic-out) forwards;
+}
+
+.animate-scene-leading-blade {
+  animation: stagex-scene-leading-blade 780ms var(--stagex-cubic-out) forwards;
+}
+
+/* Streamlined staggered reveal for incoming non-HUD scene sections */
+.animate-scene-blade-wipe [data-testid^="scene-"]:not([data-testid="scene-in-game-hud"]) > header {
+  animation: broadcast-slide-up 500ms var(--stagex-cubic-out) 80ms both;
+}
+.animate-scene-blade-wipe [data-testid^="scene-"]:not([data-testid="scene-in-game-hud"]) > div,
+.animate-scene-blade-wipe [data-testid^="scene-"]:not([data-testid="scene-in-game-hud"]) > main,
+.animate-scene-blade-wipe [data-testid^="scene-"]:not([data-testid="scene-in-game-hud"]) > section {
+  animation: broadcast-slide-up 540ms var(--stagex-cubic-out) 140ms both;
+}
+.animate-scene-blade-wipe [data-testid^="scene-"]:not([data-testid="scene-in-game-hud"]) > aside {
+  animation: broadcast-slide-up 540ms var(--stagex-cubic-out) 200ms both;
+}
+.animate-scene-blade-wipe [data-testid^="scene-"]:not([data-testid="scene-in-game-hud"]) > footer {
+  animation: broadcast-slide-up 560ms var(--stagex-cubic-out) 240ms both;
+}
+
+@keyframes stagex-carousel-slide-wipe {
+  0% {
+    transform: translate3d(14px, 0, 0);
+    opacity: 0;
+  }
+  100% {
+    transform: translate3d(0px, 0, 0);
+    opacity: 1;
+  }
+}
+
+@keyframes stagex-carousel-leading-blade {
+  0% {
+    transform: translate3d(0px, 0, 0);
+    opacity: 1;
+  }
+  80% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate3d(416px, 0, 0);
+    opacity: 0;
+  }
+}
+
+.animate-carousel-slide-wipe {
+  animation: stagex-carousel-slide-wipe 480ms var(--stagex-cubic-out) forwards;
+}
+
+.animate-carousel-leading-blade {
+  animation: stagex-carousel-leading-blade 520ms var(--stagex-cubic-out) forwards;
+}
+
+@keyframes stagex-blade-reveal-ltr {
+  0% {
+    transform: translate3d(-16px, 0, 0);
+    opacity: 0;
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+}
+
+@keyframes stagex-blade-reveal-rtl {
+  0% {
+    transform: translate3d(16px, 0, 0);
+    opacity: 0;
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+}
+
+@keyframes stagex-blade-reveal-ttb {
+  0% {
+    transform: translate3d(0, -12px, 0);
+    opacity: 0;
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+}
+
+@keyframes stagex-blade-reveal-btt {
+  0% {
+    transform: translate3d(0, 12px, 0);
+    opacity: 0;
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+}
+
+.animate-blade-ltr {
+  animation: stagex-blade-reveal-ltr 480ms var(--stagex-cubic-out) both;
+}
+
+.animate-blade-rtl {
+  animation: stagex-blade-reveal-rtl 480ms var(--stagex-cubic-out) both;
+}
+
+.animate-blade-ttb {
+  animation: stagex-blade-reveal-ttb 480ms var(--stagex-cubic-out) both;
+}
+
+.animate-blade-btt {
+  animation: stagex-blade-reveal-btt 480ms var(--stagex-cubic-out) both;
+}
+
+/* ============================================================================
+   Batch #27 & #28: Pure-GPU Flush-Locked Vertical-Rail & Rail-to-Rail Wipes (0 clip-path)
+   ============================================================================ */
+
+@keyframes stagex-tourney-panel-sweep {
+  0% {
+    transform: translate3d(-1920px, 0, 0);
+  }
+  100% {
+    transform: translate3d(0px, 0, 0);
+  }
+}
+
+@keyframes stagex-tourney-panel-exit {
+  0% {
+    transform: translate3d(0px, 0, 0);
+  }
+  100% {
+    transform: translate3d(-1920px, 0, 0);
+  }
+}
+
+@keyframes stagex-main-zone-wipe-line-fade {
+  0% {
+    opacity: 1;
+  }
+  90% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.animate-tourney-panel-sweep {
+  animation: stagex-tourney-panel-sweep 1150ms var(--stagex-cubic-out) both;
+}
+
+.animate-tourney-panel-exit {
+  animation: stagex-tourney-panel-exit 850ms var(--stagex-cubic-in) forwards;
+}
+
+/* Pure GPU counter-translate wipe pair (used for BOTH First-Entry 1920px & Rail-to-Rail 1751px Main Zone) */
+.animate-gpu-wipe-in-mask {
+  animation: stagex-gpu-wipe-in-mask 1150ms var(--stagex-cubic-out) both;
+}
+
+.animate-gpu-wipe-in-counter {
+  animation: stagex-gpu-wipe-in-counter 1150ms var(--stagex-cubic-out) both;
+}
+
+.animate-gpu-wipe-out-mask {
+  animation: stagex-gpu-wipe-out-mask 850ms var(--stagex-cubic-in) forwards;
+}
+
+.animate-gpu-wipe-out-counter {
+  animation: stagex-gpu-wipe-out-counter 850ms var(--stagex-cubic-in) forwards;
+}
+
+.animate-main-zone-wipe-line-fade {
+  animation: stagex-main-zone-wipe-line-fade 1150ms linear forwards;
+}
+
+.animate-main-zone-wipe-line-fade-exit {
+  animation: stagex-main-zone-wipe-line-fade 850ms linear forwards;
+}
+
+/* ============================================================================
+   Batch #18: Built-In Silent Broadcast Stinger (Pic 2 Royal Blue Diagonal Blades)
+   ============================================================================ */
+
+@keyframes stagex-pic2-blade-in-out {
+  0% {
+    transform: translate3d(-115%, 0, 0) skewX(-18deg);
+    opacity: 0.96;
+  }
+  34% {
+    transform: translate3d(0%, 0, 0) skewX(-18deg);
+    opacity: 1;
+  }
+  62% {
+    transform: translate3d(0%, 0, 0) skewX(-18deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(115%, 0, 0) skewX(-18deg);
+    opacity: 0.96;
+  }
+}
+
+@keyframes stagex-pic2-blade-streak {
+  0% {
+    transform: translate3d(-125%, 0, 0) skewX(-18deg);
+    opacity: 0;
+  }
+  26% {
+    opacity: 1;
+  }
+  58% {
+    transform: translate3d(18%, 0, 0) skewX(-18deg);
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate3d(135%, 0, 0) skewX(-18deg);
+    opacity: 0;
+  }
+}
+
+@keyframes stagex-pic2-center-flash {
+  0% {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  28% {
+    opacity: 1;
+    transform: scale(1.02);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.04);
+  }
+}
+
+.animate-pic2-blade-primary {
+  animation: stagex-pic2-blade-in-out 1300ms var(--stagex-cubic-ease) both;
+}
+
+.animate-pic2-blade-secondary {
+  animation: stagex-pic2-blade-in-out 1300ms var(--stagex-cubic-ease) 70ms both;
+}
+
+.animate-pic2-streak {
+  animation: stagex-pic2-blade-streak 1240ms var(--stagex-cubic-out) 40ms both;
+}
+
+.animate-pic2-center-flash {
+  animation: stagex-pic2-center-flash 1200ms var(--stagex-cubic-out) 70ms both;
+}
+
+/* Batch #27/28: Snappy GPU Face-Off Stinger inner element entrances */
+@keyframes stagex-faceoff-slide-from-left {
+  0% {
+    opacity: 0;
+    transform: translate3d(-16px, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes stagex-faceoff-slide-from-right {
+  0% {
+    opacity: 0;
+    transform: translate3d(16px, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes stagex-faceoff-fade-up {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes stagex-faceoff-vs-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-faceoff-tile-left {
+  animation: stagex-faceoff-slide-from-left 560ms var(--stagex-cubic-out) 160ms both;
+}
+
+.animate-faceoff-tile-right {
+  animation: stagex-faceoff-slide-from-right 560ms var(--stagex-cubic-out) 160ms both;
+}
+
+.animate-faceoff-rail-up {
+  animation: stagex-faceoff-fade-up 560ms var(--stagex-cubic-out) 240ms both;
+}
+
+.animate-faceoff-vs-pop {
+  animation: stagex-faceoff-vs-pop 520ms var(--stagex-cubic-out) 200ms both;
+}
+
+.animate-faceoff-roster-item {
+  animation: stagex-faceoff-fade-up 480ms var(--stagex-cubic-out) both;
+}
+
+/* ============================================================================
+   Batch #19: Strict Pure-White Clutch Situation Text + Odometer Alive Digits
+   ============================================================================ */
+
+[data-testid="clutch-situation-title"],
+[data-testid="hud-players-alive-header"],
+[data-testid="hud-players-alive-header"] span {
+  color: #ffffff !important;
+}
+
+.odometer-digit-track {
+  transition: transform 500ms var(--stagex-cubic-out);
+}
+
+/* ============================================================================
+   Batch #45: Flat ESL Rio 2023 Minimap Grenades — Smooth Glide Only (Zero Rings/Borders)
+   ============================================================================ */
+
+.minimap-grenade-glide {
+  transition: transform 110ms linear;
+}
+
+/* ============================================================================
+   Batch #23: Scoreboard Center Split-Out Match Winner Banner (scaleX 0 -> 1)
+   ============================================================================ */
+
+@keyframes stagex-match-win-split-out {
+  0% {
+    transform: scaleX(0);
+    opacity: 0.92;
+  }
+  100% {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+}
+
+.animate-match-win-split-out {
+  transform-origin: center center;
+  animation: stagex-match-win-split-out 580ms var(--stagex-cubic-out) both;
+}
+
+/* ============================================================================
+   Batch #24: Fixtures (MATCHUPS) Pure-GPU Staggered Entrance (0 clip-path)
+   ============================================================================ */
+
+@keyframes stagex-fixture-tile-drop {
+  0% {
+    transform: translate3d(0, -10px, 0);
+    opacity: 0;
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+}
+
+@keyframes stagex-fixture-name-out-left {
+  0% {
+    transform: translate3d(18px, 0, 0);
+    opacity: 0;
+  }
+  100% {
+    transform: translate3d(0%, 0, 0);
+    opacity: 1;
+  }
+}
+
+@keyframes stagex-fixture-name-out-right {
+  0% {
+    transform: translate3d(-18px, 0, 0);
+    opacity: 0;
+  }
+  100% {
+    transform: translate3d(0%, 0, 0);
+    opacity: 1;
+  }
+}
+
+.animate-fixture-tile-drop {
+  transform-origin: top center;
+  animation: stagex-fixture-tile-drop 500ms var(--stagex-cubic-out) both;
+}
+
+.animate-fixture-name-out-left {
+  animation: stagex-fixture-name-out-left 500ms var(--stagex-cubic-out) both;
+}
+
+.animate-fixture-name-out-right {
+  animation: stagex-fixture-name-out-right 500ms var(--stagex-cubic-out) both;
+}
+
+/* ============================================================================
+   Batch #34: Minimap GPU Grenade Bloom, Pop & Exit Animations
+   ============================================================================ */
+
+@keyframes minimap-smoke-bloom {
+  0% {
+    transform: translate(-50%, -50%) scale(0.25);
+    opacity: 0;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes minimap-smoke-exit {
+  0% {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(1.06);
+    opacity: 0;
+  }
+}
+
+@keyframes minimap-fire-pop {
+  0% {
+    transform: translate(-50%, -50%) scale(0.3);
+    opacity: 0;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes minimap-fire-exit {
+  0% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(0.5);
+    opacity: 0;
+  }
+}
+
+.animate-minimap-smoke-bloom {
+  animation: minimap-smoke-bloom 420ms var(--stagex-cubic-out) both;
+}
+
+.animate-minimap-smoke-exit {
+  animation: minimap-smoke-exit 380ms ease-out forwards;
+}
+
+.animate-minimap-fire-pop {
+  animation: minimap-fire-pop 360ms var(--stagex-cubic-out) both;
+}
+
+/* Static fire core (eliminates continuous multi-blob GPU repaints) */
+.animate-minimap-fire-flicker {
+  opacity: 0.94;
+}
+
+.animate-minimap-fire-exit {
+  animation: minimap-fire-exit 380ms ease-out forwards;
+  transform-origin: center center;
+}
+
+@keyframes minimap-death-x-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-minimap-death-x-pop {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: minimap-death-x-pop 380ms var(--stagex-cubic-out) both;
+}
+
+/* ============================================================================
+   Batch #39: OBS Transparent Backdrop + Universal Pass-Through Rail Wipe
+   ============================================================================ */
+
+html[data-obs-mode="true"],
+html[data-obs-mode="true"] body,
+html[data-obs-mode="true"] #root {
+  background: transparent !important;
+}
+
+@keyframes stagex-passthrough-curtain {
+  0% {
+    transform: translate3d(-2073px, 0, 0);
+  }
+  42% {
+    transform: translate3d(0px, 0, 0);
+  }
+  58% {
+    transform: translate3d(0px, 0, 0);
+  }
+  100% {
+    transform: translate3d(2073px, 0, 0);
+  }
+}
+
+@keyframes stagex-passthrough-out {
+  0%,
+  48% {
+    opacity: 1;
+  }
+  52%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes stagex-passthrough-in {
+  0%,
+  48% {
+    opacity: 0;
+  }
+  52%,
+  100% {
+    opacity: 1;
+  }
+}
+
+.animate-passthrough-curtain {
+  animation: stagex-passthrough-curtain 1050ms var(--stagex-cubic-out) both;
+}
+
+.animate-passthrough-out {
+  animation: stagex-passthrough-out 1050ms linear forwards;
+}
+
+.animate-passthrough-in {
+  animation: stagex-passthrough-in 1050ms linear forwards;
+}
+
+/* ============================================================================
+   Batch #42: ESL Rio 2023 / TacAM 3D Coin Toss (#FFE314 Yellow vs #030918 Cobalt)
+   ============================================================================ */
+.tacam-coin-stage {
+  perspective: 960px;
+}
+
+.tacam-coin-body {
+  position: relative;
+  transform-style: preserve-3d;
+}
+
+.tacam-coin-face {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.tacam-coin-face-back {
+  transform: rotateY(180deg);
+}
+
+@keyframes tacam-coin-spin-yellow {
+  0% {
+    transform: rotateY(0deg) scale(1);
+  }
+  50% {
+    transform: rotateY(720deg) scale(1.08);
+  }
+  100% {
+    transform: rotateY(1080deg) scale(1);
+  }
+}
+
+@keyframes tacam-coin-spin-cobalt {
+  0% {
+    transform: rotateY(0deg) scale(1);
+  }
+  50% {
+    transform: rotateY(720deg) scale(1.08);
+  }
+  100% {
+    transform: rotateY(1260deg) scale(1);
+  }
+}
+
+.animate-tacam-coin-yellow {
+  animation: tacam-coin-spin-yellow 1100ms var(--stagex-ease-out) forwards;
+}
+
+.animate-tacam-coin-cobalt {
+  animation: tacam-coin-spin-cobalt 1100ms var(--stagex-ease-out) forwards;
+}
+
+/* ============================================================================
+   Batch #46: Grand Final CHAMPIONS! & Tournament MVP Geometric Entrance Keyframes
+   ============================================================================ */
+@keyframes stagex-champ-trapezoid-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -18px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes stagex-champ-slam {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -14px, 0) scale(1.04);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes stagex-champ-wipe {
+  0% {
+    opacity: 0;
+    transform: translate3d(-18px, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes stagex-champ-card-rise {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes stagex-mvp-portrait-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(-18px, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-champ-trapezoid {
+  animation: stagex-champ-trapezoid-in 540ms var(--stagex-cubic-out) both;
+}
+
+.animate-champ-slam {
+  animation: stagex-champ-slam 580ms var(--stagex-cubic-out) both;
+}
+
+.animate-champ-wipe {
+  animation: stagex-champ-wipe 540ms var(--stagex-cubic-out) both;
+}
+
+.animate-champ-card-rise {
+  animation: stagex-champ-card-rise 540ms var(--stagex-cubic-out) both;
+}
+
+.animate-mvp-portrait-in {
+  animation: stagex-mvp-portrait-in 540ms var(--stagex-cubic-out) both;
+}
+
+.animate-announcement-reveal {
+  animation: broadcast-slide-up 540ms var(--stagex-cubic-out) both;
+}
+
+/* ============================================================================
+   CS2 Bomb Shockwave — Yellow Possible-Loss Projection & Red Outward Wipe
+   ============================================================================ */
+
+.animate-bomb-loss-pulse {
+  opacity: 0.9;
+}
+
+/* Left Card (outer=left, inner=right): enter from right (100%) -> cover (0%) -> exit outward left (-100%) */
+@keyframes stagex-bomb-shockwave-left {
+  0% {
+    transform: translate3d(100%, 0, 0);
+    opacity: 1;
+  }
+  40% {
+    transform: translate3d(0%, 0, 0);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(-100%, 0, 0);
+    opacity: 1;
+  }
+}
+
+/* Right Card (inner=left, outer=right): enter from left (-100%) -> cover (0%) -> exit outward right (100%) */
+@keyframes stagex-bomb-shockwave-right {
+  0% {
+    transform: translate3d(-100%, 0, 0);
+    opacity: 1;
+  }
+  40% {
+    transform: translate3d(0%, 0, 0);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(100%, 0, 0);
+    opacity: 1;
+  }
+}
+
+.animate-bomb-shockwave-left {
+  animation: stagex-bomb-shockwave-left 850ms var(--stagex-cubic-out) both;
+}
+
+.animate-bomb-shockwave-right {
+  animation: stagex-bomb-shockwave-right 850ms var(--stagex-cubic-out) both;
+}
+
+.animate-eq-bar-1 {
+  transform-origin: bottom;
+  transform: scaleY(0.82);
+}
+
+.animate-eq-bar-2 {
+  transform-origin: bottom;
+  transform: scaleY(0.54);
+}
+
+.animate-eq-bar-3 {
+  transform-origin: bottom;
+  transform: scaleY(0.95);
+}
+

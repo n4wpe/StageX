@@ -1,0 +1,45 @@
+{
+  "hlaeDir": "C:\\Program Files (x86)\\HLAE",
+  "cs2ExePath": "/app/applet/G:\\steamlibrary\\steamapps\\common\\Counter-Strike Global Offensive\\game\\bin\\win64",
+  "csgoExePath": "",
+  "targetGame": "CS2",
+  "csgoBuild": "CSGO_2023_LEGACY",
+  "selectedReleaseTag": "",
+  "launchArgs": {
+    "customLoader": true,
+    "noGui": false,
+    "autoStart": true,
+    "steam": true,
+    "insecure": false,
+    "tools": true,
+    "console": true,
+    "netconPort": 2121,
+    "extraArgs": ""
+  },
+  "xray": {
+    "mode": "BOTH",
+    "useCustomColors": false,
+    "ctColor": {
+      "r": 96,
+      "g": 182,
+      "b": 255,
+      "a": 255
+    },
+    "tColor": {
+      "r": 245,
+      "g": 168,
+      "b": 64,
+      "a": 255
+    },
+    "selectedPlayerGlow": 1,
+    "silentFactor": 0.4
+  },
+  "nameOverrides": [],
+  "campath": {
+    "enabled": true,
+    "drawEnabled": true,
+    "drawKeyframes": true,
+    "campathFilename": "stagex_campath.xml",
+    "keyframes": []
+  }
+}

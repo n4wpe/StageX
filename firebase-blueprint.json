@@ -1,0 +1,214 @@
+{
+  "entities": {
+    "BroadcastRoom": {
+      "title": "BroadcastRoom",
+      "description": "Metadata for an isolated cloud HUD and Caster broadcast room.",
+      "type": "object",
+      "properties": {
+        "roomId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 48,
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "description": "URL-safe unique room code used in /hud?room= and /caster?room= links."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Human-readable room name (e.g., Main Stage - Stream A)."
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 240,
+          "description": "Optional broadcast notes or tournament stage label."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "description": "Immutable Firebase Auth UID of the room creator."
+        },
+        "ownerDisplayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Non-PII display name of the room producer."
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["unlisted", "public"],
+          "description": "Whether casters and OBS sources with the room ID can read broadcast metadata."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the room was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the room metadata was last updated."
+        }
+      },
+      "required": ["roomId", "name", "ownerId", "ownerDisplayName", "visibility", "createdAt", "updatedAt"]
+    },
+    "RoomIngestSecret": {
+      "title": "RoomIngestSecret",
+      "description": "Owner-only secret ingest credentials for CS2 GSI and HLAE MIRV WebSocket authentication.",
+      "type": "object",
+      "properties": {
+        "roomId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 48,
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "description": "Parent room identifier."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "description": "Immutable Firebase Auth UID matching parent room ownerId."
+        },
+        "gsiToken": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "description": "High-entropy shared secret token placed in CS2 GSI cfg and HLAE MIRV URL."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when secret was initialized."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when secret was last rotated."
+        }
+      },
+      "required": ["roomId", "ownerId", "gsiToken", "createdAt", "updatedAt"]
+    },
+    "RoomBroadcastConfig": {
+      "title": "RoomBroadcastConfig",
+      "description": "Saved per-room tournament, teams, players, match config, branding, overlay flags, and HUD scene state stored as native Firestore maps and arrays.",
+      "type": "object",
+      "properties": {
+        "roomId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 48,
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "description": "Parent room identifier."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "description": "Immutable Firebase Auth UID matching parent room ownerId."
+        },
+        "schemaVersion": {
+          "type": "number",
+          "description": "Snapshot schema version integer."
+        },
+        "activeScene": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Active broadcast scene identifier."
+        },
+        "hudMode": {
+          "type": "string",
+          "enum": ["LIVE", "REPLAY"],
+          "description": "Active HUD layout mode."
+        },
+        "activeFixtureId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Optional active fixture ID."
+        },
+        "tournament": {
+          "type": "object",
+          "description": "Tournament metadata map."
+        },
+        "teams": {
+          "type": "array",
+          "description": "Saved team metadata records (bounded to <= 64)."
+        },
+        "players": {
+          "type": "array",
+          "description": "Saved player metadata records (bounded to <= 320)."
+        },
+        "fixtures": {
+          "type": "array",
+          "description": "Saved match fixture records (bounded to <= 128)."
+        },
+        "matchConfig": {
+          "type": "object",
+          "description": "Active match configuration, scores, and veto steps."
+        },
+        "branding": {
+          "type": "object",
+          "description": "HUD theme colors, fonts, and logo URLs."
+        },
+        "overlayFlags": {
+          "type": "object",
+          "description": "Overlay visibility flags."
+        },
+        "sceneSettings": {
+          "type": "object",
+          "description": "Scene configuration settings."
+        },
+        "fixturesScene": {
+          "type": "object",
+          "description": "Fixtures scene layout config."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when config was first saved."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when config was last updated."
+        }
+      },
+      "required": [
+        "roomId",
+        "ownerId",
+        "schemaVersion",
+        "activeScene",
+        "hudMode",
+        "tournament",
+        "teams",
+        "players",
+        "fixtures",
+        "matchConfig",
+        "branding",
+        "overlayFlags",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/rooms/{roomId}": {
+      "schema": "BroadcastRoom",
+      "description": "Broadcast room metadata. Owners can list/create/update/delete their own rooms; OBS/casters with the exact roomId can read metadata."
+    },
+    "/rooms/{roomId}/secrets/{secretId}": {
+      "schema": "RoomIngestSecret",
+      "description": "Owner-only secret CS2 GSI & HLAE MIRV tokens isolated from public room reads."
+    },
+    "/rooms/{roomId}/config/{configId}": {
+      "schema": "RoomBroadcastConfig",
+      "description": "Saved per-room tournament, rosters, match config, and branding hydrated by OBS HUDs and remote casters."
+    }
+  }
+}

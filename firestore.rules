@@ -1,0 +1,270 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Global Primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidRoomId(id) {
+      return id is string && id.size() >= 3 && id.size() <= 48 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidSecretToken(token) {
+      return token is string && token.size() >= 16 && token.size() <= 128 && token.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isParentRoomOwner(roomId) {
+      return isVerifiedUser()
+        && exists(/databases/$(database)/documents/rooms/$(roomId))
+        && get(/databases/$(database)/documents/rooms/$(roomId)).data.ownerId == request.auth.uid;
+    }
+
+    function isParentRoomOwnerAfter(roomId) {
+      return isVerifiedUser()
+        && existsAfter(/databases/$(database)/documents/rooms/$(roomId))
+        && getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.ownerId == request.auth.uid;
+    }
+
+    // Validation Blueprint: BroadcastRoom
+    function isValidBroadcastRoom(data, roomId) {
+      return data.keys().hasAll([
+          'roomId',
+          'name',
+          'ownerId',
+          'ownerDisplayName',
+          'visibility',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'roomId',
+          'name',
+          'description',
+          'ownerId',
+          'ownerDisplayName',
+          'visibility',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.roomId == roomId
+        && isValidRoomId(data.roomId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && (!('description' in data) || (data.description is string && data.description.size() <= 240))
+        && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid
+        && data.ownerDisplayName is string && data.ownerDisplayName.size() >= 1 && data.ownerDisplayName.size() <= 80
+        && data.visibility is string && (data.visibility == 'unlisted' || data.visibility == 'public')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: RoomIngestSecret
+    function isValidRoomIngestSecret(data, roomId) {
+      return data.keys().hasAll(['roomId', 'ownerId', 'gsiToken', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['roomId', 'ownerId', 'gsiToken', 'createdAt', 'updatedAt'])
+        && data.roomId == roomId
+        && isValidRoomId(data.roomId)
+        && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid
+        && isValidSecretToken(data.gsiToken)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: RoomBroadcastConfig
+    function isValidRoomBroadcastConfig(data, roomId) {
+      return data.keys().hasAll([
+          'roomId',
+          'ownerId',
+          'schemaVersion',
+          'activeScene',
+          'hudMode',
+          'tournament',
+          'teams',
+          'players',
+          'fixtures',
+          'matchConfig',
+          'branding',
+          'overlayFlags',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'roomId',
+          'ownerId',
+          'schemaVersion',
+          'activeScene',
+          'hudMode',
+          'activeFixtureId',
+          'tournament',
+          'teams',
+          'players',
+          'fixtures',
+          'matchConfig',
+          'branding',
+          'overlayFlags',
+          'sceneSettings',
+          'fixturesScene',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.roomId == roomId
+        && isValidRoomId(data.roomId)
+        && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid
+        && data.schemaVersion is int && data.schemaVersion >= 1 && data.schemaVersion <= 100
+        && data.activeScene is string && data.activeScene.size() >= 1 && data.activeScene.size() <= 64
+        && data.hudMode is string && (data.hudMode == 'LIVE' || data.hudMode == 'REPLAY')
+        && (!('activeFixtureId' in data) || data.activeFixtureId == null || (data.activeFixtureId is string && data.activeFixtureId.size() <= 128))
+        && data.tournament is map
+        && data.teams is list && data.teams.size() <= 64 && (data.teams.size() == 0 || data.teams[0] is map)
+        && data.players is list && data.players.size() <= 320 && (data.players.size() == 0 || data.players[0] is map)
+        && data.fixtures is list && data.fixtures.size() <= 128 && (data.fixtures.size() == 0 || data.fixtures[0] is map)
+        && data.matchConfig is map
+        && data.branding is map
+        && data.overlayFlags is map
+        && (!('sceneSettings' in data) || data.sceneSettings is map)
+        && (!('fixturesScene' in data) || data.fixturesScene is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /rooms/{roomId} {
+      // Single-doc get allowed for OBS HUD & remote Casters who have the exact roomId;
+      // zero PII or secrets live on this document.
+      allow get: if isValidRoomId(roomId);
+
+      // Pillar 8: Strict rule-side list scoping to authenticated room owner only
+      allow list: if isVerifiedUser() && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidRoomId(roomId)
+        && isValidBroadcastRoom(incoming(), roomId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidRoomId(roomId)
+        && isValidBroadcastRoom(incoming(), roomId)
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().roomId == existing().roomId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name',
+          'description',
+          'visibility',
+          'ownerDisplayName',
+          'updatedAt'
+        ]);
+
+      allow delete: if isVerifiedUser()
+        && isValidRoomId(roomId)
+        && existing().ownerId == request.auth.uid;
+
+      // Owner-Only Secret Subcollection (GSI + HLAE MIRV tokens)
+      match /secrets/{secretId} {
+        allow get: if isVerifiedUser()
+          && isValidRoomId(roomId)
+          && secretId == 'ingest'
+          && isParentRoomOwner(roomId);
+
+        allow list: if false;
+
+        allow create: if isVerifiedUser()
+          && isValidRoomId(roomId)
+          && secretId == 'ingest'
+          && isValidRoomIngestSecret(incoming(), roomId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isParentRoomOwnerAfter(roomId);
+
+        allow update: if isVerifiedUser()
+          && isValidRoomId(roomId)
+          && secretId == 'ingest'
+          && isValidRoomIngestSecret(incoming(), roomId)
+          && existing().ownerId == request.auth.uid
+          && incoming().ownerId == existing().ownerId
+          && incoming().roomId == existing().roomId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['gsiToken', 'updatedAt'])
+          && isParentRoomOwner(roomId);
+
+        allow delete: if isVerifiedUser()
+          && isValidRoomId(roomId)
+          && secretId == 'ingest'
+          && isParentRoomOwner(roomId);
+      }
+
+      // Saved Per-Room Broadcast Config Subcollection (Teams, Players, Match, Branding)
+      match /config/{configId} {
+        // OBS Browser Sources & remote Casters with the roomId can read saved broadcast config
+        allow get: if isValidRoomId(roomId) && configId == 'broadcast';
+
+        allow list: if false;
+
+        allow create: if isVerifiedUser()
+          && isValidRoomId(roomId)
+          && configId == 'broadcast'
+          && isValidRoomBroadcastConfig(incoming(), roomId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isParentRoomOwnerAfter(roomId);
+
+        allow update: if isVerifiedUser()
+          && isValidRoomId(roomId)
+          && configId == 'broadcast'
+          && isValidRoomBroadcastConfig(incoming(), roomId)
+          && existing().ownerId == request.auth.uid
+          && incoming().ownerId == existing().ownerId
+          && incoming().roomId == existing().roomId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'schemaVersion',
+            'activeScene',
+            'hudMode',
+            'activeFixtureId',
+            'tournament',
+            'teams',
+            'players',
+            'fixtures',
+            'matchConfig',
+            'branding',
+            'overlayFlags',
+            'sceneSettings',
+            'fixturesScene',
+            'updatedAt'
+          ])
+          && isParentRoomOwner(roomId);
+
+        allow delete: if isVerifiedUser()
+          && isValidRoomId(roomId)
+          && configId == 'broadcast'
+          && isParentRoomOwner(roomId);
+      }
+    }
+  }
+}
