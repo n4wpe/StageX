@@ -10,6 +10,7 @@ import {
 } from '../utils/clientPreferences';
 import { getHudTranslations, getUiTranslations, interpolate } from '../i18n/translations';
 import { resolveLegacyTranslation } from '../i18n/legacyKeys';
+import { resolvePhrase } from '../i18n/phrases';
 import { LANGUAGE_META, type HudTranslationCatalog, type LanguageMeta, type UiTranslationCatalog } from '../i18n/types';
 
 export interface LanguageContextValue {
@@ -124,8 +125,8 @@ export function useUiTranslation() {
   const { ui, uiLanguage, format } = useLanguage();
   const isZh = uiLanguage === 'zh';
   const tr = useCallback(
-    (en: string, zhText: string) => (isZh ? zhText : en),
-    [isZh],
+    (en: string, zhText: string) => resolvePhrase(uiLanguage, en, zhText),
+    [uiLanguage],
   );
   return { ui, uiLanguage, format, isZh, tr };
 }

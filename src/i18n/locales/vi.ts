@@ -636,7 +636,7 @@ export const viTranslations: StageXTranslations = {
       realNameLabel: 'Họ và tên thật',
       teamLabel: 'Đội tuyển trực thuộc',
       roleLabel: 'Vai trò chiến thuật',
-      countryLabel: 'Quốc tịch (Quốc kỳ)',
+      countryLabel: 'Quốc gia / Khu vực (Cờ)',
       avatarLabel: 'Ảnh chân dung / Avatar (Liên kết theo tên)',
       autoSyncSteamAvatars: 'Tự lấy Avatar từ Steam',
       fetchAvatarBtn: 'Tải Avatar Steam',

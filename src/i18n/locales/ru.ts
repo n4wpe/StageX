@@ -636,7 +636,7 @@ export const ruTranslations: StageXTranslations = {
       realNameLabel: 'Настоящее имя',
       teamLabel: 'Команда',
       roleLabel: 'Игровая роль',
-      countryLabel: 'Страна (Флаг)',
+      countryLabel: 'Страна / Регион (Флаг)',
       avatarLabel: 'Фото / Портрет (привязка по нику)',
       autoSyncSteamAvatars: 'Авто-загрузка аватаров Steam',
       fetchAvatarBtn: 'Загрузить из Steam',

@@ -55,11 +55,69 @@ import {
 export class StageXDatabase {
   private db: DatabaseSync;
 
+  private configureAndValidateDb(db: DatabaseSync, isMemory: boolean): void {
+    db.exec('PRAGMA foreign_keys = OFF');
+    db.exec('PRAGMA busy_timeout = 5000');
+
+    if (!isMemory) {
+      const modeRow = db.prepare('PRAGMA journal_mode').get() as
+        | { journal_mode?: string }
+        | undefined;
+      const currentMode = String(modeRow?.journal_mode ?? '').toLowerCase();
+      if (currentMode === 'wal') {
+        try {
+          db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+        } catch {
+          // If checkpoint fails on an orphaned WAL, quick_check/recovery handles it below
+        }
+      }
+      // Single-process StageX server uses DELETE mode instead of WAL so no fragile
+      // -wal/-shm sidecar files remain on disk (preventing disk I/O errors in containers,
+      // synced folders, and manual desktop backups).
+      db.exec('PRAGMA journal_mode = DELETE');
+      db.exec('PRAGMA synchronous = NORMAL');
+
+      const checkRows = db.prepare('PRAGMA quick_check').all() as Array<{
+        quick_check?: string;
+      }>;
+      const ok =
+        checkRows.length === 1 &&
+        String(checkRows[0]?.quick_check ?? '').toLowerCase() === 'ok';
+      if (!ok) {
+        const detail = checkRows
+          .map((r) => String(r?.quick_check ?? 'unknown'))
+          .join('; ');
+        throw new Error(`SQLite integrity check failed: ${detail}`);
+      }
+    }
+  }
+
+  private static removeWalSidecars(dbPath: string): void {
+    for (const suffix of ['-wal', '-shm', '-journal']) {
+      try {
+        const sidecar = `${dbPath}${suffix}`;
+        if (fs.existsSync(sidecar)) {
+          fs.unlinkSync(sidecar);
+        }
+      } catch {
+        // Ignore cleanup errors
+      }
+    }
+  }
+
   constructor(
     dbPath =
       process.env.STAGEX_DB_PATH ||
       path.join(resolveDbDirectory(process.cwd(), process.env).dir, 'stagex.db'),
   ) {
+    const isMemory = dbPath === ':memory:';
+    if (isMemory) {
+      this.db = new DatabaseSync(':memory:');
+      this.configureAndValidateDb(this.db, true);
+      this.initSchema();
+      return;
+    }
+
     const requestedDir = path.dirname(dbPath);
     const { dir: writableDir } = resolveWritableDirectory([requestedDir]);
     const finalDbPath =
@@ -67,10 +125,43 @@ export class StageXDatabase {
         ? dbPath
         : path.join(writableDir, path.basename(dbPath) || 'stagex.db');
     fs.mkdirSync(path.dirname(finalDbPath), { recursive: true });
-    this.db = new DatabaseSync(finalDbPath);
-    this.db.exec('PRAGMA journal_mode = WAL');
-    this.db.exec('PRAGMA foreign_keys = OFF');
-    this.initSchema();
+
+    let opened: DatabaseSync | null = null;
+    try {
+      opened = new DatabaseSync(finalDbPath);
+      this.configureAndValidateDb(opened, false);
+      this.db = opened;
+      this.initSchema();
+      StageXDatabase.removeWalSidecars(finalDbPath);
+    } catch (err) {
+      if (opened) {
+        try {
+          opened.close();
+        } catch {
+          // Ignore close error on damaged handle
+        }
+      }
+      const message = err instanceof Error ? err.message : String(err);
+      const backupPath = `${finalDbPath}.corrupt-${Date.now()}`;
+      try {
+        if (fs.existsSync(finalDbPath)) {
+          fs.renameSync(finalDbPath, backupPath);
+        }
+      } catch {
+        try {
+          fs.unlinkSync(finalDbPath);
+        } catch {
+          // Ignore unlink error if file cannot be moved/deleted
+        }
+      }
+      StageXDatabase.removeWalSidecars(finalDbPath);
+      console.warn(
+        `[StageX DB] Recovered from SQLite error (${message}). Backed up old DB to ${path.basename(backupPath)} and initialized a clean database.`,
+      );
+      this.db = new DatabaseSync(finalDbPath);
+      this.configureAndValidateDb(this.db, false);
+      this.initSchema();
+    }
   }
 
   private runInTransaction<T>(fn: () => T): T {

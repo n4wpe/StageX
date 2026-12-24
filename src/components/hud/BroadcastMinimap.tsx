@@ -44,6 +44,10 @@ import {
   computeMinimapHotZoneTransform,
   resolveMinimapPlayerCircleGeometry,
 } from '../../utils/minimapAutoZoom';
+import {
+  stepMinimapPlayerMotion,
+  type MinimapPlayerMotionEntry,
+} from '../../utils/minimapPlayerMotion';
 import { HUD_EASE_OUT } from '../../utils/hudEasingPresets';
 import {
   computeLookAngleDeg,
@@ -731,6 +735,43 @@ export const BroadcastMinimap: React.FC<BroadcastMinimapProps> = ({
       ? MINIMAP_GRENADE_ICON_SVG_SIZE_STANDALONE
       : MINIMAP_GRENADE_ICON_SVG_SIZE_HUD) * invViewportScale;
 
+  // Smooth 60+ FPS interpolation for player markers, aim pointers, and spectated glow
+  // matching `.minimap-grenade-glide` (110ms linear), while snapping on spawns/teleports/resets.
+  const playerMotionRef = useRef<{
+    entries: Map<string, MinimapPlayerMotionEntry>;
+    roundContextKey: string;
+  }>({ entries: new Map(), roundContextKey: '' });
+  const playerRoundContextKey = `${normalizedMap}:${normalizedHud.map.round}:${normalizedHud.round.phase ?? ''}`;
+  const playerMotionInputs = alivePlayers
+    .map((player) => {
+      const pos = toSvgCoords(player.position);
+      if (!pos) return null;
+      const hasForward =
+        player.forward && (player.forward.x !== 0 || player.forward.y !== 0);
+      return {
+        steamId64: player.steamId64,
+        x: pos.x,
+        y: pos.y,
+        headingDeg: hasForward ? computeLookAngleDeg(player.forward) : 0,
+      };
+    })
+    .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
+  const playerMotionState = stepMinimapPlayerMotion(
+    playerMotionRef.current.entries,
+    playerMotionRef.current.roundContextKey,
+    playerRoundContextKey,
+    playerMotionInputs,
+    Boolean(previewShowcaseFrame) ||
+      normalizedHud.map.phase === 'warmup' ||
+      normalizedHud.round.phase === 'freezetime',
+  );
+  useEffect(() => {
+    playerMotionRef.current = {
+      entries: playerMotionState.entries,
+      roundContextKey: playerMotionState.roundContextKey,
+    };
+  });
+
   return (
     <div
       data-testid="hud-minimap-container"
@@ -1216,18 +1257,23 @@ export const BroadcastMinimap: React.FC<BroadcastMinimapProps> = ({
                   ? 'rgba(42, 118, 176, 0.7)'
                   : 'rgba(167, 119, 21, 0.7)';
 
+              const motion = playerMotionState.entries.get(player.steamId64);
+              const shouldGlide = Boolean(motion?.shouldGlide);
+
               return (
                 <div
                   key={`spectated-glow-${player.steamId64}`}
                   data-testid={`minimap-spectated-glow-${player.canonicalSlot}`}
                   aria-hidden="true"
+                  className={shouldGlide ? 'minimap-player-glide' : undefined}
                   style={{
                     position: 'absolute',
-                    left: `${stageX}px`,
-                    top: `${stageY}px`,
+                    left: 0,
+                    top: 0,
                     width: `${screenDiameterPx}px`,
                     height: `${screenDiameterPx}px`,
-                    transform: `translate(-50%, -50%) scale(${invViewportScale})`,
+                    transform: `translate3d(${stageX}px, ${stageY}px, 0) translate(-50%, -50%) scale(${invViewportScale})`,
+                    transition: shouldGlide ? undefined : 'none',
                     borderRadius: '9999px',
                     boxShadow: `0 0 10px 3px rgba(255, 255, 255, 0.85), 0 0 18px 5px ${teamGlowRgba}`,
                     pointerEvents: 'none',
@@ -1889,6 +1935,9 @@ export const BroadcastMinimap: React.FC<BroadcastMinimapProps> = ({
                 const hasForward =
                   player.forward && (player.forward.x !== 0 || player.forward.y !== 0);
                 const headingDeg = hasForward ? computeLookAngleDeg(player.forward) : 0;
+                const motion = playerMotionState.entries.get(player.steamId64);
+                const shouldGlide = Boolean(motion?.shouldGlide);
+                const smoothedHeadingDeg = motion?.headingDeg ?? headingDeg;
 
                 return (
                   <g
@@ -1896,8 +1945,16 @@ export const BroadcastMinimap: React.FC<BroadcastMinimapProps> = ({
                     data-testid={`minimap-player-${player.canonicalSlot}`}
                     data-bomb-carrier={String(isCarrier)}
                     data-spectated={String(Boolean(player.isSpectated))}
-                    transform={`translate(${pos.x}, ${pos.y})`}
-                    className={onSelectPlayer ? 'pointer-events-auto cursor-pointer' : undefined}
+                    style={{
+                      transform: `translate(${pos.x}px, ${pos.y}px)`,
+                      transition: shouldGlide ? undefined : 'none',
+                    }}
+                    className={[
+                      shouldGlide ? 'minimap-player-glide' : '',
+                      onSelectPlayer ? 'pointer-events-auto cursor-pointer' : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' ') || undefined}
                     onClick={
                       onSelectPlayer
                         ? (event) => {
@@ -1917,7 +1974,13 @@ export const BroadcastMinimap: React.FC<BroadcastMinimapProps> = ({
                     {hasForward && (
                       <polygon
                         points={`0,${effectiveTriTipY} -${effectiveTriHalfW},${effectiveTriBaseY} ${effectiveTriHalfW},${effectiveTriBaseY}`}
-                        transform={`rotate(${headingDeg})`}
+                        className={shouldGlide ? 'minimap-player-glide' : undefined}
+                        style={{
+                          transform: `rotate(${smoothedHeadingDeg}deg)`,
+                          transformBox: 'view-box',
+                          transformOrigin: '0 0',
+                          transition: shouldGlide ? undefined : 'none',
+                        }}
                         fill={pointerFill}
                         stroke="#0B0E14"
                         strokeWidth={effectiveTriStrokeWidth}

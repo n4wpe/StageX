@@ -613,7 +613,7 @@ export const jaTranslations: StageXTranslations = {
       realNameLabel: '本名',
       teamLabel: '所属チーム',
       roleLabel: '役割',
-      countryLabel: '国籍（国旗）',
+      countryLabel: '国/地域（旗）',
       avatarLabel: '選手写真 / アバター（名前と連携）',
       autoSyncSteamAvatars: 'Steam アバターを自動取得',
       fetchAvatarBtn: 'Steam アバター取得',

@@ -1,16 +1,39 @@
 export interface FlagsApiCountryOption {
   code: string;
   name: string;
+  category?: 'country' | 'region';
+  parentCode?: string;
 }
+
+export const CHINA_REGION_OVERRIDES: Readonly<
+  Record<string, { name: string; zhName: string; keywords: ReadonlyArray<string> }>
+> = {
+  hk: {
+    name: 'Hong Kong, China',
+    zhName: '中国香港',
+    keywords: ['hong kong', 'hk', 'china', 'sar', 'hong kong, china', '香港', '中国香港', '特别行政区'],
+  },
+  mo: {
+    name: 'Macau, China',
+    zhName: '中国澳门',
+    keywords: ['macau', 'macao', 'mo', 'china', 'sar', 'macau, china', '澳门', '中国澳门', '特别行政区'],
+  },
+  tw: {
+    name: 'Taiwan, China',
+    zhName: '中国台湾',
+    keywords: ['taiwan', 'tw', 'china', 'taipei', 'chinese taipei', 'taiwan, china', '台湾', '中国台湾', '地区'],
+  },
+};
 
 export const FLAGCDN_CODES_URL = 'https://flagcdn.com/en/codes.json';
 export const FLAGCDN_BASE_URL = 'https://flagcdn.com/w80';
 const FLAGCDN_CACHE_STORAGE_KEY = 'stagex:flagcdn:codes:v1';
 
 /**
- * Built-in static FlagCDN country & sub-region fallback dictionary.
+ * Built-in static FlagCDN country & region fallback dictionary.
  * Codes are strictly lowercase to match FlagCDN's https://flagcdn.com/w80/[code].png URLs
  * and https://flagcdn.com/en/codes.json dictionary keys.
+ * Hong Kong, Macau, and Taiwan are categorized as regions under China and display China's flag (cn).
  */
 export const FLAGS_API_COUNTRIES: ReadonlyArray<FlagsApiCountryOption> = [
   { code: 'af', name: 'Afghanistan' },
@@ -115,7 +138,7 @@ export const FLAGS_API_COUNTRIES: ReadonlyArray<FlagsApiCountryOption> = [
   { code: 'hm', name: 'Heard Island and McDonald Islands' },
   { code: 'va', name: 'Holy See (Vatican City)' },
   { code: 'hn', name: 'Honduras' },
-  { code: 'hk', name: 'Hong Kong' },
+  { code: 'hk', name: 'Hong Kong, China', category: 'region', parentCode: 'cn' },
   { code: 'hu', name: 'Hungary' },
   { code: 'is', name: 'Iceland' },
   { code: 'in', name: 'India' },
@@ -147,7 +170,7 @@ export const FLAGS_API_COUNTRIES: ReadonlyArray<FlagsApiCountryOption> = [
   { code: 'li', name: 'Liechtenstein' },
   { code: 'lt', name: 'Lithuania' },
   { code: 'lu', name: 'Luxembourg' },
-  { code: 'mo', name: 'Macao' },
+  { code: 'mo', name: 'Macau, China', category: 'region', parentCode: 'cn' },
   { code: 'mg', name: 'Madagascar' },
   { code: 'mw', name: 'Malawi' },
   { code: 'my', name: 'Malaysia' },
@@ -235,7 +258,7 @@ export const FLAGS_API_COUNTRIES: ReadonlyArray<FlagsApiCountryOption> = [
   { code: 'se', name: 'Sweden' },
   { code: 'ch', name: 'Switzerland' },
   { code: 'sy', name: 'Syrian Arab Republic' },
-  { code: 'tw', name: 'Taiwan' },
+  { code: 'tw', name: 'Taiwan, China', category: 'region', parentCode: 'cn' },
   { code: 'tj', name: 'Tajikistan' },
   { code: 'tz', name: 'Tanzania' },
   { code: 'th', name: 'Thailand' },
@@ -306,8 +329,18 @@ export function mergeFlagCdnCodesMap(
     }
   }
 
+  // Always enforce canonical region labeling under China even after remote FlagCDN merges.
+  for (const [code, override] of Object.entries(CHINA_REGION_OVERRIDES)) {
+    merged.set(code, override.name);
+  }
+
   return Array.from(merged.entries())
-    .map(([code, name]) => ({ code, name }))
+    .map(([code, name]): FlagsApiCountryOption => {
+      if (Object.prototype.hasOwnProperty.call(CHINA_REGION_OVERRIDES, code)) {
+        return { code, name, category: 'region', parentCode: 'cn' };
+      }
+      return { code, name, category: 'country' };
+    })
     .sort((a, b) => a.name.localeCompare(b.name, 'en'));
 }
 
@@ -400,16 +433,29 @@ export function findFlagsApiCountry(
 }
 
 /**
- * Builds the FlagCDN w80 PNG flag URL with strictly lowercase country code normalization.
+ * Resolves the flag asset code used for FlagCDN URLs.
+ * Regions under China (hk, mo, tw) always render the China flag (cn) rather than separate flags.
+ */
+export function resolveFlagAssetCode(rawCode?: string | null): string {
+  const code = normalizeCountryCode(rawCode);
+  if (!code) return '';
+  if (Object.prototype.hasOwnProperty.call(CHINA_REGION_OVERRIDES, code)) {
+    return 'cn';
+  }
+  return code;
+}
+
+/**
+ * Builds the FlagCDN w80 PNG flag URL with strictly lowercase country/region code normalization.
  * Returns null for empty or malformed codes.
  */
 export function getFlagCdnUrl(rawCode?: string | null, cdnWidth = 80): string | null {
-  const code = normalizeCountryCode(rawCode);
-  if (!code) return null;
+  const assetCode = resolveFlagAssetCode(rawCode);
+  if (!assetCode) return null;
   if (cdnWidth === 160 || cdnWidth === 320) {
-    return `https://flagcdn.com/w${cdnWidth}/${code}.png`;
+    return `https://flagcdn.com/w${cdnWidth}/${assetCode}.png`;
   }
-  return `${FLAGCDN_BASE_URL}/${code}.png`;
+  return `${FLAGCDN_BASE_URL}/${assetCode}.png`;
 }
 
 export const getFlagsApiUrl = getFlagCdnUrl;
@@ -428,11 +474,15 @@ export function filterFlagsApiCountries(
   for (const country of countriesList) {
     const codeLower = country.code.toLowerCase();
     const nameLower = country.name.toLowerCase();
+    const regionMeta = CHINA_REGION_OVERRIDES[codeLower];
+    const keywordHit = regionMeta
+      ? regionMeta.keywords.some((kw) => kw.includes(q) || q.includes(kw))
+      : false;
     if (codeLower === q) {
       exactCodeMatches.push(country);
     } else if (codeLower.startsWith(q) || nameLower.startsWith(q)) {
       startsWithMatches.push(country);
-    } else if (nameLower.includes(q) || codeLower.includes(q)) {
+    } else if (nameLower.includes(q) || codeLower.includes(q) || keywordHit) {
       substringMatches.push(country);
     }
   }

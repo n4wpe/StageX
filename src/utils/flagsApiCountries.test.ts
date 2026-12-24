@@ -91,3 +91,49 @@ test('mergeFlagCdnCodesMap and loadFlagCdnCountryCodes merge remote codes.json w
   assert.ok(loaded.some((c) => c.code === 'us-ny' && c.name === 'New York'));
   assert.equal(findFlagsApiCountry('us-ny')?.name, 'New York');
 });
+
+test('Hong Kong, Macau, and Taiwan are labeled under China and always resolve to the China flag (cn.png)', () => {
+  const merged = mergeFlagCdnCodesMap({
+    hk: 'Hong Kong',
+    mo: 'Macao',
+    tw: 'Taiwan',
+    cn: 'China',
+  });
+
+  const hk = merged.find((c) => c.code === 'hk');
+  const mo = merged.find((c) => c.code === 'mo');
+  const tw = merged.find((c) => c.code === 'tw');
+  const cn = merged.find((c) => c.code === 'cn');
+
+  assert.equal(cn?.category, 'country');
+  assert.equal(hk?.name, 'Hong Kong, China');
+  assert.equal(hk?.category, 'region');
+  assert.equal(hk?.parentCode, 'cn');
+  assert.equal(mo?.name, 'Macau, China');
+  assert.equal(mo?.category, 'region');
+  assert.equal(mo?.parentCode, 'cn');
+  assert.equal(tw?.name, 'Taiwan, China');
+  assert.equal(tw?.category, 'region');
+  assert.equal(tw?.parentCode, 'cn');
+
+  // Flag URLs must always resolve to China's flag (cn.png) — never separate flags
+  for (const code of ['hk', 'HK', 'mo', 'MO', 'tw', 'TW']) {
+    assert.equal(getFlagCdnUrl(code), 'https://flagcdn.com/w80/cn.png');
+    assert.equal(getFlagCdnUrl(code, 160), 'https://flagcdn.com/w160/cn.png');
+    assert.equal(getFlagsApiUrl(code), 'https://flagcdn.com/w80/cn.png');
+  }
+
+  const macaoMatches = filterFlagsApiCountries('macao', merged);
+  assert.ok(macaoMatches.some((c) => c.code === 'mo'));
+
+  const chinaMatches = filterFlagsApiCountries('china', merged);
+  assert.ok(chinaMatches.some((c) => c.code === 'cn'));
+  assert.ok(chinaMatches.some((c) => c.code === 'hk'));
+  assert.ok(chinaMatches.some((c) => c.code === 'mo'));
+  assert.ok(chinaMatches.some((c) => c.code === 'tw'));
+
+  const zhHkMatches = filterFlagsApiCountries('香港', merged);
+  assert.ok(zhHkMatches.some((c) => c.code === 'hk'));
+  const zhTwMatches = filterFlagsApiCountries('台湾', merged);
+  assert.ok(zhTwMatches.some((c) => c.code === 'tw'));
+});

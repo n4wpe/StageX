@@ -2008,6 +2008,10 @@
   transition: transform 110ms linear;
 }
 
+.minimap-player-glide {
+  transition: transform 110ms linear;
+}
+
 /* ============================================================================
    Batch #23: Scoreboard Center Split-Out Match Winner Banner (scaleX 0 -> 1)
    ============================================================================ */

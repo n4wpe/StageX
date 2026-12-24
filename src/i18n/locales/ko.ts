@@ -613,7 +613,7 @@ export const koTranslations: StageXTranslations = {
       realNameLabel: '실명',
       teamLabel: '소속 팀',
       roleLabel: '포지션',
-      countryLabel: '국적 (국기)',
+      countryLabel: '국가/지역 (깃발)',
       avatarLabel: '선수 프로필 사진 (닉네임 자동 연결)',
       autoSyncSteamAvatars: 'Steam 아바타 자동 가져오기',
       fetchAvatarBtn: 'Steam 아바타 불러오기',

@@ -1,3 +1,7 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { StageXDatabase } from './db';
@@ -191,4 +195,105 @@ test('StageXDatabase persists, switches, updates, and deletes tournament profile
   assert.equal(db.listTournamentProfiles().length, 1);
 
   db.close();
+});
+
+test('StageXDatabase uses DELETE journal mode and leaves no WAL/SHM sidecars on disk', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'stagex-db-mode-'));
+  const dbPath = path.join(tmpDir, 'stagex.db');
+  try {
+    const db = new StageXDatabase(dbPath);
+    db.syncState({
+      ...db.getState(),
+      tournament: { ...DEFAULT_TOURNAMENT, name: 'Mode Check Open' },
+    });
+    db.close();
+
+    assert.equal(fs.existsSync(`${dbPath}-wal`), false);
+    assert.equal(fs.existsSync(`${dbPath}-shm`), false);
+
+    const raw = new DatabaseSync(dbPath);
+    const modeRow = raw.prepare('PRAGMA journal_mode').get() as { journal_mode?: string };
+    const checkRow = raw.prepare('PRAGMA quick_check').get() as { quick_check?: string };
+    raw.close();
+
+    assert.equal(String(modeRow.journal_mode).toLowerCase(), 'delete');
+    assert.equal(String(checkRow.quick_check).toLowerCase(), 'ok');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('StageXDatabase migrates an existing WAL-mode database to DELETE without losing data', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'stagex-db-wal-'));
+  const dbPath = path.join(tmpDir, 'stagex.db');
+  try {
+    const first = new StageXDatabase(dbPath);
+    first.syncState({
+      ...first.getState(),
+      tournament: { ...DEFAULT_TOURNAMENT, name: 'WAL Migration Cup' },
+    });
+    first.close();
+
+    // Force WAL mode and create a write inside WAL
+    const raw = new DatabaseSync(dbPath);
+    raw.exec('PRAGMA journal_mode = WAL');
+    raw.prepare('UPDATE tournaments SET season = ?').run('2027');
+    raw.close();
+
+    const reopened = new StageXDatabase(dbPath);
+    const state = reopened.getState();
+    assert.equal(state.tournament.name, 'WAL Migration Cup');
+    assert.equal(state.tournament.season, '2027');
+    reopened.close();
+
+    const verify = new DatabaseSync(dbPath);
+    const modeRow = verify.prepare('PRAGMA journal_mode').get() as { journal_mode?: string };
+    verify.close();
+    assert.equal(String(modeRow.journal_mode).toLowerCase(), 'delete');
+    assert.equal(fs.existsSync(`${dbPath}-wal`), false);
+    assert.equal(fs.existsSync(`${dbPath}-shm`), false);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('StageXDatabase backs up a corrupted database file and initializes a clean database', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'stagex-db-corrupt-'));
+  const dbPath = path.join(tmpDir, 'stagex.db');
+  try {
+    fs.writeFileSync(dbPath, Buffer.from('not a valid sqlite database file at all'));
+    fs.writeFileSync(`${dbPath}-wal`, Buffer.from('orphaned wal bytes'));
+    fs.writeFileSync(`${dbPath}-shm`, Buffer.from('orphaned shm bytes'));
+
+    const warnings: string[] = [];
+    const origWarn = console.warn;
+    console.warn = (...args: unknown[]) => {
+      warnings.push(args.map(String).join(' '));
+    };
+    let db: StageXDatabase | undefined;
+    try {
+      db = new StageXDatabase(dbPath);
+    } finally {
+      console.warn = origWarn;
+    }
+
+    assert.equal(db.hasAnyData(), false);
+    db.close();
+
+    const files = fs.readdirSync(tmpDir);
+    assert.equal(
+      files.some((name) => name.startsWith('stagex.db.corrupt-')),
+      true,
+    );
+    assert.equal(fs.existsSync(`${dbPath}-wal`), false);
+    assert.equal(fs.existsSync(`${dbPath}-shm`), false);
+    assert.equal(warnings.length > 0, true);
+
+    const verify = new DatabaseSync(dbPath);
+    const checkRow = verify.prepare('PRAGMA quick_check').get() as { quick_check?: string };
+    verify.close();
+    assert.equal(String(checkRow.quick_check).toLowerCase(), 'ok');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });

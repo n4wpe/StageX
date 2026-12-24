@@ -1682,7 +1682,7 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
 
                 <div>
                   <label htmlFor="player-country" className="block text-xs font-medium text-[#475569] mb-1">
-                    {tr('Country / Nationality', '国家 / 国籍')}
+                    {tr('Country / Region', '国家/地区')}
                   </label>
                   <CountrySelectorDropdown
                     key={`country-${editingSteamId ?? 'new'}`}

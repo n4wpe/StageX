@@ -568,14 +568,14 @@ export function TeamsPage() {
 
                 <div>
                   <label htmlFor="team-country" className="block text-xs font-medium text-[#475569] mb-1">
-                    {tr('Country Code', '国家 / 地区代码')}
+                    {tr('Country / Region Code', '国家/地区代码')}
                   </label>
                   <CountrySelectorDropdown
                     id="team-country"
                     value={teamCountry}
                     onChange={setTeamCountry}
                     testIdPrefix="team-country-selector"
-                    placeholder={tr('Select country (e.g. eu, dk, vn)', '选择国家或地区（如 cn, eu, dk）')}
+                    placeholder={tr('Select country/region (e.g. cn, eu, dk)', '选择国家/地区（如 cn, eu, dk）')}
                   />
                 </div>
               </div>

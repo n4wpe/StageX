@@ -636,7 +636,7 @@ export const deTranslations: StageXTranslations = {
       realNameLabel: 'Echter Name',
       teamLabel: 'Zugewiesenes Team',
       roleLabel: 'Taktische Rolle',
-      countryLabel: 'Nationalität (Flagge)',
+      countryLabel: 'Land / Region (Flagge)',
       avatarLabel: 'Spielerfoto (per Alias verknüpft)',
       autoSyncSteamAvatars: 'Steam-Avatare automatisch laden',
       fetchAvatarBtn: 'Steam-Avatar laden',

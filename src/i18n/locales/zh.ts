@@ -613,7 +613,7 @@ export const zhTranslations: StageXTranslations = {
       realNameLabel: '真实姓名',
       teamLabel: '所属战队',
       roleLabel: '队内位置',
-      countryLabel: '国家 / 地区旗帜',
+      countryLabel: '国家/地区（旗帜）',
       avatarLabel: '选手定妆照 / 头像（按昵称关联）',
       autoSyncSteamAvatars: '自动获取 Steam 头像',
       fetchAvatarBtn: '获取 Steam 头像',
