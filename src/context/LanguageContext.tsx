@@ -8,9 +8,8 @@ import {
   subscribeSharedPreferencesBroadcast,
   type SupportedLanguageCode,
 } from '../utils/clientPreferences';
-import { getHudTranslations, getUiTranslations, interpolate } from '../i18n/translations';
+import { getHudTranslations, getUiTranslations, interpolate, resolvePhrase } from '../i18n/translations';
 import { resolveLegacyTranslation } from '../i18n/legacyKeys';
-import { resolvePhrase } from '../i18n/phrases/index';
 import { LANGUAGE_META, type HudTranslationCatalog, type LanguageMeta, type UiTranslationCatalog } from '../i18n/types';
 
 export interface LanguageContextValue {

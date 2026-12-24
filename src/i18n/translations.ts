@@ -1,15 +1,56 @@
 import { normalizeLanguageCode, type SupportedLanguageCode } from '../utils/clientPreferences';
-import { deTranslations } from './locales/de';
+import { dePhrases, deTranslations } from './locales/de';
 import { enTranslations } from './locales/en';
-import { esTranslations } from './locales/es';
-import { frTranslations } from './locales/fr';
-import { jaTranslations } from './locales/ja';
-import { koTranslations } from './locales/ko';
-import { ptTranslations } from './locales/pt';
-import { ruTranslations } from './locales/ru';
-import { viTranslations } from './locales/vi';
+import { esPhrases, esTranslations } from './locales/es';
+import { frPhrases, frTranslations } from './locales/fr';
+import { jaPhrases, jaTranslations } from './locales/ja';
+import { koPhrases, koTranslations } from './locales/ko';
+import { ptPhrases, ptTranslations } from './locales/pt';
+import { ruPhrases, ruTranslations } from './locales/ru';
+import { viPhrases, viTranslations } from './locales/vi';
 import { zhTranslations } from './locales/zh';
 import type { HudTranslationCatalog, StageXTranslations, UiTranslationCatalog } from './types';
+
+export type PhraseLocaleCode = Exclude<SupportedLanguageCode, 'en' | 'zh'>;
+
+export const PHRASE_LOCALE_CODES: ReadonlyArray<PhraseLocaleCode> = [
+  'vi',
+  'ru',
+  'fr',
+  'es',
+  'pt',
+  'de',
+  'ko',
+  'ja',
+] as const;
+
+export const PHRASE_TABLES: Record<PhraseLocaleCode, Record<string, string>> = {
+  vi: viPhrases,
+  ru: ruPhrases,
+  fr: frPhrases,
+  es: esPhrases,
+  pt: ptPhrases,
+  de: dePhrases,
+  ko: koPhrases,
+  ja: jaPhrases,
+};
+
+export function resolvePhrase(
+  lang: SupportedLanguageCode,
+  enText: string,
+  zhText: string,
+): string {
+  if (lang === 'en') return enText;
+  if (lang === 'zh') return zhText;
+  const table = PHRASE_TABLES[lang];
+  if (table && Object.prototype.hasOwnProperty.call(table, enText)) {
+    const translated = table[enText];
+    if (translated && translated.trim().length > 0) {
+      return translated;
+    }
+  }
+  return enText;
+}
 
 export const TRANSLATIONS: Record<SupportedLanguageCode, StageXTranslations> = {
   en: enTranslations,

@@ -6,6 +6,9 @@ import {
   getTranslations,
   getUiTranslations,
   interpolate,
+  PHRASE_LOCALE_CODES,
+  PHRASE_TABLES,
+  resolvePhrase,
   TRANSLATIONS,
 } from './translations';
 import { LANGUAGE_META } from './types';
@@ -165,3 +168,60 @@ test('mergeSharedClientPreferencesPatch enforces strict uiLanguage vs hudLanguag
   assert.equal(afterHudChange.hudLanguage, 'es');
 });
 
+test('PHRASE_TABLES cover all 8 non-EN/ZH locales with full key parity, non-empty strings, and matching placeholders', () => {
+  const expectedLocales = SUPPORTED_LANGUAGE_CODES.filter((c) => c !== 'en' && c !== 'zh');
+  assert.deepEqual([...PHRASE_LOCALE_CODES], expectedLocales);
+
+  const baselineKeys = Object.keys(PHRASE_TABLES[PHRASE_LOCALE_CODES[0]]).sort();
+  assert.ok(baselineKeys.length >= 1200, `Expected >= 1200 phrase keys, got ${baselineKeys.length}`);
+
+  const placeholderRegex = /\{[a-zA-Z0-9_]+\}/g;
+  const extractVars = (text: string) =>
+    Array.from(new Set(text.match(placeholderRegex) ?? [])).sort();
+
+  const expectedVarsByKey = new Map<string, string[]>(
+    baselineKeys.map((key) => [key, extractVars(key)]),
+  );
+
+  for (const code of PHRASE_LOCALE_CODES) {
+    const table = PHRASE_TABLES[code];
+    assert.ok(table, `Missing phrase table for ${code}`);
+    const keys = Object.keys(table).sort();
+    assert.deepEqual(
+      keys,
+      baselineKeys,
+      `Phrase key parity mismatch in locale "${code}" compared to "${PHRASE_LOCALE_CODES[0]}"`,
+    );
+
+    for (const key of keys) {
+      const value = table[key];
+      assert.equal(typeof value, 'string', `Expected string value for phrase "${key}" in ${code}`);
+      assert.ok(value.trim().length > 0, `Empty phrase translation for "${key}" in ${code}`);
+
+      const expectedVars = expectedVarsByKey.get(key) ?? [];
+      const actualVars = extractVars(value);
+      assert.deepEqual(
+        actualVars,
+        expectedVars,
+        `Placeholder mismatch for phrase "${key}" in ${code}: expected [${expectedVars.join(', ')}], got [${actualVars.join(', ')}]`,
+      );
+    }
+  }
+});
+
+test('resolvePhrase returns exact EN/ZH copy and localized strings for all 8 other locales', () => {
+  assert.equal(resolvePhrase('en', 'Country / Region', '国家/地区'), 'Country / Region');
+  assert.equal(resolvePhrase('zh', 'Country / Region', '国家/地区'), '国家/地区');
+  assert.equal(resolvePhrase('en', 'Taiwan, China', '中国台湾'), 'Taiwan, China');
+  assert.equal(resolvePhrase('zh', 'Taiwan, China', '中国台湾'), '中国台湾');
+
+  for (const code of PHRASE_LOCALE_CODES) {
+    const resolved = resolvePhrase(code, 'Country / Region', '国家/地区');
+    assert.equal(typeof resolved, 'string');
+    assert.ok(resolved.trim().length > 0, `Expected non-empty resolved phrase for ${code}`);
+    assert.notEqual(resolved, 'Country / Region', `Expected localized Country / Region phrase for ${code}`);
+    assert.notEqual(resolved, '国家/地区', `Expected non-ZH Country / Region phrase for ${code}`);
+  }
+
+  assert.equal(resolvePhrase('vi', 'Unknown phrase fallback key', '未知'), 'Unknown phrase fallback key');
+});
