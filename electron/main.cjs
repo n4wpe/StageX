@@ -656,6 +656,8 @@ function openHudOverlayWindow(routePath = '/hud?obs=true&overlay=true') {
       nodeIntegration: false,
       sandbox: false,
       backgroundThrottling: false,
+      paintWhenInitiallyHidden: false,
+      spellcheck: false,
     },
   });
 
@@ -695,10 +697,10 @@ function buildLocalGsiConfig(gsiUrl) {
     '"StageX CS2 Broadcast Integration"',
     '{',
     `  "uri" "${gsiUrl}"`,
-    '  "timeout" "1.0"',
-    '  "buffer" "0.0"',
-    '  "throttle" "0.0"',
-    '  "heartbeat" "10.0"',
+    '  "timeout" "5.0"',
+    '  "buffer" "0.05"',
+    '  "throttle" "0.05"',
+    '  "heartbeat" "5.0"',
     '  "auth"',
     '  {',
     '    "token" "stagexezreal"',

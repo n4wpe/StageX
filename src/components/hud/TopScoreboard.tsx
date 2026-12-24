@@ -1177,8 +1177,8 @@ export const TopScoreboard: React.FC<TopScoreboardProps> = ({
     setTrophyIconFailed(false);
   }, [branding.trophyIconUrl]);
 
-  const leftTeam = normalizedHud.teamA;
-  const rightTeam = normalizedHud.teamB;
+  const leftTeam = normalizedHud.leftTeam;
+  const rightTeam = normalizedHud.rightTeam;
 
   const leftFullName = resolveTeamFullName(leftTeam.meta);
   const rightFullName = resolveTeamFullName(rightTeam.meta);
@@ -1533,7 +1533,10 @@ export const TopScoreboard: React.FC<TopScoreboardProps> = ({
       }
     };
     syncBarDom();
-    return subscribeUnthrottledInterval(syncBarDom, 16);
+    const isOverlayMode =
+      typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).get('overlay') === 'true';
+    return subscribeUnthrottledInterval(syncBarDom, isOverlayMode ? 33 : 16);
   }, [isPlanted, isDefusing]);
 
   const isFreezetime = live.round.phase === 'freezetime';
@@ -1542,6 +1545,7 @@ export const TopScoreboard: React.FC<TopScoreboardProps> = ({
   // - Retract team long names -> team tags 5 seconds into the live round (LIVE_OPENING_WING_HOLD_MS)
   // - Expand team tags -> team long names 5 seconds into freezetime (FREEZETIME_OPENING_WING_DELAY_MS)
   const prevRoundPhaseRef = useRef(live.round.phase);
+  const prevMapPhaseRef = useRef(live.map.phase);
   const liveOpeningHoldCancelRef = useRef<(() => void) | null>(null);
   const freezetimeOpeningDelayCancelRef = useRef<(() => void) | null>(null);
   const [liveOpeningHoldActive, setLiveOpeningHoldActive] = useState(false);
@@ -1549,11 +1553,18 @@ export const TopScoreboard: React.FC<TopScoreboardProps> = ({
 
   useEffect(() => {
     const prevPhase = prevRoundPhaseRef.current;
+    const prevMapPhase = prevMapPhaseRef.current;
     const currentPhase = live.round.phase;
+    const currentMapPhase = live.map.phase;
+    prevMapPhaseRef.current = currentMapPhase;
     if (prevPhase === currentPhase) return;
     prevRoundPhaseRef.current = currentPhase;
 
-    if (currentPhase === 'freezetime' && (prevPhase === 'live' || prevPhase === 'over')) {
+    if (
+      currentPhase === 'freezetime' &&
+      (prevPhase === 'live' || prevPhase === 'over') &&
+      prevMapPhase !== 'warmup'
+    ) {
       if (
         overlayFlags.testRoundWinPreview ||
         overlayFlags.testMatchPausedPreview ||

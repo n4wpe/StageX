@@ -41,6 +41,7 @@ import {
   type SmartObserverTag,
 } from '../../utils/smartObserverEngine';
 import { clampHostTimescale, normalizeMapKey } from '../../utils/stagexLogic';
+import { ObsReplayAndCopilotPanel } from './ObsReplayAndCopilotPanel';
 
 const TAG_BADGE_STYLES: Record<SmartObserverTag, string> = {
   DEFUSING: 'bg-sky-100 text-sky-800 border-sky-300',
@@ -1706,6 +1707,9 @@ export function SmartObserverPanel({
           </section>
         </div>
       </div>
+
+      {/* Mobile OB Copilot (LAN QR) + OBS Studio Replay Buffer Instant Replay */}
+      <ObsReplayAndCopilotPanel onNavigate={onNavigate} />
 
       {/* Bottom Section: Live Command Console & NetCon Bridge Status */}
       <section className="bg-white shadow-sm border border-slate-200 rounded-xl p-5 space-y-4">

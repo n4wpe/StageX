@@ -124,6 +124,12 @@ export function HudCanvas({
     }),
     [hudTheme, hudFonts, hostTimescale],
   );
+  const isOverlayMode = useMemo(
+    () =>
+      typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).get('overlay') === 'true',
+    [],
+  );
   const displayedScene = sceneOverride ?? activeScene;
   const vetoReplayNonce = overlayFlags.vetoReplayNonce ?? 0;
   const isTransparentCenterScene =
@@ -165,13 +171,14 @@ export function HudCanvas({
   const isDemoModeActive =
     !isObsMode && demoCardsEnabled && normalizedHud.players1To10.length === 0;
 
+  const isLeftTeamAFor1v1 = normalizedHud.leftTeam === normalizedHud.teamA;
   const demoRosterFor1v1 = useMemo(() => {
     if (!isDemoModeActive) return null;
     return buildDemoHudRoster({
-      teamASide: normalizedHud.teamA.side,
-      teamBSide: normalizedHud.teamB.side,
-      teamAId: matchConfig.teamAId || undefined,
-      teamBId: matchConfig.teamBId || undefined,
+      teamASide: normalizedHud.leftTeam.side,
+      teamBSide: normalizedHud.rightTeam.side,
+      teamAId: (isLeftTeamAFor1v1 ? matchConfig.teamAId : matchConfig.teamBId) || undefined,
+      teamBId: (isLeftTeamAFor1v1 ? matchConfig.teamBId : matchConfig.teamAId) || undefined,
       configuredPlayers: players,
       focusedDemoSteamId: demoFocusedSteamId,
       demoFlashValue,
@@ -180,8 +187,9 @@ export function HudCanvas({
     });
   }, [
     isDemoModeActive,
-    normalizedHud.teamA.side,
-    normalizedHud.teamB.side,
+    isLeftTeamAFor1v1,
+    normalizedHud.leftTeam.side,
+    normalizedHud.rightTeam.side,
     normalizedHud.normalizedMapName,
     matchConfig.teamAId,
     matchConfig.teamBId,
@@ -195,10 +203,10 @@ export function HudCanvas({
 
   const effectiveLeftFor1v1 = demoRosterFor1v1
     ? demoRosterFor1v1.teamAPlayers
-    : normalizedHud.teamA.players;
+    : normalizedHud.leftTeam.players;
   const effectiveRightFor1v1 = demoRosterFor1v1
     ? demoRosterFor1v1.teamBPlayers
-    : normalizedHud.teamB.players;
+    : normalizedHud.rightTeam.players;
   const effectiveRoundPhaseFor1v1 = isDemoModeActive
     ? demoPhasePreview === 'freezetime'
       ? 'freezetime'
@@ -740,6 +748,7 @@ export function HudCanvas({
               <main
                 data-testid="obs-hud-canvas"
                 data-stagex-hud-canvas="true"
+                data-overlay-mode={isOverlayMode ? 'true' : 'false'}
                 data-stagex-hud-scale={String(adaptiveComponentScale)}
                 data-stagex-custom-fonts={hasCustomFonts ? 'true' : 'false'}
                 data-stagex-font-scaled={hasFontScales ? 'true' : 'false'}

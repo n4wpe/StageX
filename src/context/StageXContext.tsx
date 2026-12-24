@@ -50,6 +50,7 @@ import type {
   WebVetoRoomState,
 } from '../types/stagex';
 import type { DemoAnalysisProgress, DirectorTimeline } from '../types/directorTimeline';
+import type { ObsReplayStatus } from '../services/obsReplayClient';
 import {
   buildTournamentProfileSnapshot,
   cloneSnapshotDeep,
@@ -749,6 +750,8 @@ interface StageXContextValue extends StageXState {
   demoAnalysisProgress: DemoAnalysisProgress;
   setDirectorTimeline: React.Dispatch<React.SetStateAction<DirectorTimeline | null>>;
   setDemoAnalysisProgress: React.Dispatch<React.SetStateAction<DemoAnalysisProgress>>;
+  obsReplayStatus: ObsReplayStatus | null;
+  setObsReplayStatus: React.Dispatch<React.SetStateAction<ObsReplayStatus | null>>;
   setHudMode: (nextHudMode: HudMode) => Promise<void>;
   killfeedEvents: KillfeedEvent[];
   killfeedClockOffsetMs: number;
@@ -992,6 +995,7 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
     stageLabel: 'No .dem analysed · Live Reactive mode active',
     error: null,
   });
+  const [obsReplayStatus, setObsReplayStatus] = useState<ObsReplayStatus | null>(null);
   const [hudMode, setHudModeState] = useState<HudMode>(DEFAULT_HUD_MODE);
   const [killfeedEvents, setKillfeedEvents] = useState<KillfeedEvent[]>([]);
   const [killfeedClockOffsetMs, setKillfeedClockOffsetMs] = useState<number>(0);
@@ -1028,6 +1032,8 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
   const isHudReceiverRouteRef = useRef<boolean>(isHudReceiverRoute);
   isHudReceiverRouteRef.current = isHudReceiverRoute;
   const isRemoteSyncRef = useRef(false);
+  const localEditVersionRef = useRef<number>(0);
+  const lastPushedLocalEditVersionRef = useRef<number>(0);
   const pendingLocalPushRef = useRef(false);
   const serverFetchSucceededRef = useRef(false);
   const serverRevisionRef = useRef<number>(0);
@@ -1332,16 +1338,24 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
     setFixtures(snap.fixtures);
     setActiveFixtureId(snap.activeFixtureId);
     setMatchConfig(snap.matchConfig);
+    const incomingHalfKey = buildAutoSideSwapHalfKey(
+      prevLiveForTrackerRef.current.map.name || snap.matchConfig?.currentMapName,
+      snap.audioConfig?.halftimeFormat,
+      prevLiveForTrackerRef.current.map.round,
+      prevLiveForTrackerRef.current.map.ctScore,
+      prevLiveForTrackerRef.current.map.tScore,
+    );
     autoSideSwapTrackerRef.current = {
       ...autoSideSwapTrackerRef.current,
-      lastSwappedHalfKey: buildAutoSideSwapHalfKey(
-        prevLiveForTrackerRef.current.map.name || snap.matchConfig?.currentMapName,
-        snap.audioConfig?.halftimeFormat,
-        prevLiveForTrackerRef.current.map.round,
-        prevLiveForTrackerRef.current.map.ctScore,
-        prevLiveForTrackerRef.current.map.tScore,
-      ),
-      prevMapName: prevLiveForTrackerRef.current.map.name || snap.matchConfig?.currentMapName || '',
+      lastSwappedHalfKey: incomingHalfKey,
+      syncedSlotEvidenceHalfKey: incomingHalfKey,
+      prevMapName: (
+        prevLiveForTrackerRef.current.map.name ||
+        snap.matchConfig?.currentMapName ||
+        ''
+      )
+        .trim()
+        .toLowerCase(),
     };
     consecutiveWinTrackerRef.current = {
       ...consecutiveWinTrackerRef.current,
@@ -1399,7 +1413,25 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
 
     ch.onmessage = (ev: MessageEvent<{ type: string; payload: unknown }>) => {
       const { type, payload } = ev.data || {};
-      isRemoteSyncRef.current = true;
+      const isSnapshotSyncedBroadcast =
+        type === 'SCENE' ||
+        type === 'TOURNAMENT' ||
+        type === 'OVERLAYS' ||
+        type === 'BRANDING' ||
+        type === 'MATCH_CONFIG' ||
+        type === 'TEAMS' ||
+        type === 'PLAYERS' ||
+        type === 'FIXTURES' ||
+        type === 'ACTIVE_FIXTURE' ||
+        type === 'BREAK_TIMER' ||
+        type === 'AUTO_DIRECTOR' ||
+        type === 'SCENE_SETTINGS' ||
+        type === 'FIXTURES_SCENE' ||
+        type === 'AUDIO_CONFIG' ||
+        type === 'FULL_SNAPSHOT';
+      if (isSnapshotSyncedBroadcast) {
+        isRemoteSyncRef.current = true;
+      }
       if (type === 'SCENE') setActiveSceneState(sanitizeBroadcastScene(payload as string));
       else if (type === 'TOURNAMENT') setTournament(payload as TournamentConfig);
       else if (type === 'OVERLAYS') setOverlayFlags(payload as OverlayFlags);
@@ -1439,6 +1471,9 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
         const nextLive = payload as LiveGsiTelemetry;
         if (!nextLive || !nextLive.map || !nextLive.round) return;
         // Never allow a background tab's BroadcastChannel replay to overwrite fresh live Socket.io GSI
+        if (socketRef.current?.connected) {
+          return;
+        }
         const lastGsiMs = gsiLastPacketMsRef.current ?? 0;
         if (
           (isHudReceiverRouteRef.current || isObsMode) &&
@@ -1524,6 +1559,8 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
     (type: string, payload: unknown, options?: { skipLocalEditStamp?: boolean }) => {
       if (!options?.skipLocalEditStamp) {
         lastLocalEditAtMsRef.current = Date.now();
+        localEditVersionRef.current += 1;
+        isRemoteSyncRef.current = false;
       }
       channelRef.current?.postMessage({ type, payload });
     },
@@ -1577,11 +1614,23 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
         ...(overridePartial ?? {}),
       });
       broadcastSync('FULL_SNAPSHOT', snapshot);
+      const targetEditVersion = localEditVersionRef.current;
+      pendingLocalPushRef.current = true;
       inFlightSyncCountRef.current += 1;
       lastLocalEditAtMsRef.current = Date.now();
       try {
         const ok = await pushSnapshotToServer(snapshot);
-        pendingLocalPushRef.current = !ok;
+        if (ok) {
+          lastPushedLocalEditVersionRef.current = Math.max(
+            lastPushedLocalEditVersionRef.current,
+            targetEditVersion,
+          );
+          if (localEditVersionRef.current <= lastPushedLocalEditVersionRef.current) {
+            pendingLocalPushRef.current = false;
+          }
+        } else {
+          pendingLocalPushRef.current = true;
+        }
       } finally {
         inFlightSyncCountRef.current = Math.max(0, inFlightSyncCountRef.current - 1);
       }
@@ -1589,9 +1638,10 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
     [broadcastSync, pushSnapshotToServer],
   );
 
-  // Automatic consecutive round win streak & unassigned/halftime side binding
+  // Automatic consecutive round win streak & unassigned/halftime side binding (offline fallback only;
+  // when Socket.io is CONNECTED, server/gsi-server.ts is the single authoritative owner).
   useEffect(() => {
-    if (isHudReceiverRoute || isObsMode) {
+    if (socketStatus === 'CONNECTED' || isHudReceiverRoute || isObsMode) {
       return;
     }
 
@@ -1774,6 +1824,7 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
     matchConfig.teamBId,
     matchConfig.teamASide,
     audioConfig.halftimeFormat,
+    socketStatus,
     isHudReceiverRoute,
     isObsMode,
     broadcastSync,
@@ -2083,6 +2134,7 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
       auth: {
         role: isHudReceiverRouteRef.current ? 'hud' : 'operator',
         isObs: isObsMode,
+        gsiPayloadOnly: true,
       },
       transports: ['websocket', 'polling'],
       upgrade: true,
@@ -2235,31 +2287,89 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
       return true;
     };
 
+    const isOverlayMode =
+      typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).get('overlay') === 'true';
+    let lastCommittedTracker = roundDamageTrackerRef.current;
+    let lastCommittedLedger = liveLedgerRef.current;
+    let pendingWinStreaksCommit: { authA: number; authB: number } | null = null;
+    let pendingPlayerStatsPatchCommit: Record<string, ComputedGsiPlayerStats> | null = null;
+
     const flushPendingGsiCommit = () => {
       if (pendingGsiFlushCancel) {
         pendingGsiFlushCancel();
         pendingGsiFlushCancel = null;
       }
-      if (cancelled || !hasPendingGsiCommit) return;
+      if (cancelled) return;
+      const hadTelemetry = hasPendingGsiCommit;
+      const winStreaksToCommit = pendingWinStreaksCommit;
+      const playerStatsToCommit = pendingPlayerStatsPatchCommit;
+      if (!hadTelemetry && !winStreaksToCommit && !playerStatsToCommit) return;
+
       hasPendingGsiCommit = false;
+      pendingWinStreaksCommit = null;
+      pendingPlayerStatsPatchCommit = null;
       lastGsiCommitPerfMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
-      const nextLive = liveRef.current;
-      const nextTracker = roundDamageTrackerRef.current;
-      const nextLedger = liveLedgerRef.current;
-      const packetMs = pendingGsiPacketMs || Date.now();
 
-      // Mark prevLiveForTrackerRef before setLive so the fallback useEffect([live])
-      // does not schedule a redundant second full-HUD React render.
-      prevLiveForTrackerRef.current = nextLive;
+      if (hadTelemetry) {
+        const nextLive = liveRef.current;
+        const nextTracker = roundDamageTrackerRef.current;
+        const nextLedger = liveLedgerRef.current;
+        const packetMs = pendingGsiPacketMs || Date.now();
 
-      const isHudOrObs = isHudReceiverRouteRef.current || isObsMode;
-      if (!isHudOrObs || packetMs - lastGsiLastPacketStateMs >= 1000 || lastGsiLastPacketStateMs === 0) {
-        lastGsiLastPacketStateMs = packetMs;
-        setGsiLastPacketMs(packetMs);
+        // Mark prevLiveForTrackerRef before setLive so the fallback useEffect([live])
+        // does not schedule a redundant second full-HUD React render.
+        prevLiveForTrackerRef.current = nextLive;
+
+        const isHudOrObs = isHudReceiverRouteRef.current || isObsMode;
+        if (!isHudOrObs || packetMs - lastGsiLastPacketStateMs >= 1000 || lastGsiLastPacketStateMs === 0) {
+          lastGsiLastPacketStateMs = packetMs;
+          setGsiLastPacketMs(packetMs);
+        }
+        setLive(nextLive);
+        if (nextTracker !== lastCommittedTracker) {
+          lastCommittedTracker = nextTracker;
+          setRoundDamageTracker(nextTracker);
+        }
+        if (nextLedger !== lastCommittedLedger) {
+          lastCommittedLedger = nextLedger;
+          setLiveLedger(nextLedger);
+        }
       }
-      setLive(nextLive);
-      setRoundDamageTracker(nextTracker);
-      setLiveLedger(nextLedger);
+
+      if (winStreaksToCommit) {
+        const { authA, authB } = winStreaksToCommit;
+        setMatchConfig((curr) => {
+          if ((curr.teamAWinStreak ?? 0) === authA && (curr.teamBWinStreak ?? 0) === authB) {
+            return curr;
+          }
+          isRemoteSyncRef.current = true;
+          return {
+            ...curr,
+            teamAWinStreak: authA,
+            teamBWinStreak: authB,
+          };
+        });
+      }
+
+      if (playerStatsToCommit) {
+        setLatestGsiPlayerStats((prevStats) =>
+          areGsiPlayerStatsEqual(prevStats, playerStatsToCommit) ? prevStats : playerStatsToCommit,
+        );
+      }
+    };
+
+    const summarizeAliveAndHp = (playersList: LiveGsiTelemetry['players']): [number, number] => {
+      let alive = 0;
+      let hpSum = 0;
+      for (let i = 0; i < playersList.length; i += 1) {
+        const p = playersList[i];
+        if (p.hp > 0) {
+          alive += 1;
+          hpSum += p.hp;
+        }
+      }
+      return [alive, hpSum];
     };
 
     const enqueueGsiTelemetryUpdate = (
@@ -2284,6 +2394,9 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
       hasPendingGsiCommit = true;
       pendingGsiPacketMs = packetMs;
 
+      const [prevAlive, prevHpSum] = summarizeAliveAndHp(prev.players);
+      const [nextAlive, nextHpSum] = summarizeAliveAndHp(next.players);
+
       const isPriorityTransition =
         prev.round.phase !== next.round.phase ||
         prev.map.round !== next.map.round ||
@@ -2291,7 +2404,9 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
         prev.map.ctScore !== next.map.ctScore ||
         prev.map.tScore !== next.map.tScore ||
         prev.round.bombState !== next.round.bombState ||
-        prev.focusedSteamId64 !== next.focusedSteamId64;
+        prev.focusedSteamId64 !== next.focusedSteamId64 ||
+        prevAlive !== nextAlive ||
+        nextHpSum < prevHpSum;
 
       const isHudOrObs = isHudReceiverRouteRef.current || isObsMode;
       const isBackgroundDirector =
@@ -2299,7 +2414,9 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
         typeof document !== 'undefined' &&
         (document.visibilityState === 'hidden' ||
           (typeof document.hasFocus === 'function' && !document.hasFocus()));
-      const minCommitIntervalMs = isBackgroundDirector ? 200 : 16;
+      // Transparent software-composited Electron overlay coalesces non-priority ticks to ~20 Hz (50ms)
+      // while flushing kills, damage, focus switches, bomb & phase changes immediately at 0ms.
+      const minCommitIntervalMs = isBackgroundDirector ? 500 : isOverlayMode ? 50 : 16;
       const nowPerf = typeof performance !== 'undefined' ? performance.now() : Date.now();
       const elapsedMs = nowPerf - lastGsiCommitPerfMs;
 
@@ -2336,14 +2453,19 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
     };
 
     const passesClientRoundGuard = (raw: RawCs2GsiPayload, nowMs: number): boolean => {
-      if (!raw.map || !raw.round?.phase) return true;
+      if (!raw.map) return true;
+      const rawProviderTs = raw.provider?.timestamp;
+      const providerTimestamp =
+        typeof rawProviderTs === 'number' && Number.isFinite(rawProviderTs)
+          ? rawProviderTs
+          : undefined;
       const check = evaluateGsiRoundProgression(
         clientRoundRegressionGuard,
         {
           mapName: raw.map.name ?? '',
           mapPhase: raw.map.phase,
           round: typeof raw.map.round === 'number' ? raw.map.round : Number(raw.map.round ?? 0),
-          roundPhase: raw.round.phase,
+          roundPhase: raw.round?.phase ?? '',
           ctScore:
             typeof raw.map.team_ct?.score === 'number'
               ? raw.map.team_ct.score
@@ -2352,38 +2474,14 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
             typeof raw.map.team_t?.score === 'number'
               ? raw.map.team_t.score
               : Number(raw.map.team_t?.score ?? 0),
+          providerTimestamp,
+          phaseCountdownType: raw.phase_countdowns?.phase,
         },
         nowMs,
       );
       clientRoundRegressionGuard = check.nextState;
       return check.accepted;
     };
-
-    socket.on('gsi', (rawPayload: RawCs2GsiPayload) => {
-      if (cancelled || !rawPayload || typeof rawPayload !== 'object') return;
-      const sig = buildGsiPayloadSig(rawPayload);
-      const packetMs = Date.now();
-      if (!passesClientRoundGuard(rawPayload, packetMs)) {
-        return;
-      }
-      if (
-        sig &&
-        sig === lastImmediateGsiSig &&
-        packetMs - lastImmediateGsiAtMs < 40 &&
-        (liveRef.current.updatedAt ?? 0) > 0
-      ) {
-        return;
-      }
-      lastImmediateGsiSig = sig;
-      lastImmediateGsiAtMs = packetMs;
-      const prev = liveRef.current;
-      const parsed = parseRawGsiPayload(rawPayload, prev, packetMs);
-      const next: LiveGsiTelemetry =
-        parsed.round.hostTimescale === activeHostTimescaleLocal
-          ? parsed
-          : { ...parsed, round: { ...parsed.round, hostTimescale: activeHostTimescaleLocal } };
-      enqueueGsiTelemetryUpdate(prev, next, packetMs);
-    });
 
     socket.on(
       'gsi:payload',
@@ -2401,7 +2499,7 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
           roundWinnersByNumber?: Record<number, 'TeamA' | 'TeamB'>;
         };
       }) => {
-        if (!data?.payload) return;
+        if (cancelled || !data?.payload) return;
         let timescaleChanged = false;
         if (typeof data.hostTimescale === 'number' && Number.isFinite(data.hostTimescale)) {
           const clampedScale = clampHostTimescale(data.hostTimescale, 1);
@@ -2424,15 +2522,15 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
           return;
         }
 
-        const alreadyAppliedByImmediateGsi =
+        const isRapidDuplicate =
           !data.isCachedReplay &&
           Boolean(incomingSig) &&
           incomingSig === lastImmediateGsiSig &&
-          nowLocalMs - lastImmediateGsiAtMs < 350 &&
+          nowLocalMs - lastImmediateGsiAtMs < 40 &&
           (liveRef.current.updatedAt ?? 0) > 0;
 
         let next = liveRef.current;
-        if (!alreadyAppliedByImmediateGsi) {
+        if (!isRapidDuplicate) {
           if (!passesClientRoundGuard(data.payload, nowLocalMs)) {
             return;
           }
@@ -2477,37 +2575,45 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
               ? { roundWinnersByNumber: { ...data.winStreaks.roundWinnersByNumber } }
               : {}),
           };
-          setMatchConfig((curr) => {
-            if ((curr.teamAWinStreak ?? 0) === authA && (curr.teamBWinStreak ?? 0) === authB) {
-              return curr;
-            }
-            isRemoteSyncRef.current = true;
-            return {
-              ...curr,
-              teamAWinStreak: authA,
-              teamBWinStreak: authB,
-            };
-          });
+          pendingWinStreaksCommit = { authA, authB };
         }
         if (data.playerStatsPatch && typeof data.playerStatsPatch === 'object') {
-          const incomingStats = data.playerStatsPatch;
-          setLatestGsiPlayerStats((prevStats) =>
-            areGsiPlayerStatsEqual(prevStats, incomingStats) ? prevStats : incomingStats,
-          );
+          pendingPlayerStatsPatchCommit = data.playerStatsPatch;
+        }
+        // Flush secondary commits together with the throttled telemetry batch (never trigger extra
+        // unthrottled React context renders between overlay throttle ticks).
+        if ((pendingWinStreaksCommit || pendingPlayerStatsPatchCommit) && !hasPendingGsiCommit) {
+          if (!isOverlayMode) {
+            flushPendingGsiCommit();
+          } else if (!pendingGsiFlushCancel) {
+            const nowPerf = typeof performance !== 'undefined' ? performance.now() : Date.now();
+            const waitMs = Math.max(4, Math.ceil(50 - (nowPerf - lastGsiCommitPerfMs)));
+            if (waitMs <= 4) {
+              flushPendingGsiCommit();
+            } else {
+              pendingGsiFlushCancel = scheduleUnthrottledTimeout(flushPendingGsiCommit, waitMs);
+            }
+          }
         }
         if (!isHudReceiverRoute && !isObsMode) {
-          const entry =
-            data.debugEntry ??
-            buildGsiDebugEntry(
-              data.payload,
-              detectGsiGameVersion(data.payload, next.gameSource),
-              packetMs,
-            );
-          setGsiDebugLogs((prevLogs) => {
-            if (prevLogs[0]?.id === entry.id) return prevLogs;
-            return [entry, ...prevLogs].slice(0, 25);
-          });
-          broadcastSync('LIVE_TELEMETRY', next, { skipLocalEditStamp: true });
+          const isDirectorHidden =
+            typeof document !== 'undefined' && document.visibilityState === 'hidden';
+          if (!isDirectorHidden) {
+            const entry =
+              data.debugEntry ??
+              buildGsiDebugEntry(
+                data.payload,
+                detectGsiGameVersion(data.payload, next.gameSource),
+                packetMs,
+              );
+            setGsiDebugLogs((prevLogs) => {
+              if (prevLogs[0]?.id === entry.id) return prevLogs;
+              return [entry, ...prevLogs].slice(0, 25);
+            });
+          }
+          if (!socket.connected) {
+            broadcastSync('LIVE_TELEMETRY', next, { skipLocalEditStamp: true });
+          }
         }
       },
     );
@@ -2552,7 +2658,9 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
           typeof document !== 'undefined' ? document.activeElement?.tagName : undefined;
         const isTypingInInput = activeTag === 'INPUT' || activeTag === 'TEXTAREA';
         if (
+          pendingLocalPushRef.current ||
           inFlightSyncCountRef.current > 0 ||
+          localEditVersionRef.current > lastPushedLocalEditVersionRef.current ||
           Date.now() - lastLocalEditAtMsRef.current < 2500 ||
           isTypingInInput
         ) {
@@ -2611,10 +2719,10 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
 
     socket.on('stagex:audio_command', (cmd: BroadcastAudioCommand) => {
       if (cancelled || !cmd || typeof cmd.type !== 'string') return;
-      isRemoteSyncRef.current = true;
       setLastAudioCommand(cmd);
 
       if (cmd.type === 'PLAY_TRACK' && cmd.trackId) {
+        isRemoteSyncRef.current = true;
         setAudioConfig((prev) => ({
           ...prev,
           activeCategory: cmd.category ?? prev.activeCategory,
@@ -2665,6 +2773,11 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
     socket.on('director:demo_progress', (progress: DemoAnalysisProgress) => {
       if (cancelled || !progress || typeof progress !== 'object') return;
       setDemoAnalysisProgress(progress);
+    });
+
+    socket.on('stagex:obs_replay_status', (status: ObsReplayStatus) => {
+      if (cancelled || !status || typeof status !== 'object') return;
+      setObsReplayStatus(status);
     });
 
     socket.on(
@@ -2787,13 +2900,23 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
     if (isHudReceiverRoute || isObsMode) return;
     if (!isServerHydrated || !hasCompletedInitialServerFetch) return;
     if (!serverFetchSucceededRef.current) return;
-    if (isRemoteSyncRef.current) {
+    const hasUnpushedLocalEdit =
+      localEditVersionRef.current > lastPushedLocalEditVersionRef.current;
+    if (isRemoteSyncRef.current && !hasUnpushedLocalEdit) {
       isRemoteSyncRef.current = false;
       return;
     }
+    if (!hasUnpushedLocalEdit && !pendingLocalPushRef.current) {
+      return;
+    }
+    isRemoteSyncRef.current = false;
 
+    const targetEditVersion = localEditVersionRef.current;
     pendingLocalPushRef.current = true;
     const timer = window.setTimeout(() => {
+      if (targetEditVersion <= lastPushedLocalEditVersionRef.current && !pendingLocalPushRef.current) {
+        return;
+      }
       const snapshot = buildExportTournamentDb({
         tournament,
         teams,
@@ -2815,7 +2938,15 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
       lastLocalEditAtMsRef.current = Date.now();
       void pushSnapshotToServer(snapshot)
         .then((ok) => {
-          if (ok) pendingLocalPushRef.current = false;
+          if (ok) {
+            lastPushedLocalEditVersionRef.current = Math.max(
+              lastPushedLocalEditVersionRef.current,
+              targetEditVersion,
+            );
+            if (localEditVersionRef.current <= lastPushedLocalEditVersionRef.current) {
+              pendingLocalPushRef.current = false;
+            }
+          }
         })
         .finally(() => {
           inFlightSyncCountRef.current = Math.max(0, inFlightSyncCountRef.current - 1);
@@ -3094,17 +3225,22 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
   // Player CRUD (auto-merges profiles that share a SteamID64 or normalized name)
   const upsertPlayer = useCallback(
     (player: PlayerMetadata, previousSteamId64?: string) => {
-      let resolvedMergedPlayer = player;
-      setPlayers((prev) => {
-        const { nextPlayers, mergedPlayer } = upsertPlayerWithNameMerge(
-          prev,
-          player,
-          previousSteamId64,
-        );
-        resolvedMergedPlayer = mergedPlayer;
-        broadcastSync('PLAYERS', nextPlayers);
-        return nextPlayers;
-      });
+      const currentPlayers = snapshotStateRef.current.players;
+      const { nextPlayers, mergedPlayer } = upsertPlayerWithNameMerge(
+        currentPlayers,
+        player,
+        previousSteamId64,
+      );
+      snapshotStateRef.current = {
+        ...snapshotStateRef.current,
+        players: nextPlayers,
+      };
+      setPlayers(nextPlayers);
+      if (!isObsMode) {
+        saveToStorage(STORAGE_KEYS.PLAYERS, nextPlayers);
+      }
+      broadcastSync('PLAYERS', nextPlayers);
+      void syncSnapshotNow({ players: nextPlayers });
 
       const matchId = previousSteamId64 ?? player.steamId64;
       setLive((prev) => ({
@@ -3113,30 +3249,39 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
           lp.steamId64 === matchId
             ? {
                 ...lp,
-                steamId64: resolvedMergedPlayer.steamId64,
-                name: resolvedMergedPlayer.alias,
+                steamId64: mergedPlayer.steamId64,
+                name: mergedPlayer.alias,
               }
             : lp,
         ),
         focusedSteamId64:
           prev.focusedSteamId64 === matchId
-            ? resolvedMergedPlayer.steamId64
+            ? mergedPlayer.steamId64
             : prev.focusedSteamId64,
       }));
     },
-    [broadcastSync],
+    [broadcastSync, isObsMode, syncSnapshotNow],
   );
 
   const upsertPlayersBatch = useCallback(
     (incomingPlayers: PlayerMetadata[]) => {
       if (incomingPlayers.length === 0) return;
-      setPlayers((prev) => {
-        const next = upsertPlayersBatchWithNameMerge(prev, incomingPlayers);
-        broadcastSync('PLAYERS', next);
-        return next;
-      });
+      const next = upsertPlayersBatchWithNameMerge(
+        snapshotStateRef.current.players,
+        incomingPlayers,
+      );
+      snapshotStateRef.current = {
+        ...snapshotStateRef.current,
+        players: next,
+      };
+      setPlayers(next);
+      if (!isObsMode) {
+        saveToStorage(STORAGE_KEYS.PLAYERS, next);
+      }
+      broadcastSync('PLAYERS', next);
+      void syncSnapshotNow({ players: next });
     },
-    [broadcastSync],
+    [broadcastSync, isObsMode, syncSnapshotNow],
   );
 
   const importCsvRoster = useCallback(
@@ -3198,19 +3343,33 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
 
   const deletePlayer = useCallback(
     (steamId64: string) => {
-      setPlayers((prev) => {
-        const next = prev.filter((p) => p.steamId64 !== steamId64);
-        broadcastSync('PLAYERS', next);
-        return next;
-      });
+      const next = snapshotStateRef.current.players.filter((p) => p.steamId64 !== steamId64);
+      snapshotStateRef.current = {
+        ...snapshotStateRef.current,
+        players: next,
+      };
+      setPlayers(next);
+      if (!isObsMode) {
+        saveToStorage(STORAGE_KEYS.PLAYERS, next);
+      }
+      broadcastSync('PLAYERS', next);
+      void syncSnapshotNow({ players: next });
     },
-    [broadcastSync],
+    [broadcastSync, isObsMode, syncSnapshotNow],
   );
 
   const clearAllPlayers = useCallback(() => {
+    snapshotStateRef.current = {
+      ...snapshotStateRef.current,
+      players: [],
+    };
     setPlayers([]);
+    if (!isObsMode) {
+      saveToStorage(STORAGE_KEYS.PLAYERS, []);
+    }
     broadcastSync('PLAYERS', []);
-  }, [broadcastSync]);
+    void syncSnapshotNow({ players: [] });
+  }, [broadcastSync, isObsMode, syncSnapshotNow]);
 
   // Fixture CRUD & One-Click Activation
   const upsertFixture = useCallback(
@@ -3476,24 +3635,46 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
 
   const swapSides = useCallback(() => {
     const activeLive = prevLiveForTrackerRef.current;
+    const activeMapName = (
+      activeLive.map.name ||
+      snapshotStateRef.current.matchConfig?.currentMapName ||
+      'default'
+    )
+      .trim()
+      .toLowerCase();
+    const manualHalfKey = buildAutoSideSwapHalfKey(
+      activeMapName,
+      audioConfig.halftimeFormat,
+      activeLive.map.round,
+      activeLive.map.ctScore,
+      activeLive.map.tScore,
+    );
     autoSideSwapTrackerRef.current = {
       ...autoSideSwapTrackerRef.current,
-      lastSwappedHalfKey: buildAutoSideSwapHalfKey(
-        activeLive.map.name,
-        audioConfig.halftimeFormat,
-        activeLive.map.round,
-        activeLive.map.ctScore,
-        activeLive.map.tScore,
-      ),
-      prevMapName: activeLive.map.name,
+      lastSwappedHalfKey: manualHalfKey,
+      syncedSlotEvidenceHalfKey: manualHalfKey,
+      manualLockedHalfKey: manualHalfKey,
+      prevMapName: activeMapName,
+      prevEffectiveRound:
+        activeLive.map.round > 0
+          ? activeLive.map.round
+          : activeLive.map.ctScore + activeLive.map.tScore,
+      prevMapPhase: activeLive.map.phase ?? autoSideSwapTrackerRef.current.prevMapPhase,
     };
-    setMatchConfig((prev) => {
-      const nextSide: TeamSide = prev.teamASide === 'CT' ? 'T' : 'CT';
-      const next = { ...prev, teamASide: nextSide };
-      broadcastSync('MATCH_CONFIG', next);
-      return next;
-    });
-  }, [audioConfig.halftimeFormat, broadcastSync]);
+    const currConfig = snapshotStateRef.current.matchConfig;
+    const nextSide: TeamSide = currConfig.teamASide === 'CT' ? 'T' : 'CT';
+    const nextMatchConfig: MatchConfig = { ...currConfig, teamASide: nextSide };
+    snapshotStateRef.current = {
+      ...snapshotStateRef.current,
+      matchConfig: nextMatchConfig,
+    };
+    setMatchConfig(nextMatchConfig);
+    if (!isObsMode) {
+      saveToStorage(STORAGE_KEYS.MATCH_CONFIG, nextMatchConfig);
+    }
+    broadcastSync('MATCH_CONFIG', nextMatchConfig);
+    void syncSnapshotNow({ matchConfig: nextMatchConfig });
+  }, [audioConfig.halftimeFormat, broadcastSync, isObsMode, syncSnapshotNow]);
 
   const updateVetoStep = useCallback(
     (stepId: string, patch: Partial<VetoStep>) => {
@@ -7367,6 +7548,8 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
     demoAnalysisProgress,
     setDirectorTimeline,
     setDemoAnalysisProgress,
+    obsReplayStatus,
+    setObsReplayStatus,
     setHudMode,
     killfeedEvents,
     killfeedClockOffsetMs,

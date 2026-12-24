@@ -59,7 +59,7 @@ export function TournamentPage() {
     tournamentProfiles,
     activeProfileId,
   } = useStageX();
-  const { ui } = useUiTranslation();
+  const { ui, tr } = useUiTranslation();
 
   const [activeDeck, setActiveDeck] = usePersistedSubTab<TournamentDeckId>(
     'tournament',
@@ -267,7 +267,7 @@ export function TournamentPage() {
                 data-testid="tournament-unsaved-badge"
                 className="text-xs font-semibold text-[#B45309] whitespace-nowrap shrink-0"
               >
-                Unsaved
+                {tr('Unsaved', '未保存')}
               </span>
             )}
             {saveFeedback === 'SAVED' && (
@@ -302,7 +302,8 @@ export function TournamentPage() {
             </h1>
             <span className="font-mono-tabular text-xs text-[#475569]">
               {activeProfile ? `${activeProfile.name} · ` : ''}
-              {TOURNAMENT_FORMAT_LABELS[tournament.format]} · {tournament.groups.length} Groups · {teams.length} Teams
+              {TOURNAMENT_FORMAT_LABELS[tournament.format]} · {tournament.groups.length}{' '}
+              {tr('Groups', '个小组')} · {teams.length} {tr('Teams', '支战队')}
             </span>
           </div>
           {blueprintNotice && (
@@ -330,7 +331,14 @@ export function TournamentPage() {
           >
             <Trophy className="w-4 h-4 text-[#D97706] shrink-0" />
             <span>
-              <strong className="text-[#0F172A]">No tournaments created yet</strong> — enter a tournament name and configure your format below to get started.
+              <strong className="text-[#0F172A]">
+                {tr('No tournaments created yet', '尚未创建赛事')}
+              </strong>{' '}
+              —{' '}
+              {tr(
+                'enter a tournament name and configure your format below to get started.',
+                '请在下方填写赛事名称并配置赛制以开始。',
+              )}
             </span>
           </div>
         )}
@@ -347,7 +355,7 @@ export function TournamentPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div className="sm:col-span-2">
                   <label htmlFor="tourn-name" className="block text-xs font-medium text-[#475569] mb-1">
-                    Tournament Name
+                    {tr('Tournament Name', '赛事名称')}
                   </label>
                   <DraftInput
                     id="tourn-name"
@@ -360,7 +368,7 @@ export function TournamentPage() {
 
                 <div>
                   <label htmlFor="tourn-season" className="block text-xs font-medium text-[#475569] mb-1">
-                    Season / Edition
+                    {tr('Season / Edition', '赛季 / 届次')}
                   </label>
                   <DraftInput
                     id="tourn-season"
@@ -373,7 +381,7 @@ export function TournamentPage() {
 
                 <div>
                   <label htmlFor="tourn-location" className="block text-xs font-medium text-[#475569] mb-1">
-                    Location / Region
+                    {tr('Location / Region', '举办地 / 赛区')}
                   </label>
                   <DraftInput
                     id="tourn-location"
@@ -386,7 +394,7 @@ export function TournamentPage() {
 
                 <div>
                   <label htmlFor="tourn-prize" className="block text-xs font-medium text-[#475569] mb-1">
-                    Prize Pool
+                    {tr('Prize Pool', '总奖金池')}
                   </label>
                   <DraftInput
                     id="tourn-prize"
@@ -399,12 +407,12 @@ export function TournamentPage() {
 
                 <div>
                   <label htmlFor="tourn-dates" className="block text-xs font-medium text-[#475569] mb-1">
-                    Event Dates
+                    {tr('Event Dates', '比赛日期')}
                   </label>
                   <DraftInput
                     id="tourn-dates"
                     type="text"
-                    placeholder="e.g. NOV 14 – NOV 24, 2026"
+                    placeholder={tr('e.g. NOV 14 – NOV 24, 2026', '例如：2026年11月14日 – 11月24日')}
                     value={tournament.dates ?? ''}
                     onValueChange={(val) => markDirtyUpdateTournament({ dates: val })}
                     className="w-full px-3.5 py-2 bg-white border border-slate-300 rounded-lg text-sm text-[#0F172A] focus:outline-none focus:border-[#0284C7]"
@@ -413,7 +421,7 @@ export function TournamentPage() {
 
                 <div>
                   <label htmlFor="tourn-format" className="block text-xs font-medium text-[#475569] mb-1">
-                    Tournament Format
+                    {tr('Tournament Format', '赛事赛制')}
                   </label>
                   <select
                     id="tourn-format"
@@ -431,12 +439,15 @@ export function TournamentPage() {
 
                 <div className="sm:col-span-2">
                   <label htmlFor="tourn-advancement" className="block text-xs font-medium text-[#475569] mb-1">
-                    Advancement Rule Summary
+                    {tr('Advancement Rule Summary', '晋级规则说明')}
                   </label>
                   <DraftInput
                     id="tourn-advancement"
                     type="text"
-                    placeholder="e.g. Top 2 from each group advance to Single-Elimination Playoffs"
+                    placeholder={tr(
+                      'e.g. Top 2 from each group advance to Single-Elimination Playoffs',
+                      '例如：每组前 2 名晋级单败淘汰赛',
+                    )}
                     value={tournament.advancementRuleText}
                     onValueChange={(val) => markDirtyUpdateTournament({ advancementRuleText: val })}
                     className="w-full px-3.5 py-2 bg-white border border-slate-300 rounded-lg text-sm text-[#0F172A] focus:outline-none focus:border-[#0284C7]"
@@ -456,7 +467,10 @@ export function TournamentPage() {
                   <div>
                     <h2 className="text-lg font-semibold text-[#0F172A]">{ui.tournament.mapPoolTitle}</h2>
                     <p className="text-xs text-[#475569]">
-                      Select up to 7 maps from the 11-map CS competitive pool. Syncs directly to Match &amp; Veto dropdowns.
+                      {tr(
+                        'Select up to 7 maps from the 11-map CS competitive pool. Syncs directly to Match & Veto dropdowns.',
+                        '从 11 张 CS 竞技地图中最多选择 7 张，将自动同步到对阵与地图 BP 下拉选项。',
+                      )}
                     </p>
                   </div>
                 </div>
@@ -469,13 +483,16 @@ export function TournamentPage() {
                         : 'bg-amber-50 border-amber-300 text-[#B45309]'
                     }`}
                   >
-                    {activeMapPool.length} / 7 MAPS SELECTED
+                    {tr(
+                      `${activeMapPool.length} / 7 MAPS SELECTED`,
+                      `已选 ${activeMapPool.length} / 7 张地图`,
+                    )}
                   </span>
                   <button
                     type="button"
                     data-testid="reset-default-7-maps-btn"
                     onClick={handleResetDefaultMapPool}
-                    title="Reset to default 7 Active Duty maps"
+                    title={tr('Reset to default 7 Active Duty maps', '重置为默认 7 张服役图池')}
                     className="p-1.5 rounded-lg bg-[#F8FAFC] hover:bg-slate-100 border border-slate-200 text-slate-700 hover:text-[#0F172A] transition-colors"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
@@ -525,7 +542,10 @@ export function TournamentPage() {
               <div>
                 <h2 className="text-lg font-semibold text-[#0F172A]">{ui.tournament.groupsTitle}</h2>
                 <p className="text-xs text-[#475569] mt-0.5">
-                  Create tournament groups and assign teams. Standings auto-calculate from completed Fixtures.
+                  {tr(
+                    'Create tournament groups and assign teams. Standings auto-calculate from completed Fixtures.',
+                    '创建赛事小组并分配战队，积分榜将根据已完成的赛程自动计算。',
+                  )}
                 </p>
               </div>
             </div>
@@ -538,7 +558,7 @@ export function TournamentPage() {
             >
               <div className="flex-1 min-w-[180px]">
                 <label htmlFor="new-group-name" className="block text-xs font-medium text-[#475569] mb-1">
-                  New Group Name
+                  {tr('New Group Name', '新小组名称')}
                 </label>
                 <input
                   id="new-group-name"
@@ -556,7 +576,7 @@ export function TournamentPage() {
 
               <div className="w-32">
                 <label htmlFor="new-group-adv" className="block text-xs font-medium text-[#475569] mb-1">
-                  Advance Top
+                  {tr('Advance Top', '晋级名额')}
                 </label>
                 <input
                   id="new-group-adv"
@@ -579,7 +599,7 @@ export function TournamentPage() {
                 className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#D97706] hover:bg-[#B45309] text-white text-xs font-bold transition-colors"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>Add Group</span>
+                <span>{tr('Add Group', '添加小组')}</span>
               </button>
             </form>
 
@@ -590,10 +610,13 @@ export function TournamentPage() {
               >
                 <Shield className="w-8 h-8 text-slate-500 mx-auto" />
                 <p className="text-sm font-medium text-slate-700">
-                  No tournament groups configured yet.
+                  {tr('No tournament groups configured yet.', '尚未配置任何赛事小组。')}
                 </p>
                 <p className="text-xs text-slate-500">
-                  Add Group A / Group B above, or use the AI Format Architect to auto-generate groups and fixtures.
+                  {tr(
+                    'Add Group A / Group B above, or use the AI Format Architect to auto-generate groups and fixtures.',
+                    '请在上方添加 A 组 / B 组，或使用 AI 赛制规划自动生成小组与赛程。',
+                  )}
                 </p>
               </div>
             ) : (
@@ -664,7 +687,7 @@ export function TournamentPage() {
                             className="px-2.5 py-1.5 bg-white shadow-sm border border-slate-300 rounded-md text-sm font-semibold text-[#0F172A] focus:outline-none focus:border-[#0284C7]"
                           />
                           <div className="flex items-center gap-1.5 text-xs text-[#475569]">
-                            <span>Advance Top</span>
+                            <span>{tr('Advance Top', '晋级前')}</span>
                             <input
                               type="number"
                               autoComplete="off"
@@ -697,11 +720,14 @@ export function TournamentPage() {
                       {/* Team Assignment Toggle Chips */}
                       <div>
                         <div className="text-[11px] font-medium text-[#475569] mb-2">
-                          Assign Teams to {group.name}:
+                          {tr(`Assign Teams to ${group.name}:`, `分配战队到 ${group.name}：`)}
                         </div>
                         {teams.length === 0 ? (
                           <div className="text-xs text-slate-500">
-                            No teams registered yet — add teams in the Teams tab first.
+                            {tr(
+                              'No teams registered yet — add teams in the Teams tab first.',
+                              '尚未登记战队 — 请先在“战队”页面添加战队。',
+                            )}
                           </div>
                         ) : (
                           <div className="flex flex-wrap gap-2">
@@ -734,23 +760,26 @@ export function TournamentPage() {
                         <div className="pt-2 border-t border-slate-200 overflow-x-auto space-y-2">
                           <div className="flex items-center justify-between text-[11px] text-[#475569]">
                             <span className="font-semibold uppercase tracking-wide">
-                              Standings (Auto from Match History / Fixtures + Manual Overrides)
+                              {tr(
+                                'Standings (Auto from Match History / Fixtures + Manual Overrides)',
+                                '积分榜（自动统计战绩与赛程，支持手动覆写）',
+                              )}
                             </span>
                             <span className="text-[10px] text-slate-500">
-                              Leave inputs blank to use auto values
+                              {tr('Leave inputs blank to use auto values', '留空即使用自动计算数值')}
                             </span>
                           </div>
                           <table className="w-full text-left border-collapse text-xs font-mono-tabular">
                             <thead>
                               <tr className="text-[10px] text-[#475569] uppercase border-b border-slate-200">
                                 <th className="py-1.5">#</th>
-                                <th className="py-1.5">Team</th>
-                                <th className="py-1.5 text-right">MP</th>
-                                <th className="py-1.5 text-right">W</th>
-                                <th className="py-1.5 text-right">L</th>
-                                <th className="py-1.5 text-right">DIFF</th>
-                                <th className="py-1.5 text-right">PTS</th>
-                                <th className="py-1.5 text-right">Override</th>
+                                <th className="py-1.5">{tr('Team', '战队')}</th>
+                                <th className="py-1.5 text-right">{tr('MP', '场次')}</th>
+                                <th className="py-1.5 text-right">{tr('W', '胜')}</th>
+                                <th className="py-1.5 text-right">{tr('L', '负')}</th>
+                                <th className="py-1.5 text-right">{tr('DIFF', '净胜')}</th>
+                                <th className="py-1.5 text-right">{tr('PTS', '积分')}</th>
+                                <th className="py-1.5 text-right">{tr('Override', '覆写')}</th>
                               </tr>
                             </thead>
                             <tbody>
@@ -822,10 +851,10 @@ export function TournamentPage() {
                                           onClick={() => clearTeamOverride(row.team.id)}
                                           className="px-2 py-0.5 rounded bg-slate-200 hover:bg-slate-300 text-[10px] font-sans font-semibold text-slate-700"
                                         >
-                                          Reset
+                                          {tr('Reset', '重置')}
                                         </button>
                                       ) : (
-                                        <span className="text-[10px] font-sans text-slate-400">Auto</span>
+                                        <span className="text-[10px] font-sans text-slate-400">{tr('Auto', '自动')}</span>
                                       )}
                                     </td>
                                   </tr>
@@ -846,18 +875,21 @@ export function TournamentPage() {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h3 className="text-sm font-bold text-[#0F172A] uppercase tracking-wider">
-                    Bracket Format &amp; Slot Overrides
+                    {tr('Bracket Format & Slot Overrides', '对阵图模式与手动覆写')}
                   </h3>
                   <p className="text-xs text-[#475569]">
-                    Choose GSL Group Bracket, 4-Team Single Elimination, or 8-Team Single Elimination. Auto-populates from match history &amp; fixtures, or override any slot manually.
+                    {tr(
+                      'Choose GSL Group Bracket, 4-Team Single Elimination, or 8-Team Single Elimination. Auto-populates from match history & fixtures, or override any slot manually.',
+                      '可选 GSL 小组双败、4 强单败或 8 强单败淘汰赛。自动从赛程和战绩填充，也可手动覆写任意席位。',
+                    )}
                   </p>
                 </div>
 
                 <div className="flex items-center gap-1.5 bg-[#F8FAFC] p-1 rounded-lg border border-slate-200">
                   {([
-                    { id: 'GSL', label: 'GSL Group Bracket' },
-                    { id: 'SINGLE_ELIM_4', label: 'Single Elim (4)' },
-                    { id: 'SINGLE_ELIM_8', label: 'Single Elim (8)' },
+                    { id: 'GSL', label: tr('GSL Group Bracket', 'GSL 小组赛') },
+                    { id: 'SINGLE_ELIM_4', label: tr('Single Elim (4)', '单败 4 强') },
+                    { id: 'SINGLE_ELIM_8', label: tr('Single Elim (8)', '单败 8 强') },
                   ] as const).map((mode) => (
                     <button
                       key={mode.id}
@@ -960,7 +992,10 @@ export function TournamentPage() {
                 if (editableSlots.length === 0) {
                   return (
                     <div className="p-4 rounded-lg bg-[#F8FAFC] border border-dashed border-slate-300 text-xs text-slate-500 text-center">
-                      Add a tournament group above to configure GSL Group Bracket slots.
+                      {tr(
+                        'Add a tournament group above to configure GSL Group Bracket slots.',
+                        '请先在上方添加赛事小组以配置 GSL 小组对阵席位。',
+                      )}
                     </div>
                   );
                 }
@@ -985,10 +1020,10 @@ export function TournamentPage() {
                                 onClick={() => resetBracketSlot(slot.slotKey)}
                                 className="px-2 py-0.5 rounded bg-slate-200 hover:bg-slate-300 text-[10px] font-semibold text-slate-700"
                               >
-                                Reset Auto
+                                {tr('Reset Auto', '恢复自动')}
                               </button>
                             ) : (
-                              <span className="text-[10px] text-slate-400">Auto</span>
+                              <span className="text-[10px] text-slate-400">{tr('Auto', '自动')}</span>
                             )}
                           </div>
 
@@ -1077,7 +1112,7 @@ export function TournamentPage() {
                           </div>
 
                           <div className="flex items-center justify-end gap-2">
-                            <span className="text-[10px] text-slate-500">Status:</span>
+                            <span className="text-[10px] text-slate-500">{tr('Status:', '状态：')}</span>
                             <select
                               aria-label={`${slot.title} Status`}
                               value={ov?.status ?? slot.status}
@@ -1088,9 +1123,9 @@ export function TournamentPage() {
                               }
                               className="px-2 py-0.5 bg-white border border-slate-300 rounded text-[11px] font-semibold text-[#0F172A]"
                             >
-                              <option value="SCHEDULED">SCHEDULED</option>
-                              <option value="LIVE">LIVE</option>
-                              <option value="COMPLETED">COMPLETED</option>
+                              <option value="SCHEDULED">{tr('SCHEDULED', '未开始')}</option>
+                              <option value="LIVE">{tr('LIVE', '进行中')}</option>
+                              <option value="COMPLETED">{tr('COMPLETED', '已结束')}</option>
                             </select>
                           </div>
                         </div>
@@ -1109,16 +1144,23 @@ export function TournamentPage() {
               <div className="flex items-center justify-between pb-4 border-b border-slate-200">
                 <div className="flex items-center gap-2">
                   <Cpu className="w-4 h-4 text-[#D97706]" />
-                  <h2 className="text-base font-bold text-[#0F172A] uppercase tracking-wider">Format Architect</h2>
+                  <h2 className="text-base font-bold text-[#0F172A] uppercase tracking-wider">
+                    {tr('Format Architect', 'AI 赛制规划')}
+                  </h2>
                 </div>
                 <span className="text-[11px] text-[#475569]">
-                  Describe your custom tournament structure using your registered teams.
+                  {tr(
+                    'Describe your custom tournament structure using your registered teams.',
+                    '用自然语言描述赛制需求，自动基于已登记战队生成分组与赛程。',
+                  )}
                 </span>
               </div>
 
               {/* Optional Gemini API Key Input */}
               <div className="py-2.5 border-b border-slate-200 space-y-1.5">
-                <div className="text-[10px] uppercase font-bold text-[#475569]">Gemini API Key (Optional):</div>
+                <div className="text-[10px] uppercase font-bold text-[#475569]">
+                  {tr('Gemini API Key (Optional):', 'Gemini API 密钥（可选）：')}
+                </div>
                 <div className="flex gap-2">
                   <input
                     type="password"
@@ -1126,7 +1168,10 @@ export function TournamentPage() {
                     spellCheck={false}
                     autoCorrect="off"
                     autoCapitalize="off"
-                    placeholder="AIzaSy... (leave blank for local fallback)"
+                    placeholder={tr(
+                      'AIzaSy... (leave blank for local fallback)',
+                      'AIzaSy...（留空则使用本地规划模板）',
+                    )}
                     value={apiKeyInput}
                     onChange={(e) => setApiKeyInput(e.target.value)}
                     className="flex-1 bg-[#F8FAFC] border border-slate-300 rounded px-2.5 py-1 text-xs text-[#0F172A]"
@@ -1136,7 +1181,7 @@ export function TournamentPage() {
                     onClick={handleSaveApiKey}
                     className="px-2.5 py-1 bg-[#D97706] hover:bg-[#B45309] text-white font-bold text-xs rounded transition-colors"
                   >
-                    Save
+                    {ui.common.save}
                   </button>
                 </div>
               </div>
@@ -1153,7 +1198,11 @@ export function TournamentPage() {
                     }`}
                   >
                     <div className="flex items-center justify-between text-[10px] text-[#475569] font-semibold uppercase">
-                      <span>{m.role === 'user' ? 'Tournament Operator' : 'AI Format Architect'}</span>
+                      <span>
+                        {m.role === 'user'
+                          ? tr('Tournament Operator', '赛事导播')
+                          : tr('AI Format Architect', 'AI 赛制规划师')}
+                      </span>
                     </div>
                     <div className="whitespace-pre-wrap leading-relaxed">{m.content}</div>
 
@@ -1162,10 +1211,11 @@ export function TournamentPage() {
                       <div className="mt-2 p-3 bg-emerald-50 border border-emerald-300 rounded-lg space-y-2.5">
                         <div className="flex items-center justify-between">
                           <span className="font-bold text-emerald-700 text-xs uppercase">
-                            Proposed Format: {m.blueprint.formatName}
+                            {tr('Proposed Format:', '推荐赛制：')} {m.blueprint.formatName}
                           </span>
                           <span className="text-[10px] px-2 py-0.5 bg-emerald-100 text-emerald-800 rounded">
-                            {m.blueprint.groups?.length || 0} Groups · {m.blueprint.fixtures?.length || 0} Matches
+                            {m.blueprint.groups?.length || 0} {tr('Groups', '组')} ·{' '}
+                            {m.blueprint.fixtures?.length || 0} {tr('Matches', '场对阵')}
                           </span>
                         </div>
                         <p className="text-[11px] text-slate-700">{m.blueprint.formatSummary}</p>
@@ -1175,7 +1225,7 @@ export function TournamentPage() {
                           className="w-full py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs uppercase rounded-lg transition-colors flex items-center justify-center gap-1.5"
                         >
                           <Check className="w-4 h-4" />
-                          <span>Apply Format to Tournament</span>
+                          <span>{tr('Apply Format to Tournament', '一键应用赛制到赛事')}</span>
                         </button>
                       </div>
                     )}
@@ -1184,7 +1234,7 @@ export function TournamentPage() {
                 {isGenerating && (
                   <div className="p-3 bg-[#F8FAFC] border border-slate-200 rounded-xl text-xs text-slate-700 flex items-center gap-2">
                     <Loader2 className="w-3.5 h-3.5 text-[#D97706] animate-spin shrink-0" />
-                    <span>Generating tournament brackets &amp; seeding...</span>
+                    <span>{tr('Generating tournament brackets & seeding...', '正在生成赛程对阵与种子分组...')}</span>
                   </div>
                 )}
               </div>
@@ -1197,7 +1247,7 @@ export function TournamentPage() {
                   spellCheck={false}
                   autoCorrect="off"
                   autoCapitalize="off"
-                  placeholder="Ask AI to design or modify format..."
+                  placeholder={tr('Ask AI to design or modify format...', '输入要求，让 AI 设计或修改赛制...')}
                   value={inputMessage}
                   onChange={(e) => setInputMessage(e.target.value)}
                   onKeyDown={(e) => {
@@ -1214,7 +1264,7 @@ export function TournamentPage() {
                   disabled={isGenerating || !inputMessage.trim()}
                   className="px-4 py-2 bg-[#D97706] hover:bg-[#B45309] disabled:opacity-50 text-white text-xs font-bold rounded-lg transition-colors"
                 >
-                  Send
+                  {tr('Send', '发送')}
                 </button>
               </div>
             </aside>

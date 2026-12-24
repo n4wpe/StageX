@@ -9,7 +9,10 @@ export type HotkeyActionId =
   | 'toggleAuto1v1'
   | 'cutToAir'
   | 'forceSyncObs'
-  | 'retriggerAllHud';
+  | 'retriggerAllHud'
+  | 'obsMarkHighlight'
+  | 'obsSaveReplay'
+  | 'obsPlayLastReplay';
 
 export type HotkeyCategory = 'MATCH' | 'HUD_VISIBILITY' | 'BROADCAST';
 
@@ -62,6 +65,30 @@ export const HOTKEY_ACTION_DEFS: ReadonlyArray<HotkeyActionDef> = [
     category: 'BROADCAST',
     defaultCombo: 'Alt+T',
     supportsGlobalDesktop: false,
+  },
+  {
+    id: 'obsMarkHighlight',
+    label: 'OBS Replay: Mark Highlight Start',
+    description: 'Tag the start of a highlight engagement before saving an OBS Replay Buffer clip.',
+    category: 'BROADCAST',
+    defaultCombo: 'Alt+Left',
+    supportsGlobalDesktop: true,
+  },
+  {
+    id: 'obsSaveReplay',
+    label: 'OBS Replay: Save Replay Clip',
+    description: 'Trigger OBS Studio SaveReplayBuffer to capture the current instant replay clip.',
+    category: 'BROADCAST',
+    defaultCombo: 'Alt+Right',
+    supportsGlobalDesktop: true,
+  },
+  {
+    id: 'obsPlayLastReplay',
+    label: 'OBS Replay: Play Last Replay',
+    description: 'Load the most recently saved replay clip into your OBS Media Source and switch to the Replay Scene.',
+    category: 'BROADCAST',
+    defaultCombo: 'Alt+P',
+    supportsGlobalDesktop: true,
   },
   {
     id: 'toggleScoreboard',

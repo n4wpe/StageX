@@ -46,7 +46,7 @@ export function LabelTeamStylesSection() {
     saveAllSettingsNow,
     socketUrl,
   } = useStageX();
-  const { ui } = useUiTranslation();
+  const { ui, tr } = useUiTranslation();
 
   const onFireFileInputRef = useRef<HTMLInputElement | null>(null);
   const [isFetchingOnFireYt, setIsFetchingOnFireYt] = useState(false);
@@ -178,14 +178,17 @@ export function LabelTeamStylesSection() {
             {ui.theme.identityTitle}
           </h2>
           <p className="text-xs text-[#475569] mt-0.5">
-            Configure tournament titles, stage subtitles, right-rail labels, B-roll credits, and active matchup logo backdrops.
+            {tr(
+              'Configure tournament titles, stage subtitles, right-rail labels, B-roll credits, and active matchup logo backdrops.',
+              '配置赛事标题、阶段副标题、右侧边栏标签、过场署名以及当前对阵战队徽标底色。',
+            )}
           </p>
         </div>
 
         <div className="flex items-center gap-2">
           {hasUnsaved && saveState !== 'SAVED' && (
             <span className="px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-300 text-xs font-semibold text-[#B45309]">
-              Unsaved Changes
+              {tr('Unsaved Changes', '有未保存更改')}
             </span>
           )}
           {saveState === 'SAVED' && (
@@ -210,7 +213,7 @@ export function LabelTeamStylesSection() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-start">
         <div>
           <label htmlFor="theme-brand-title" className="block text-xs font-medium text-[#475569] mb-1">
-            Tournament Title
+            {tr('Tournament Title', '赛事标题')}
           </label>
           <DraftInput
             id="theme-brand-title"
@@ -223,7 +226,7 @@ export function LabelTeamStylesSection() {
 
         <div>
           <label htmlFor="theme-brand-stage" className="block text-xs font-medium text-[#475569] mb-1">
-            Season / Stage Subtitle
+            {tr('Season / Stage Subtitle', '赛季 / 阶段副标题')}
           </label>
           <DraftInput
             id="theme-brand-stage"
@@ -236,7 +239,7 @@ export function LabelTeamStylesSection() {
 
         <div>
           <label htmlFor="theme-brand-sponsor" className="block text-xs font-medium text-[#475569] mb-1">
-            Sponsor Name
+            {tr('Sponsor Name', '赞助商名称')}
           </label>
           <DraftInput
             id="theme-brand-sponsor"
@@ -249,7 +252,7 @@ export function LabelTeamStylesSection() {
 
         <div>
           <label htmlFor="theme-brand-broll" className="block text-xs font-medium text-[#475569] mb-1">
-            B-Roll Credit Caption Overlay
+            {tr('B-Roll Credit Caption Overlay', '过场画面署名文字')}
           </label>
           <DraftInput
             id="theme-brand-broll"
@@ -262,7 +265,7 @@ export function LabelTeamStylesSection() {
 
         <div className="sm:col-span-2">
           <label htmlFor="theme-panel-season" className="block text-xs font-medium text-[#475569] mb-1">
-            Tourney Panel Season Label (Right Rail Top)
+            {tr('Tourney Panel Season Label (Right Rail Top)', '赛事面板赛季标签（右侧边栏顶部）')}
           </label>
           <DraftInput
             id="theme-panel-season"
@@ -277,7 +280,7 @@ export function LabelTeamStylesSection() {
 
         <div className="sm:col-span-2">
           <label htmlFor="theme-panel-title" className="block text-xs font-medium text-[#475569] mb-1">
-            Tourney Panel Tournament Label (Right Rail Middle)
+            {tr('Tourney Panel Tournament Label (Right Rail Middle)', '赛事面板名称标签（右侧边栏中部）')}
           </label>
           <DraftInput
             id="theme-panel-title"
@@ -296,13 +299,13 @@ export function LabelTeamStylesSection() {
         {[
           {
             key: 'teamA',
-            label: 'Team A Logo Accent Background & Tint',
+            label: tr('Team A Logo Accent Background & Tint', 'A 队徽标背景色与着色模式'),
             team: teams.find((t) => t.id === matchConfig.teamAId) ?? hydratedTeamA.meta,
             fallbackHex: '#00D2FF',
           },
           {
             key: 'teamB',
-            label: 'Team B Logo Accent Background & Tint',
+            label: tr('Team B Logo Accent Background & Tint', 'B 队徽标背景色与着色模式'),
             team: teams.find((t) => t.id === matchConfig.teamBId) ?? hydratedTeamB.meta,
             fallbackHex: '#FFB800',
           },
@@ -346,14 +349,14 @@ export function LabelTeamStylesSection() {
                   }}
                   className="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-slate-200 disabled:opacity-40 text-[10px] font-semibold uppercase tracking-wider text-slate-700 transition-colors cursor-pointer"
                 >
-                  Reset
+                  {tr('Reset', '重置')}
                 </button>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[11px] font-medium text-[#475569] mb-1">
-                    Team Logo Accent Background
+                    {tr('Team Logo Accent Background', '战队徽标底色')}
                   </label>
                   <div className="flex items-center gap-2">
                     <input
@@ -379,7 +382,7 @@ export function LabelTeamStylesSection() {
 
                 <div>
                   <label className="block text-[11px] font-medium text-[#475569] mb-1">
-                    Logo Tint Mode
+                    {tr('Logo Tint Mode', '徽标着色模式')}
                   </label>
                   <div className="grid grid-cols-3 gap-1">
                     {LOGO_COLOR_MODE_OPTIONS.map((opt) => {
@@ -403,7 +406,11 @@ export function LabelTeamStylesSection() {
                               : 'bg-white shadow-sm text-slate-700 hover:bg-slate-200 border border-slate-200'
                           }`}
                         >
-                          {opt.shortLabel}
+                          {opt.value === 'ORIGINAL'
+                            ? tr(opt.shortLabel, '原色')
+                            : opt.value === 'MONO_WHITE'
+                            ? tr(opt.shortLabel, '纯白')
+                            : tr(opt.shortLabel, '纯黑')}
                         </button>
                       );
                     })}
@@ -425,10 +432,13 @@ export function LabelTeamStylesSection() {
             <Flame className="h-4 w-4 text-[#D97706]" />
             <div>
               <h3 className="text-xs font-bold uppercase tracking-wider text-[#0F172A]">
-                Team Logo Header — ON FIRE Effect Video &amp; Chroma Key
+                {tr('Team Logo Header — ON FIRE Effect Video & Chroma Key', '顶部战队徽标 — 连胜烈焰特效视频与抠像')}
               </h3>
               <p className="text-[11px] text-[#475569]">
-                Loops behind the Team A / Team B logo on the Top Scoreboard whenever a team reaches a 5+ round win streak (or preview ON FIRE in Director).
+                {tr(
+                  'Loops behind the Team A / Team B logo on the Top Scoreboard whenever a team reaches a 5+ round win streak (or preview ON FIRE in Director).',
+                  '当任意战队达成 5+ 连胜（或在导播台预览连胜特效）时，将在顶部计分板战队徽标后方循环播放。',
+                )}
               </p>
             </div>
           </div>
@@ -440,7 +450,7 @@ export function LabelTeamStylesSection() {
                 : 'bg-amber-100/80 border-amber-300 text-amber-800'
             }`}
           >
-            {branding.onFireVideoUrl ? 'Video VFX Active' : 'SVG Flame Fallback'}
+            {branding.onFireVideoUrl ? tr('Video VFX Active', '视频特效已启用') : tr('SVG Flame Fallback', 'SVG 火焰备用')}
           </span>
         </div>
 
@@ -450,7 +460,7 @@ export function LabelTeamStylesSection() {
               htmlFor="theme-on-fire-youtube-url"
               className="block text-[11px] font-medium text-[#475569] mb-1"
             >
-              YouTube Green-Screen VFX Source URL
+              {tr('YouTube Green-Screen VFX Source URL', 'YouTube 绿幕特效源链接')}
             </label>
             <div className="flex items-center gap-2">
               <DraftInput
@@ -474,7 +484,7 @@ export function LabelTeamStylesSection() {
                 ) : (
                   <Download className="h-3.5 w-3.5" />
                 )}
-                <span>{isFetchingOnFireYt ? 'Fetching...' : 'Fetch YouTube VFX'}</span>
+                <span>{isFetchingOnFireYt ? tr('Fetching...', '获取中...') : tr('Fetch YouTube VFX', '抓取 YouTube 特效')}</span>
               </button>
             </div>
           </div>
@@ -484,7 +494,7 @@ export function LabelTeamStylesSection() {
               htmlFor="theme-on-fire-video-url"
               className="block text-[11px] font-medium text-[#475569] mb-1"
             >
-              Playable Local Video / GIF Asset (.mp4, .webm, .gif)
+              {tr('Playable Local Video / GIF Asset (.mp4, .webm, .gif)', '可播放本地视频 / GIF 素材（.mp4、.webm、.gif）')}
             </label>
             <div className="flex items-center gap-2">
               <DraftInput
@@ -528,17 +538,20 @@ export function LabelTeamStylesSection() {
                 ) : (
                   <Upload className="h-3.5 w-3.5" />
                 )}
-                <span>{isUploadingOnFireFile ? 'Uploading...' : 'Upload MP4'}</span>
+                <span>{isUploadingOnFireFile ? tr('Uploading...', '上传中...') : tr('Upload MP4', '上传 MP4')}</span>
               </button>
               {branding.onFireVideoUrl !== DEFAULT_ON_FIRE_VIDEO_URL && (
                 <button
                   type="button"
                   data-testid="theme-on-fire-clear-btn"
-                  title="Restore built-in firevfx.mp4 with #00A900 chroma key"
+                  title={tr('Restore built-in firevfx.mp4 with #00A900 chroma key', '恢复内置 firevfx.mp4 与 #00A900 绿幕抠像')}
                   onClick={() => {
                     setOnFireStatusMsg({
                       type: 'info',
-                      text: 'Restored built-in firevfx.mp4 with #00A900 green-screen chroma key.',
+                      text: tr(
+                        'Restored built-in firevfx.mp4 with #00A900 green-screen chroma key.',
+                        '已恢复内置 firevfx.mp4 及 #00A900 绿幕抠像配置。',
+                      ),
                     });
                     markDirtyBranding({
                       onFireVideoUrl: DEFAULT_ON_FIRE_VIDEO_URL,
@@ -557,7 +570,7 @@ export function LabelTeamStylesSection() {
 
         {branding.onFireVideoFileName && (
           <div className="text-[11px] text-[#475569]">
-            Active file:{' '}
+            {tr('Active file:', '当前素材：')}{' '}
             <span className="font-mono font-semibold text-[#0F172A]">
               {branding.onFireVideoFileName}
             </span>

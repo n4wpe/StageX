@@ -114,7 +114,7 @@ function MusicTrackRow({
   onMoveCategory,
   onRemove,
 }: MusicTrackRowProps) {
-  const { ui } = useUiTranslation();
+  const { ui, tr } = useUiTranslation();
   const initialName = track.trackName ?? track.title;
   const initialAuthor = track.trackAuthor ?? '';
   const [draftName, setDraftName] = useState(initialName);
@@ -238,8 +238,11 @@ function MusicTrackRow({
           onChange={(e) => onMoveCategory(track.id, e.target.value as MusicCategoryId)}
           title={
             isBuiltInTimeoutTrack(track)
-              ? 'Timeout music is reserved exclusively for tactical timeouts'
-              : 'Move track to another category'
+              ? tr(
+                  'Timeout music is reserved exclusively for tactical timeouts',
+                  '暂停音乐仅用于战术暂停',
+                )
+              : tr('Move track to another category', '移动曲目到其他分类')
           }
           className="px-2 py-1.5 bg-white border border-slate-300 rounded text-[11px] font-medium text-slate-700 focus:outline-none focus:border-[#0284C7] max-w-[136px] disabled:opacity-60 disabled:cursor-not-allowed"
         >
@@ -417,8 +420,33 @@ const SCENE_OPTIONS: Array<{
   },
 ];
 
+const SCENE_LABEL_ZH: Record<BroadcastScene, string> = {
+  IN_GAME_HUD: '游戏内 HUD',
+  STARTING_SOON: '即将开始 / 休息',
+  MAP_VETO: '地图 BP',
+  ANNOUNCEMENT: '公告板',
+  DYNAMIC_SCENE: '场景编辑器',
+  MATCHUP_VS: '对阵预告',
+  HALFTIME_SCORE: '半场比分',
+  FINAL_MAP_SCORE: '单图终局比分',
+  POST_MAP: '单图赛后',
+  SERIES_WINNER: '系列赛胜者',
+  CHAMPIONS: '总冠军！',
+  TOURNAMENT_MVP: '赛事 MVP',
+  POST_MATCH_MVP: '单场 MVP',
+  MATCH_SUMMARY: '比赛总结',
+  TOURNAMENT_INFO: '赛事信息',
+  STANDINGS_BRACKET: '积分榜与对阵图',
+  PLAYER_STATS: '选手数据',
+  TEAM_STATS: '战队数据',
+  PLAYER_COMPARISON: '选手对比',
+  MAP_COMPARISON: '地图对比',
+  FIXTURES: '赛程与对阵',
+  THANKS_FOR_WATCHING: '感谢收看',
+};
+
 export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDeckId }) {
-  const { ui } = useUiTranslation();
+  const { ui, tr } = useUiTranslation();
   const {
     activeScene,
     setActiveScene,
@@ -524,6 +552,8 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
   const canRetriggerMapVeto = previewScene === 'MAP_VETO' && activeScene === 'MAP_VETO';
   const stagedSceneOption = SCENE_OPTIONS.find((s) => s.id === previewScene) ?? SCENE_OPTIONS[0];
   const liveSceneOption = SCENE_OPTIONS.find((s) => s.id === activeScene) ?? SCENE_OPTIONS[0];
+  const getSceneLabel = (scene: (typeof SCENE_OPTIONS)[number]) =>
+    tr(scene.label, SCENE_LABEL_ZH[scene.id] ?? scene.label);
 
   const handleStageScene = (sceneId: BroadcastScene) => {
     setPreviewScene(sceneId);
@@ -914,14 +944,16 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-1">
-                      <span className="font-semibold text-xs text-[#0F172A] truncate">{scene.label}</span>
+                      <span className="font-semibold text-xs text-[#0F172A] truncate">
+                        {getSceneLabel(scene)}
+                      </span>
                       <div className="flex items-center gap-1 shrink-0">
                         {isStagedOnly && (
                           <span
                             data-testid={`badge-preview-${scene.id}`}
                             className="text-[10px] font-mono-tabular font-bold uppercase text-[#0284C7]"
                           >
-                            PRV
+                            {tr('PRV', '预览')}
                           </span>
                         )}
                         {isLive && (
@@ -929,7 +961,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                             data-testid={`badge-onair-${scene.id}`}
                             className="text-[10px] font-mono-tabular font-bold uppercase text-[#D97706]"
                           >
-                            AIR
+                            {tr('AIR', '播出')}
                           </span>
                         )}
                       </div>
@@ -956,15 +988,15 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
               <Radio className={`w-4 h-4 ${hasPendingChange || canRetriggerMapVeto ? 'text-white' : 'text-[#475569]'}`} />
               <span className="font-display text-sm font-bold tracking-wider uppercase">
                 {hasPendingChange
-                  ? `CUT TO AIR: ${stagedSceneOption.label.toUpperCase()}`
+                  ? `${tr('CUT TO AIR', '切换播出')}: ${getSceneLabel(stagedSceneOption).toUpperCase()}`
                   : canRetriggerMapVeto
-                  ? 'SHOW / START MAP VETO'
-                  : `ON AIR: ${liveSceneOption.label.toUpperCase()}`}
+                  ? tr('SHOW / START MAP VETO', '显示 / 启动地图 BP')
+                  : `${tr('ON AIR', '正在播出')}: ${getSceneLabel(liveSceneOption).toUpperCase()}`}
               </span>
             </div>
             {hasPendingChange && (
               <span className="hidden sm:inline-block text-[10px] font-mono-tabular font-bold uppercase opacity-75">
-                ENTER / SPACE
+                {tr('ENTER / SPACE', '回车 / 空格')}
               </span>
             )}
           </button>
@@ -980,10 +1012,18 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
               />
               <span className="font-medium">
                 {hasUploadedCustomStinger
-                  ? `Play uploaded stinger on cut (switch at ${normalizeStingerCutPointMs(
-                      audioConfig.stingerCutPointMs,
-                    )}ms)`
-                  : 'Play built-in broadcast stinger on cut (silent sweep · switch at 650ms)'}
+                  ? tr(
+                      `Play uploaded stinger on cut (switch at ${normalizeStingerCutPointMs(
+                        audioConfig.stingerCutPointMs,
+                      )}ms)`,
+                      `切场时播放已上传转场（${normalizeStingerCutPointMs(
+                        audioConfig.stingerCutPointMs,
+                      )}ms 处切换）`,
+                    )
+                  : tr(
+                      'Play built-in broadcast stinger on cut (silent sweep · switch at 650ms)',
+                      '切场时播放内置导播转场（静音扫光 · 650ms 处切换）',
+                    )}
               </span>
             </label>
           </div>
@@ -994,7 +1034,10 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-sm font-bold text-[#0F172A] uppercase tracking-wider">
-                Monitor · {monitorMode === 'PREVIEW' ? stagedSceneOption.label : liveSceneOption.label}
+                {tr('Monitor', '监看')} ·{' '}
+                {monitorMode === 'PREVIEW'
+                  ? getSceneLabel(stagedSceneOption)
+                  : getSceneLabel(liveSceneOption)}
               </h2>
             </div>
 
@@ -1009,7 +1052,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                     : 'text-[#475569] hover:text-[#0F172A]'
                 }`}
               >
-                Program
+                {tr('Program', '主播出')}
               </button>
               <button
                 type="button"
@@ -1021,7 +1064,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                     : 'text-[#475569] hover:text-[#0F172A]'
                 }`}
               >
-                Preview
+                {tr('Preview', '预监')}
               </button>
             </div>
           </div>
@@ -1126,10 +1169,10 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
           <div className="p-3 rounded-[10px] bg-[#F8FAFC] border border-slate-200 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <span className="block text-[11px] font-semibold text-[#475569] uppercase tracking-wider">
-                In-Game HUD Mode
+                {tr('In-Game HUD Mode', '游戏内 HUD 模式')}
               </span>
               <span className="text-[11px] font-mono-tabular font-semibold text-[#475569]">
-                {hudMode}
+                {hudMode === 'REPLAY' ? tr('REPLAY', '回放') : tr('LIVE', '直播')}
               </span>
             </div>
             <div className="grid grid-cols-2 gap-1.5">
@@ -1161,27 +1204,30 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
               </button>
             </div>
             <p className="text-[11px] text-slate-500 leading-snug">
-              Replay Mode shows Top Scoreboard (no tourney/match title panel, pip placeholder panel with no pips), Minimap (flushed top, no map info header), Players Alive panel, Focused Card (no sponsor bar), and compact Side Player Cards (no money row, ADR, or slot circles).
+              {tr(
+                'Replay Mode shows Top Scoreboard (no tourney/match title panel, pip placeholder panel with no pips), Minimap (flushed top, no map info header), Players Alive panel, Focused Card (no sponsor bar), and compact Side Player Cards (no money row, ADR, or slot circles).',
+                '回放模式会精简顶部记分牌（隐藏赛事/场次栏与胜场点）、贴顶雷达（无地图标题栏）、存活人数面板、焦点选手卡（无赞助栏）及精简侧边选手卡（隐藏经济行、ADR 与编号圆点）。',
+              )}
             </p>
           </div>
 
           <div className="p-3 rounded-[10px] bg-[#F8FAFC] border border-slate-200 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-[11px] font-semibold text-[#475569] uppercase tracking-wider">
-                Custom Killfeed Live Feed
+                {tr('Custom Killfeed Live Feed', '自定义击杀提示实时源')}
               </span>
               <span className="text-[11px] font-mono-tabular text-slate-600 tabular-nums">
-                {killfeedEvents.length} active ·{' '}
+                {tr(`${killfeedEvents.length} active`, `${killfeedEvents.length} 条显示中`)} ·{' '}
                 {killfeedStatus?.mirvConnected
-                  ? 'HLAE mirv WebSocket live'
+                  ? tr('HLAE mirv WebSocket live', 'HLAE mirv WebSocket 实时连接')
                   : killfeedStatus?.gsiLastRxAtMs &&
                     !killfeedStatus?.consoleLogWatching &&
                     !killfeedStatus?.netconConnected &&
                     !killfeedStatus?.serverLogLastRxAtMs
-                  ? 'GSI auto-feed active'
+                  ? tr('GSI auto-feed active', 'GSI 自动击杀源已启用')
                   : killfeedStatus?.hasActiveSource
-                  ? 'Killfeed feed connected'
-                  : 'Test / waiting for feed'}
+                  ? tr('Killfeed feed connected', '击杀数据源已连接')
+                  : tr('Test / waiting for feed', '测试 / 等待数据源')}
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
@@ -1191,7 +1237,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                 onClick={() => void triggerTestKillfeed('AWP_TRICKSHOT')}
                 className="px-2.5 py-1 rounded-[8px] bg-[#0284C7] hover:bg-[#0369A1] text-white text-[11px] font-bold transition-colors cursor-pointer"
               >
-                Test Kill
+                {tr('Test Kill', '测试击杀')}
               </button>
               <button
                 type="button"
@@ -1199,7 +1245,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                 onClick={() => void triggerTestKillfeed('RIFLE_HEADSHOT')}
                 className="px-2.5 py-1 rounded-[8px] bg-white hover:bg-slate-100 border border-slate-200 text-[#0F172A] text-[11px] font-semibold transition-colors cursor-pointer"
               >
-                Test Rifle HS
+                {tr('Test Rifle HS', '测试步枪爆头')}
               </button>
               <button
                 type="button"
@@ -1207,11 +1253,14 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                 onClick={() => void clearKillfeed()}
                 className="px-2.5 py-1 rounded-[8px] bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 text-[11px] font-semibold transition-colors cursor-pointer"
               >
-                Clear Feed
+                {tr('Clear Feed', '清空提示')}
               </button>
             </div>
             <p className="text-[11px] text-slate-500 leading-snug">
-              Supports HLAE WebSocket (<code className="font-mono text-[#0F172A]">ws://127.0.0.1:3001/mirv</code>), automatic GSI kill diffing, <code className="font-mono text-[#0F172A]">-condebug</code> logs, NetCon, or server HTTP logs with <code className="font-mono text-[#0F172A]">cl_drawhud 0</code> / <code className="font-mono text-[#0F172A]">cl_drawhud_force_deathnotices -1</code>. For native fallback, use <code className="font-mono text-[#0F172A]">cl_draw_only_deathnotices 1</code> with Killfeed OFF.
+              {tr(
+                'Supports HLAE WebSocket (ws://127.0.0.1:3001/mirv), automatic GSI kill diffing, -condebug logs, NetCon, or server HTTP logs with cl_drawhud 0 / cl_drawhud_force_deathnotices -1. For native fallback, use cl_draw_only_deathnotices 1 with Killfeed OFF.',
+                '支持 HLAE WebSocket（ws://127.0.0.1:3001/mirv）、GSI 自动击杀识别、-condebug 日志、NetCon 或服务端 HTTP 日志（配合 cl_drawhud 0 / cl_drawhud_force_deathnotices -1）。如需使用游戏原生击杀提示，请关闭自定义击杀并设置 cl_draw_only_deathnotices 1。',
+              )}
             </p>
           </div>
 
@@ -1219,13 +1268,13 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
             {/* Minimap Mode */}
             <div className="p-3 rounded-[10px] bg-[#F8FAFC] border border-slate-200 space-y-2">
               <span className="block text-[11px] font-semibold text-[#475569] uppercase tracking-wider">
-                Minimap Mode
+                {tr('Minimap Mode', '小地图模式')}
               </span>
               <div className="grid grid-cols-2 gap-1.5">
                 {(
                   [
-                    { id: 'CUSTOM', label: 'Custom Radar' },
-                    { id: 'CUTOUT', label: 'OBS Cutout' },
+                    { id: 'CUSTOM', label: tr('Custom Radar', '自定义雷达') },
+                    { id: 'CUTOUT', label: tr('OBS Cutout', 'OBS 镂空') },
                   ] as const
                 ).map((opt) => {
                   const isSelected = (overlayFlags.minimapMode ?? 'CUSTOM') === opt.id;
@@ -1254,14 +1303,14 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
               className="p-3 rounded-[10px] bg-[#F8FAFC] border border-slate-200 space-y-2"
             >
               <span className="block text-[11px] font-semibold text-[#475569] uppercase tracking-wider">
-                Standby / Break Preset
+                {tr('Standby / Break Preset', '待机 / 休息预设')}
               </span>
               <div className="grid grid-cols-3 gap-1.5">
                 {(
                   [
-                    { id: 'START', label: 'Starting Soon' },
-                    { id: 'BREAK', label: 'Intermission' },
-                    { id: 'TECH_BREAK', label: 'Tech Break' },
+                    { id: 'START', label: tr('Starting Soon', '即将开始') },
+                    { id: 'BREAK', label: tr('Intermission', '中场休息') },
+                    { id: 'TECH_BREAK', label: tr('Tech Break', '技术暂停') },
                   ] as const
                 ).map((modeOpt) => {
                   const isSelected = (breakTimer.sceneMode ?? 'START') === modeOpt.id;
@@ -1289,17 +1338,20 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
             <div className="sm:col-span-2 p-3 rounded-[10px] bg-[#F8FAFC] border border-slate-200 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="block text-[11px] font-semibold text-[#475569] uppercase tracking-wider">
-                  Player Avatar Placeholder
+                  {tr('Player Avatar Placeholder', '选手头像占位图')}
                 </span>
                 <span className="text-[11px] text-slate-500">
-                  Shown on player cards when no uploaded player avatar is set
+                  {tr(
+                    'Shown on player cards when no uploaded player avatar is set',
+                    '未上传选手头像时显示在选手卡片上',
+                  )}
                 </span>
               </div>
               <div className="grid grid-cols-2 gap-1.5">
                 {(
                   [
-                    { id: 'SILHOUETTE', label: 'Silhouette' },
-                    { id: 'TEAM_LOGO', label: 'Team Logo (Primary Accent)' },
+                    { id: 'SILHOUETTE', label: tr('Silhouette', '剪影') },
+                    { id: 'TEAM_LOGO', label: tr('Team Logo (Primary Accent)', '战队 Logo（主题主色）') },
                   ] as const
                 ).map((opt) => {
                   const isSelected =
@@ -1327,18 +1379,21 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
             <div className="sm:col-span-2 p-3 rounded-[10px] bg-[#F8FAFC] border border-slate-200 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="block text-[11px] font-semibold text-[#475569] uppercase tracking-wider">
-                  Cam Placeholder Fallback
+                  {tr('Cam Placeholder Fallback', '摄像头占位回退')}
                 </span>
                 <span className="text-[11px] text-slate-500">
-                  Used on Focused & 1v1 cams when no VDO.Ninja feed or avatar is available
+                  {tr(
+                    'Used on Focused & 1v1 cams when no VDO.Ninja feed or avatar is available',
+                    '无 VDO.Ninja 画面或头像时，用于焦点视角和 1v1 摄像头框',
+                  )}
                 </span>
               </div>
               <div className="grid grid-cols-3 gap-1.5">
                 {(
                   [
-                    { id: 'SILHOUETTE', label: 'Silhouette' },
-                    { id: 'TEAM_LOGO', label: 'Team Logo' },
-                    { id: 'TRANSPARENT', label: 'OBS Cutout' },
+                    { id: 'SILHOUETTE', label: tr('Silhouette', '剪影') },
+                    { id: 'TEAM_LOGO', label: tr('Team Logo', '战队 Logo') },
+                    { id: 'TRANSPARENT', label: tr('OBS Cutout', 'OBS 镂空') },
                   ] as const
                 ).map((opt) => {
                   const isSelected =
@@ -1368,17 +1423,17 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
         <section className="bg-white shadow-sm border border-slate-200 rounded-[12px] p-5 space-y-3.5">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-bold text-[#0F172A] uppercase tracking-wider">
-              Lower-Third Banner Text
+              {tr('Lower-Third Banner Text', '下沿字幕条文本')}
             </h2>
             <span className="text-[11px] font-mono-tabular font-semibold uppercase text-slate-500">
-              {overlayFlags.showLowerThird ? 'VISIBLE ON HUD' : 'HIDDEN'}
+              {overlayFlags.showLowerThird ? tr('VISIBLE ON HUD', 'HUD 显示中') : tr('HIDDEN', '已隐藏')}
             </span>
           </div>
 
           <div className="space-y-3">
             <div>
               <label htmlFor="director-lower-third-headline" className="block text-xs text-[#475569] mb-1">
-                Headline
+                {tr('Headline', '主标题')}
               </label>
               <DraftInput
                 id="director-lower-third-headline"
@@ -1391,7 +1446,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
 
             <div>
               <label htmlFor="director-lower-third-subtext" className="block text-xs text-[#475569] mb-1">
-                Subtext
+                {tr('Subtext', '副标题')}
               </label>
               <DraftInput
                 id="director-lower-third-subtext"
@@ -1419,7 +1474,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
               {ui.director.broadcastControlsTitle}
             </h2>
             <span className="text-[11px] font-mono-tabular text-[#0284C7] uppercase">
-              {timeoutState.isActive ? `ACTIVE: ${timeoutState.callingSide}` : 'STANDBY'}
+              {timeoutState.isActive ? `${tr('ACTIVE', '进行中')}: ${timeoutState.callingSide}` : tr('STANDBY', '待机')}
             </span>
           </div>
 
@@ -1434,7 +1489,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                   : 'bg-[#F8FAFC] hover:bg-sky-50 text-[#0284C7] border-sky-300'
               }`}
             >
-              CT Timeout
+              {tr('CT Timeout', 'CT 暂停')}
             </button>
             <button
               type="button"
@@ -1446,7 +1501,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                   : 'bg-[#F8FAFC] hover:bg-amber-50 text-[#D97706] border-amber-300'
               }`}
             >
-              T Timeout
+              {tr('T Timeout', 'T 暂停')}
             </button>
             <button
               type="button"
@@ -1458,7 +1513,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                   : 'bg-[#F8FAFC] hover:bg-rose-100 text-rose-700 border-rose-300'
               }`}
             >
-              Tech Pause
+              {tr('Tech Pause', '技术暂停')}
             </button>
             <button
               type="button"
@@ -1470,7 +1525,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                   : 'bg-[#F8FAFC] hover:bg-amber-100 text-amber-800 border-amber-300'
               }`}
             >
-              Admin Pause
+              {tr('Admin Pause', '裁判暂停')}
             </button>
             <button
               type="button"
@@ -1481,29 +1536,29 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
               }}
               className="py-2 px-3 rounded-[10px] text-xs font-bold uppercase bg-[#F8FAFC] hover:bg-slate-200 text-slate-700 border border-slate-200 transition-colors cursor-pointer"
             >
-              End Pause
+              {tr('End Pause', '结束暂停')}
             </button>
           </div>
 
           <div className="pt-2.5 border-t border-slate-200 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-bold uppercase tracking-wider text-[#475569]">
-                Lower-Third Pause Bug (Bottom-Left)
+                {tr('Lower-Third Pause Bug (Bottom-Left)', '左下角暂停角标')}
               </span>
               <span className="text-[11px] font-mono-tabular uppercase text-[#0284C7]">
                 {overlayFlags.pauseBugMode && overlayFlags.pauseBugMode !== 'OFF'
                   ? overlayFlags.pauseBugMode.replace('_', ' ')
-                  : 'AUTO'}
+                  : tr('AUTO', '自动')}
               </span>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
               {(
                 [
-                  { id: 'OFF', label: 'Auto / Off' },
-                  { id: 'TECH_PAUSE', label: 'Tech Pause' },
-                  { id: 'TACTICAL_PAUSE', label: 'Tactical Pause' },
-                  { id: 'ADMIN_PAUSE', label: 'Admin Pause' },
-                  { id: 'TIMEOUT', label: 'Timeout' },
+                  { id: 'OFF', label: tr('Auto / Off', '自动 / 关闭') },
+                  { id: 'TECH_PAUSE', label: tr('Tech Pause', '技术暂停') },
+                  { id: 'TACTICAL_PAUSE', label: tr('Tactical Pause', '战术暂停') },
+                  { id: 'ADMIN_PAUSE', label: tr('Admin Pause', '裁判暂停') },
+                  { id: 'TIMEOUT', label: tr('Timeout', '暂停中') },
                 ] as const
               ).map((opt) => {
                 const active = (overlayFlags.pauseBugMode ?? 'OFF') === opt.id;
@@ -1596,7 +1651,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
 
               <div className="inline-flex items-center gap-1.5 bg-[#F8FAFC] border border-slate-200 rounded-[8px] px-2.5 py-1">
                 <span className="text-[11px] font-bold text-slate-700 tabular-nums">
-                  Circles {timeoutState.maxTimeouts}
+                  {tr('Circles', '暂停次数')} {timeoutState.maxTimeouts}
                 </span>
                 <button
                   type="button"
@@ -1634,8 +1689,8 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
 
             <div className="flex items-center gap-1.5">
               {[
-                { idx: 0, label: 'Slide 1: Economy' },
-                { idx: 1, label: 'Slide 2: Streak' },
+                { idx: 0, label: tr('Slide 1: Economy', '卡片 1：经济') },
+                { idx: 1, label: tr('Slide 2: Streak', '卡片 2：连胜') },
               ].map((slide) => {
                 const selected = timeoutState.carouselSlideIndex === slide.idx;
                 return (
@@ -1662,7 +1717,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
         <section className="bg-white shadow-sm border border-slate-200 rounded-[12px] p-4 space-y-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-bold text-[#0F172A] uppercase tracking-wider">
-              WTR Win-Streak &amp; Halftime Side Swap
+              {tr('WTR Win-Streak & Halftime Side Swap', '连胜火焰与半场换边')}
             </h2>
             <button
               type="button"
@@ -1670,7 +1725,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
               onClick={resetWinStreaks}
               className="px-2.5 py-1 rounded-[8px] bg-[#F8FAFC] hover:bg-slate-200 border border-slate-200 text-[11px] font-semibold text-slate-700 uppercase transition-colors cursor-pointer"
             >
-              Reset Streaks
+              {tr('Reset Streaks', '重置连胜')}
             </button>
           </div>
 
@@ -1733,25 +1788,25 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
             <div className="flex items-center gap-1.5 text-[#0F172A] min-w-0">
               <Flame className="h-3.5 w-3.5 text-[#D97706] shrink-0" />
               <span className="font-semibold uppercase tracking-wide text-[10.5px] text-amber-900">
-                Logo Header VFX:
+                {tr('Logo Header VFX:', '队标火焰特效：')}
               </span>
               <span className="truncate font-mono text-[11px] text-[#475569]">
                 {branding.onFireVideoUrl
                   ? branding.onFireVideoFileName || branding.onFireVideoUrl
-                  : 'Built-in SVG Flames (set video in Theme & Branding)'}
+                  : tr('Built-in SVG Flames (set video in Theme & Branding)', '内置 SVG 火焰（可在主题与品牌中设置视频）')}
               </span>
             </div>
             <span className="shrink-0 font-mono text-[10.5px] font-bold uppercase text-emerald-700">
               {branding.onFireChromaKey?.enabled === false
-                ? 'Chroma Off'
-                : `Chroma ${branding.onFireChromaKey?.keyColor ?? '#00FF00'}`}
+                ? tr('Chroma Off', '抠像关闭')
+                : `${tr('Chroma', '抠像')} ${branding.onFireChromaKey?.keyColor ?? '#00FF00'}`}
             </span>
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-slate-200">
             <div className="flex items-center gap-1.5 bg-[#F8FAFC] border border-slate-200 rounded-[10px] p-1">
               <span className="px-2 text-[11px] font-semibold text-[#475569] uppercase">
-                Auto Halftime Swap:
+                {tr('Auto Halftime Swap:', '自动半场换边：')}
               </span>
               {(
                 [
@@ -1802,13 +1857,13 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
         {/* Card C: Scene Graphics Overrides */}
         <section className="bg-white shadow-sm border border-slate-200 rounded-[12px] p-4 space-y-3">
           <h2 className="text-sm font-bold text-[#0F172A] uppercase tracking-wider">
-            Scene Graphics
+            {tr('Scene Graphics', '场景图形控制')}
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             {/* Standings / Bracket Toggle + Bracket Mode */}
             <div className="p-2.5 rounded-[10px] bg-[#F8FAFC] border border-slate-200 space-y-2">
               <span className="block text-[11px] font-semibold text-[#475569] uppercase">
-                Standings View
+                {tr('Standings View', '积分榜视图')}
               </span>
               <div className="grid grid-cols-2 gap-1">
                 {(['STANDINGS', 'BRACKET'] as const).map((mode) => (
@@ -1823,15 +1878,15 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                         : 'bg-white shadow-sm text-slate-600 hover:text-[#0F172A]'
                     }`}
                   >
-                    {mode === 'STANDINGS' ? 'Table' : 'Bracket'}
+                    {mode === 'STANDINGS' ? tr('Table', '积分表') : tr('Bracket', '对阵图')}
                   </button>
                 ))}
               </div>
               <div className="grid grid-cols-3 gap-1">
                 {([
                   { id: 'GSL', label: 'GSL' },
-                  { id: 'SINGLE_ELIM_4', label: '4-Team' },
-                  { id: 'SINGLE_ELIM_8', label: '8-Team' },
+                  { id: 'SINGLE_ELIM_4', label: tr('4-Team', '4队') },
+                  { id: 'SINGLE_ELIM_8', label: tr('8-Team', '8队') },
                 ] as const).map((bMode) => (
                   <button
                     key={bMode.id}
@@ -1856,7 +1911,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                 htmlFor="director-spotlight-player"
                 className="block text-[11px] font-semibold text-[#475569] uppercase"
               >
-                Player Stats
+                {tr('Player Stats', '选手聚焦')}
               </label>
               <div className="grid grid-cols-2 gap-1">
                 <select
@@ -1870,7 +1925,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                   }}
                   className="px-2 py-1.5 bg-white shadow-sm border border-slate-200 rounded-[8px] text-[11px] text-[#0F172A] focus:outline-none"
                 >
-                  <option value="">Auto</option>
+                  <option value="">{tr('Auto', '自动')}</option>
                   {players.map((p) => (
                     <option key={p.steamId64} value={p.steamId64}>
                       {p.alias}
@@ -1883,7 +1938,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                   onChange={(e) => updateSceneSettings({ spotlightWeaponKey: e.target.value })}
                   className="px-2 py-1.5 bg-white shadow-sm border border-slate-200 rounded-[8px] text-[11px] text-[#0F172A] focus:outline-none"
                 >
-                  <option value="">Auto Gun</option>
+                  <option value="">{tr('Auto Gun', '自动武器')}</option>
                   {SIGNATURE_WEAPON_OPTIONS.map((w) => (
                     <option key={w.key} value={w.key}>
                       {w.label}
@@ -1897,10 +1952,10 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
             <div className="p-2.5 rounded-[10px] bg-[#F8FAFC] border border-slate-200 flex flex-col justify-between gap-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-semibold text-[#475569] uppercase">
-                  Match Win Banner
+                  {tr('Match Win Banner', '比赛获胜横幅')}
                 </span>
                 <span className="text-[10px] font-bold text-[#0284C7] uppercase">
-                  5s → Split
+                  {tr('5s → Split', '5秒 → 分屏')}
                 </span>
               </div>
               <div className="flex items-center gap-1.5">
@@ -1914,7 +1969,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                   }
                   className="flex-1 py-1.5 px-2.5 rounded-[8px] bg-[#0284C7] hover:bg-[#0369A1] text-white text-[11px] font-bold uppercase tracking-wide transition-colors cursor-pointer whitespace-nowrap"
                 >
-                  Test Match Win Banner
+                  {tr('Test Match Win Banner', '测试获胜横幅')}
                 </button>
                 <button
                   type="button"
@@ -1926,7 +1981,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                   }
                   className="py-1.5 px-2 rounded-[8px] bg-white hover:bg-slate-200 border border-slate-200 text-slate-600 text-[11px] font-bold uppercase transition-colors cursor-pointer whitespace-nowrap"
                 >
-                  Reset
+                  {tr('Reset', '重置')}
                 </button>
               </div>
             </div>
@@ -1935,26 +1990,29 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
             <div className="col-span-full p-2.5 rounded-[10px] bg-[#F8FAFC] border border-slate-200 flex flex-col gap-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-semibold text-[#475569] uppercase">
-                  Scorebar Callout &amp; Pause Simulation
+                  {tr('Scorebar Callout & Pause Simulation', '记分牌提示与暂停模拟')}
                 </span>
                 <span className="text-[10px] font-bold text-[#475569] uppercase tabular-nums">
                   {overlayFlags.testRoundWinPreview === 'left'
-                    ? 'Active: Left Win'
+                    ? tr('Active: Left Win', '模拟中：左侧获胜')
                     : overlayFlags.testRoundWinPreview === 'right'
-                    ? 'Active: Right Win'
+                    ? tr('Active: Right Win', '模拟中：右侧获胜')
                     : overlayFlags.testPlantingPreview
-                    ? 'Active: T Planting'
+                    ? tr('Active: T Planting', '模拟中：T 下包')
                     : overlayFlags.testDefusingPreview
-                    ? 'Active: CT Defusing'
+                    ? tr('Active: CT Defusing', '模拟中：CT 拆包')
                     : overlayFlags.testMatchPausedPreview
-                    ? 'Active: Match Paused'
+                    ? tr('Active: Match Paused', '模拟中：比赛暂停')
                     : overlayFlags.testMatchPointPreview
-                    ? `Active: ${overlayFlags.testMatchPointPreview} POINT (${(
+                    ? `${tr('Active', '模拟中')}: ${overlayFlags.testMatchPointPreview} POINT (${(
                         overlayFlags.testMatchPointSidePreview ?? 'left'
                       ).toUpperCase()})`
                     : overlayFlags.testPlayersAlivePreview
-                    ? `Active: ${overlayFlags.testPlayersAlivePreview.left} vs ${overlayFlags.testPlayersAlivePreview.right} Alive`
-                    : 'Live Telemetry'}
+                    ? tr(
+                        `Active: ${overlayFlags.testPlayersAlivePreview.left} vs ${overlayFlags.testPlayersAlivePreview.right} Alive`,
+                        `模拟中：${overlayFlags.testPlayersAlivePreview.left} vs ${overlayFlags.testPlayersAlivePreview.right} 存活`,
+                      )
+                    : tr('Live Telemetry', '实时遥测')}
                 </span>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
@@ -1977,7 +2035,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                       : 'bg-white hover:bg-sky-50 border-slate-200 text-[#0F172A]'
                   }`}
                 >
-                  Test Round Win (Left)
+                  {tr('Test Round Win (Left)', '测试回合胜利（左）')}
                 </button>
                 <button
                   type="button"
@@ -1998,7 +2056,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                       : 'bg-white hover:bg-amber-50 border-slate-200 text-[#0F172A]'
                   }`}
                 >
-                  Test Round Win (Right)
+                  {tr('Test Round Win (Right)', '测试回合胜利（右）')}
                 </button>
                 <button
                   type="button"
@@ -2018,7 +2076,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                       : 'bg-white hover:bg-amber-50 border-slate-200 text-[#0F172A]'
                   }`}
                 >
-                  Test Planting (T)
+                  {tr('Test Planting (T)', '测试下包（T）')}
                 </button>
                 <div className="flex items-center gap-1">
                   <button
@@ -2039,12 +2097,12 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                         : 'bg-white hover:bg-sky-50 border-slate-200 text-[#0F172A]'
                     }`}
                   >
-                    Test Defusing (CT)
+                    {tr('Test Defusing (CT)', '测试拆包（CT）')}
                   </button>
                   <button
                     type="button"
                     data-testid="director-test-defusing-kit-btn"
-                    title="Toggle Defuse Kit icon on CT Defusing simulation"
+                    title={tr('Toggle Defuse Kit icon on CT Defusing simulation', '切换 CT 拆包模拟时的拆弹器图标')}
                     onClick={() =>
                       updateOverlayFlags({
                         testDefusingHasKitPreview: !overlayFlags.testDefusingHasKitPreview,
@@ -2056,7 +2114,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                         : 'bg-white hover:bg-cyan-50 border-slate-200 text-slate-600'
                     }`}
                   >
-                    Kit
+                    {tr('Kit', '拆弹器')}
                   </button>
                 </div>
                 <button
@@ -2077,7 +2135,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                       : 'bg-white hover:bg-rose-50 border-slate-200 text-[#0F172A]'
                   }`}
                 >
-                  Test Match Paused
+                  {tr('Test Match Paused', '测试比赛暂停')}
                 </button>
                 <button
                   type="button"
@@ -2096,14 +2154,17 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                       : 'bg-[#0284C7] border-[#0284C7] text-white'
                   }`}
                 >
-                  Point Wing: {(overlayFlags.testMatchPointSidePreview ?? 'left') === 'right' ? 'Right' : 'Left'}
+                  {tr('Point Wing', '赛点侧翼')}:{' '}
+                  {(overlayFlags.testMatchPointSidePreview ?? 'left') === 'right'
+                    ? tr('Right', '右侧')
+                    : tr('Left', '左侧')}
                 </button>
                 {(
                   [
-                    { key: 'MAP', label: 'Map Point' },
-                    { key: 'MATCH', label: 'Match Point' },
-                    { key: 'SERIES', label: 'Series Point' },
-                    { key: 'CHAMPIONSHIP', label: 'Championship Point' },
+                    { key: 'MAP', label: tr('Map Point', '图点') },
+                    { key: 'MATCH', label: tr('Match Point', '赛点') },
+                    { key: 'SERIES', label: tr('Series Point', '系列赛点') },
+                    { key: 'CHAMPIONSHIP', label: tr('Championship Point', '冠军点') },
                   ] as const
                 ).map((pt) => {
                   const active = overlayFlags.testMatchPointPreview === pt.key;
@@ -2151,8 +2212,8 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                   }`}
                 >
                   {overlayFlags.testPlayersAlivePreview
-                    ? `Test Alive (${overlayFlags.testPlayersAlivePreview.left}v${overlayFlags.testPlayersAlivePreview.right})`
-                    : 'Test Players Alive'}
+                    ? `${tr('Test Alive', '测试存活')} (${overlayFlags.testPlayersAlivePreview.left}v${overlayFlags.testPlayersAlivePreview.right})`
+                    : tr('Test Players Alive', '测试存活人数')}
                 </button>
                 <button
                   type="button"
@@ -2169,7 +2230,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                   }
                   className="py-1.5 px-2.5 rounded-[8px] bg-white hover:bg-slate-200 border border-slate-200 text-slate-600 text-[11px] font-bold uppercase transition-colors cursor-pointer whitespace-nowrap"
                 >
-                  Clear Preview
+                  {tr('Clear Preview', '清除模拟')}
                 </button>
               </div>
             </div>
@@ -2181,7 +2242,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
           <div className="flex items-center gap-2">
             <Layers className="w-4 h-4 text-[#0284C7]" />
             <h2 className="text-sm font-bold text-[#0F172A] uppercase tracking-wider">
-              Auto-Director (GSI Triggers)
+              {tr('Auto-Director (GSI Triggers)', '自动导播（GSI 触发规则）')}
             </h2>
           </div>
           <div className="grid grid-cols-2 gap-2">
@@ -2194,7 +2255,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                 }
                 className="rounded border-slate-300 bg-white shadow-sm text-[#D97706]"
               />
-              <span className="text-xs text-slate-700">In-Game HUD on Round Start</span>
+              <span className="text-xs text-slate-700">{tr('In-Game HUD on Round Start', '回合开始时切回游戏内 HUD')}</span>
             </label>
 
             <label className="flex items-center gap-2 p-2.5 rounded-[10px] bg-[#F8FAFC] border border-slate-200 cursor-pointer hover:border-slate-400">
@@ -2206,7 +2267,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                 }
                 className="rounded border-slate-300 bg-white shadow-sm text-[#D97706]"
               />
-              <span className="text-xs text-slate-700">Post-Match MVP on Gameover</span>
+              <span className="text-xs text-slate-700">{tr('Post-Match MVP on Gameover', '比赛结束时切换单场 MVP')}</span>
             </label>
 
             <label className="flex items-center gap-2 p-2.5 rounded-[10px] bg-[#F8FAFC] border border-slate-200 cursor-pointer hover:border-slate-400">
@@ -2219,7 +2280,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                 }
                 className="rounded border-slate-300 bg-white shadow-sm text-[#D97706]"
               />
-              <span className="text-xs text-slate-700">Final Map Score on Gameover</span>
+              <span className="text-xs text-slate-700">{tr('Final Map Score on Gameover', '比赛结束时切换单图终局比分')}</span>
             </label>
 
             <label className="flex items-center gap-2 p-2.5 rounded-[10px] bg-[#F8FAFC] border border-slate-200 cursor-pointer hover:border-slate-400">
@@ -2232,7 +2293,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                 }
                 className="rounded border-slate-300 bg-white shadow-sm text-[#D97706]"
               />
-              <span className="text-xs text-slate-700">Auto-Tier Winner Mode</span>
+              <span className="text-xs text-slate-700">{tr('Auto-Tier Winner Mode', '自动分级胜者展示')}</span>
             </label>
           </div>
         </section>
@@ -2252,7 +2313,10 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                 <div>
                   <h2 className="text-lg font-semibold text-[#0F172A]">{ui.director.musicDeckTitle}</h2>
                   <p className="text-xs text-[#475569]">
-                    Automatic phase-driven music playback synced live to OBS (/hud?obs=true).
+                    {tr(
+                      'Automatic phase-driven music playback synced live to OBS (/hud?obs=true).',
+                      '按比赛阶段自动切换背景音乐，并实时同步到 OBS（/hud?obs=true）。',
+                    )}
                   </p>
                 </div>
               </div>
@@ -2269,7 +2333,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                       : ''}
                   </span>
                 ) : (
-                  <span className="text-slate-500">No track selected</span>
+                  <span className="text-slate-500">{tr('No track selected', '未选择曲目')}</span>
                 )}
               </div>
             </div>
@@ -2303,7 +2367,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                     }`}
                   />
                 </span>
-                <span>Auto-Play Phase Tracks</span>
+                <span>{tr('Auto-Play Phase Tracks', '自动播放阶段音乐')}</span>
                 <span
                   className={`text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded ${
                     audioConfig.autoPlayPhaseTracks
@@ -2311,7 +2375,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                       : 'bg-slate-100 text-slate-500'
                   }`}
                 >
-                  {audioConfig.autoPlayPhaseTracks ? 'ON' : 'OFF'}
+                  {audioConfig.autoPlayPhaseTracks ? ui.common.on : ui.common.off}
                 </span>
               </button>
 
@@ -2333,7 +2397,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                         : 'text-[#475569] hover:text-[#0F172A]'
                     }`}
                   >
-                    Sequential
+                    {tr('Sequential', '顺序播放')}
                   </button>
                   <button
                     type="button"
@@ -2347,7 +2411,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                     }`}
                   >
                     <Shuffle className="w-3 h-3" />
-                    <span>Shuffle</span>
+                    <span>{tr('Shuffle', '随机播放')}</span>
                   </button>
                 </div>
 
@@ -2365,14 +2429,17 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                       ? 'bg-sky-50 border-sky-300 text-[#0369A1]'
                       : 'bg-[#F1F5F9] border-slate-200 text-[#475569] hover:border-slate-400'
                   }`}
-                  title="Mute local /hud browser tab so audio plays exclusively inside OBS Browser Source (/hud?obs=true) with zero echo"
+                  title={tr(
+                    'Mute local /hud browser tab so audio plays exclusively inside OBS Browser Source (/hud?obs=true) with zero echo',
+                    '静音本地 /hud 浏览器标签页，仅在 OBS 浏览器源（/hud?obs=true）中播放音频，避免回音',
+                  )}
                 >
                   {audioConfig.muteLocalPreview ? (
                     <VolumeX className="w-3.5 h-3.5 text-[#0284C7]" />
                   ) : (
                     <Volume2 className="w-3.5 h-3.5 text-[#475569]" />
                   )}
-                  <span>Mute Local Preview (OBS Only)</span>
+                  <span>{tr('Mute Local Preview (OBS Only)', '静音本地预览（仅 OBS 发声）')}</span>
                 </button>
               </div>
             </div>
@@ -2411,7 +2478,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                   className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-dashed border-slate-300 bg-white hover:border-[#0284C7] hover:text-[#0284C7] text-xs font-semibold text-slate-600 transition-colors whitespace-nowrap cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>New Category</span>
+                  <span>{tr('New Category', '新建分类')}</span>
                 </button>
               )}
             </div>
@@ -2427,7 +2494,10 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                   spellCheck={false}
                   autoFocus
                   data-testid="music-new-category-input"
-                  placeholder="New category name (e.g. Analyst Desk, Intermission Chill)..."
+                  placeholder={tr(
+                    'New category name (e.g. Analyst Desk, Intermission Chill)...',
+                    '新分类名称（如 评论席、中场轻松音乐）...',
+                  )}
                   value={newCategoryName}
                   onChange={(e) => setNewCategoryName(e.target.value)}
                   className="flex-1 min-w-[200px] px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs text-[#0F172A] focus:outline-none focus:border-[#0284C7]"
@@ -2438,7 +2508,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                   disabled={!newCategoryName.trim()}
                   className="px-3 py-1.5 rounded-lg bg-[#D97706] hover:bg-[#B45309] disabled:opacity-50 text-white text-xs font-semibold cursor-pointer"
                 >
-                  Create Category
+                  {tr('Create Category', '创建分类')}
                 </button>
                 <button
                   type="button"
@@ -2448,7 +2518,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                   }}
                   className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-medium text-slate-700 cursor-pointer"
                 >
-                  Cancel
+                  {tr('Cancel', '取消')}
                 </button>
               </form>
             )}
@@ -2464,7 +2534,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                 className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-colors"
               >
                 {audioConfig.isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-                <span>{audioConfig.isPlaying ? 'Pause' : 'Play'}</span>
+                <span>{audioConfig.isPlaying ? tr('Pause', '暂停') : tr('Play', '播放')}</span>
               </button>
 
               <button
@@ -2473,7 +2543,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                 className="flex items-center gap-1 px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-[#0F172A] transition-colors"
               >
                 <SkipForward className="w-3.5 h-3.5" />
-                <span>Next</span>
+                <span>{tr('Next', '下一首')}</span>
               </button>
 
               <button
@@ -2484,7 +2554,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                     ? 'bg-sky-100 border-sky-300 text-[#0284C7]'
                     : 'bg-[#F1F5F9] border-slate-200 text-[#475569]'
                 }`}
-                title="Loop Category"
+                title={tr('Loop Category', '循环播放当前分类')}
               >
                 <Repeat className="w-3.5 h-3.5" />
               </button>
@@ -2497,7 +2567,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                     ? 'bg-sky-100 border-sky-300 text-[#0284C7]'
                     : 'bg-[#F1F5F9] border-slate-200 text-[#475569]'
                 }`}
-                title="Shuffle Category"
+                title={tr('Shuffle Category', '随机播放当前分类')}
               >
                 <Shuffle className="w-3.5 h-3.5" />
               </button>
@@ -2508,7 +2578,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                 onClick={triggerFadeOut2s}
                 className="px-3 py-2 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-xs font-semibold text-rose-700 transition-colors cursor-pointer"
               >
-                Fade Out (2s)
+                {tr('Fade Out (2s)', '淡出（2秒）')}
               </button>
 
               <button
@@ -2516,9 +2586,12 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                 data-testid="music-trigger-map-win-btn"
                 onClick={triggerManualMapWin}
                 className="px-3 py-2 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-300 text-xs font-semibold text-amber-800 transition-colors cursor-pointer"
-                title="Fade-in Winner music immediately (and auto-switch OBS to Winner Scene after 1.5s if Auto: Winner Scene is ON)"
+                title={tr(
+                  'Fade-in Winner music immediately (and auto-switch OBS to Winner Scene after 1.5s if Auto: Winner Scene is ON)',
+                  '立即淡入胜利音乐（若开启自动切换终局场景，将在 1.5 秒后切换 OBS 画面）',
+                )}
               >
-                Trigger Map Win
+                {tr('Trigger Map Win', '触发单图胜利')}
               </button>
             </div>
 
@@ -2561,7 +2634,11 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
               className="flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 disabled:opacity-60 border border-slate-200 text-xs font-semibold text-[#0F172A] transition-colors"
             >
               <Upload className="w-3.5 h-3.5 text-[#D97706]" />
-              <span>{isMediaUploading ? 'Uploading to Server...' : 'Upload Audio (.mp3 / .m4a / .wav)'}</span>
+              <span>
+                {isMediaUploading
+                  ? tr('Uploading to Server...', '正在上传到服务器...')
+                  : tr('Upload Audio (.mp3 / .m4a / .wav)', '上传音频（.mp3 / .m4a / .wav）')}
+              </span>
             </button>
 
             <form onSubmit={handleAddMusicUrl} autoComplete="off" className="flex flex-wrap items-center gap-2">
@@ -2594,7 +2671,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                 autoCorrect="off"
                 autoCapitalize="off"
                 data-testid="music-url-input"
-                placeholder="Or paste audio / YouTube URL..."
+                placeholder={tr('Or paste audio / YouTube URL...', '或粘贴音频 / YouTube 链接...')}
                 value={newMusicUrl}
                 disabled={isConvertingMusicYoutube}
                 onChange={(e) => {
@@ -2612,15 +2689,15 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                 {isConvertingMusicYoutube ? (
                   <>
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    <span>Converting YouTube to audio...</span>
+                    <span>{tr('Converting YouTube to audio...', '正在将 YouTube 转为音频...')}</span>
                   </>
                 ) : isYouTubeUrl(newMusicUrl) ? (
                   <>
                     <Youtube className="w-3.5 h-3.5" />
-                    <span>Convert &amp; Add</span>
+                    <span>{tr('Convert & Add', '转换并添加')}</span>
                   </>
                 ) : (
-                  <span>Add</span>
+                  <span>{tr('Add', '添加')}</span>
                 )}
               </button>
             </form>
@@ -2667,7 +2744,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
           <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
             {activeCategoryTracks.length === 0 ? (
               <div className="py-5 text-center rounded-lg bg-[#F8FAFC] border border-dashed border-slate-200 text-xs text-slate-500">
-                No tracks uploaded for {activeCategoryDef?.label}.
+                {tr(`No tracks uploaded for ${activeCategoryDef?.label}.`, `当前分类「${activeCategoryDef?.label}」尚未上传曲目。`)}
               </div>
             ) : (
               activeCategoryTracks.map((trk) => (
@@ -2706,10 +2783,13 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
               <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
               <div className="space-y-0.5 text-xs text-amber-950">
                 <div className="font-bold uppercase tracking-wider text-amber-900">
-                  Timeouts Only — Exclusive Audio Pool
+                  {tr('Timeouts Only — Exclusive Audio Pool', '仅限暂停 — 专属曲库')}
                 </div>
                 <p className="text-[11px] text-amber-900/90">
-                  Timeout tracks (timeout01, timeout02, timeout03) are reserved exclusively for active tactical timeouts. They start when a timeout is called, continue through the end of the next round&apos;s freezetime, then fade out smoothly over 0.5s — and are never assigned to broadcast scenes or pauses.
+                  {tr(
+                    "Timeout tracks (timeout01, timeout02, timeout03) are reserved exclusively for active tactical timeouts. They start when a timeout is called, continue through the end of the next round's freezetime, then fade out smoothly over 0.5s — and are never assigned to broadcast scenes or pauses.",
+                    '暂停曲目（timeout01、timeout02、timeout03）仅用于战术暂停期间：在呼叫暂停时自动起播，持续至下一回合冻结时间结束并在 0.5 秒内平滑淡出，不会分配给常规转播场景。',
+                  )}
                 </p>
               </div>
             </div>
@@ -2722,7 +2802,10 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                 <div className="flex flex-wrap items-center gap-2 min-w-0">
                   <Layers className="w-4 h-4 text-[#0284C7] shrink-0" />
                   <span className="text-xs font-bold uppercase tracking-wider text-[#0F172A]">
-                    Assigned Scenes for &ldquo;{activeCategoryDef.label}&rdquo;
+                    {tr(
+                      `Assigned Scenes for "${activeCategoryDef.label}"`,
+                      `「${activeCategoryDef.label}」关联的转播场景`,
+                    )}
                   </span>
                 </div>
 
@@ -2763,7 +2846,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                       }
                       className="rounded border-slate-300 bg-white text-amber-500"
                     />
-                    <span>Auto-Play on Scene</span>
+                    <span>{tr('Auto-Play on Scene', '切场自动播放')}</span>
                   </label>
 
                   {!isBuiltInMusicCategoryId(activeCategoryDef.id) && (
@@ -2774,7 +2857,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                       className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-rose-200 bg-rose-50 hover:bg-rose-100 text-xs font-semibold text-rose-700 transition-colors whitespace-nowrap cursor-pointer"
                     >
                       <Trash2 className="w-3 h-3" />
-                      <span>Delete Category</span>
+                      <span>{tr('Delete Category', '删除分类')}</span>
                     </button>
                   )}
                 </div>
@@ -2782,7 +2865,10 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
 
               <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#475569]">
                 <span>
-                  Switching live output onto any checked scene automatically crossfades into this category. Moving between scenes in the same group keeps playback uninterrupted.
+                  {tr(
+                    'Switching live output onto any checked scene automatically crossfades into this category. Moving between scenes in the same group keeps playback uninterrupted.',
+                    '主播出切换至已勾选的场景时会自动交叉淡入本分类音乐；在同一组场景之间切换则保持音乐无缝续播。',
+                  )}
                 </span>
                 <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                   <button
@@ -2794,7 +2880,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                     }
                     className="px-2 py-0.5 rounded border border-slate-200 bg-white hover:border-slate-400 text-[11px] font-medium text-slate-700 whitespace-nowrap cursor-pointer"
                   >
-                    Standby &amp; Halftime
+                    {tr('Standby & Halftime', '待机与半场')}
                   </button>
                   <button
                     type="button"
@@ -2816,7 +2902,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                     }
                     className="px-2 py-0.5 rounded border border-slate-200 bg-white hover:border-slate-400 text-[11px] font-medium text-slate-700 whitespace-nowrap cursor-pointer"
                   >
-                    Pre-Match &amp; Desk
+                    {tr('Pre-Match & Desk', '赛前与评论席')}
                   </button>
                   <button
                     type="button"
@@ -2827,7 +2913,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                     }
                     className="px-2 py-0.5 rounded border border-slate-200 bg-white hover:border-slate-400 text-[11px] font-medium text-slate-700 whitespace-nowrap cursor-pointer"
                   >
-                    Post-Match
+                    {tr('Post-Match', '赛后')}
                   </button>
                   <button
                     type="button"
@@ -2839,14 +2925,14 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                     }
                     className="px-2 py-0.5 rounded border border-amber-300 bg-amber-50 hover:bg-amber-100 text-[11px] font-semibold text-amber-900 whitespace-nowrap cursor-pointer"
                   >
-                    Assign All
+                    {tr('Assign All', '全选场景')}
                   </button>
                   <button
                     type="button"
                     onClick={() => updateMusicCategory(activeCategoryDef.id, { scenes: [] })}
                     className="px-2 py-0.5 rounded border border-slate-200 bg-white hover:border-rose-300 text-[11px] font-medium text-slate-600 hover:text-rose-700 whitespace-nowrap cursor-pointer"
                   >
-                    Clear All
+                    {tr('Clear All', '清空')}
                   </button>
                 </div>
               </div>
@@ -2880,7 +2966,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                           : 'bg-white border-slate-200 text-slate-700 hover:border-slate-400'
                       }`}
                     >
-                      <span className="truncate">{sceneOpt.label}</span>
+                      <span className="truncate">{getSceneLabel(sceneOpt)}</span>
                       {isAssignedHere ? (
                         <Check className="w-3 h-3 text-[#D97706] shrink-0" />
                       ) : ownerOther ? (
@@ -2903,10 +2989,10 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
           >
             <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#475569]">
               <span>
-                Phase Automation: <strong className="text-[#0F172A]">1.2s ease-out fade-in</strong> ·{' '}
-                <strong className="text-[#0F172A]">1.75s–2.0s crossfade</strong> ·{' '}
-                <strong className="text-[#0F172A]">Timeout Only</strong> (plays timeout01–03 exclusively during tactical timeouts through next round&apos;s freezetime, then 0.5s fade out) ·{' '}
-                <strong className="text-[#0F172A]">Winner</strong> (auto music + optional 1.5s scene switch)
+                {tr(
+                  'Phase Automation: 1.2s ease-out fade-in · 1.75s–2.0s crossfade · Timeout Only (plays timeout01–03 during tactical timeouts through next freezetime, then 0.5s fade out) · Winner (auto music + optional 1.5s scene switch)',
+                  '阶段自动化：1.2秒平滑淡入 · 1.75–2.0秒交叉淡化 · 仅限暂停（战术暂停期间播放 timeout01–03 至下一回合冻结结束，随后 0.5秒淡出）· 胜利时刻（自动起播音乐 + 可选 1.5秒后切换终局场景）',
+                )}
               </span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
@@ -2919,7 +3005,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                   onChange={(e) => updateAudioConfig({ autoPlayOnStartingSoon: e.target.checked })}
                   className="rounded border-slate-300 bg-white text-amber-500"
                 />
-                <span>Auto: Stream Wait / Break</span>
+                <span>{tr('Auto: Stream Wait / Break', '自动：开播等待 / 休息')}</span>
               </label>
               <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
                 <input
@@ -2930,7 +3016,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                   onChange={(e) => updateAudioConfig({ autoPlayOnPreMatch: e.target.checked })}
                   className="rounded border-slate-300 bg-white text-amber-500"
                 />
-                <span>Auto: Pre-Match Desk</span>
+                <span>{tr('Auto: Pre-Match Desk', '自动：赛前评论席')}</span>
               </label>
               <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
                 <input
@@ -2941,11 +3027,14 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                   onChange={(e) => updateAudioConfig({ autoPlayOnTimeout: e.target.checked })}
                   className="rounded border-slate-300 bg-white text-amber-500"
                 />
-                <span>Auto: Tactical Timeout</span>
+                <span>{tr('Auto: Tactical Timeout', '自动：战术暂停')}</span>
               </label>
               <label
                 className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer"
-                title="ON: Auto-switch OBS to Final Map Score 1.5s after map completion. OFF: Play Winner music while keeping the current scene untouched."
+                title={tr(
+                  'ON: Auto-switch OBS to Final Map Score 1.5s after map completion. OFF: Play Winner music while keeping the current scene untouched.',
+                  '开启：单图结束 1.5 秒后自动切换至终局比分场景。关闭：仅播放胜利音乐，保持当前画面不变。',
+                )}
               >
                 <input
                   type="checkbox"
@@ -2956,7 +3045,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                   }
                   className="rounded border-slate-300 bg-[#F1F5F9] text-amber-500"
                 />
-                <span>Auto: Final Map Score</span>
+                <span>{tr('Auto: Final Map Score', '自动：单图终局比分')}</span>
               </label>
             </div>
           </div>
@@ -2974,7 +3063,10 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                   {ui.director.stingersTitle}
                 </h2>
                 <p className="text-xs text-[#475569]">
-                  Uses the silent built-in royal-blue ESL sweep stinger by default, or upload a custom transparent .webm, green-screen .mp4, or animated .gif stinger below to override it.
+                  {tr(
+                    'Uses the silent built-in royal-blue ESL sweep stinger by default, or upload a custom transparent .webm, green-screen .mp4, or animated .gif stinger below to override it.',
+                    '默认使用内置静音蓝光转场，也可在下方上传透明 .webm、绿幕 .mp4 或 .gif 动图转场进行替换。',
+                  )}
                 </p>
               </div>
             </div>
@@ -2985,20 +3077,23 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <div className="text-xs font-bold uppercase tracking-wider text-[#0284C7]">
-                  Uploaded Custom Stinger (.webm / .mp4 / .gif)
+                  {tr('Uploaded Custom Stinger (.webm / .mp4 / .gif)', '自定义上传转场（.webm / .mp4 / .gif）')}
                 </div>
                 <div className="text-[11px] font-mono-tabular text-[#475569] mt-0.5">
                   {hasUploadedCustomStinger
                     ? `${
                         isCustomStingerGifUrl(audioConfig.stingerVideoUrl)
-                          ? 'Animated GIF'
+                          ? tr('Animated GIF', 'GIF 动图')
                           : isAudioFileUrl(audioConfig.stingerVideoUrl)
-                          ? 'Audio'
-                          : 'Video'
-                      } ready · Cut-Point: ${normalizeStingerCutPointMs(
+                          ? tr('Audio', '音频')
+                          : tr('Video', '视频')
+                      } ${tr('ready', '就绪')} · ${tr('Cut-Point', '切换点')}: ${normalizeStingerCutPointMs(
                         audioConfig.stingerCutPointMs,
-                      )}ms · Duration: ${audioConfig.stingerDurationSec.toFixed(1)}s`
-                    : 'Using synced Broadcast Face-Off Stinger (/stinger.mp3 + /GAMEON.mp4 @ 16.0s -> 1.0s exit).'}
+                      )}ms · ${tr('Duration', '时长')}: ${audioConfig.stingerDurationSec.toFixed(1)}s`
+                    : tr(
+                        'Using synced Broadcast Face-Off Stinger (/stinger.mp3 + /GAMEON.mp4 @ 16.0s -> 1.0s exit).',
+                        '当前使用内置同步开场转场（/stinger.mp3 + /GAMEON.mp4 @ 16.0s -> 1.0s 退场）。',
+                      )}
                 </div>
               </div>
             </div>
@@ -3018,16 +3113,16 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                 className="flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-200 text-xs font-semibold text-[#0F172A] transition-colors cursor-pointer"
               >
                 <Upload className="w-3.5 h-3.5 text-[#0284C7]" />
-                <span>Upload Stinger (.webm / .mp4 / .gif / .mp3)</span>
+                <span>{tr('Upload Stinger (.webm / .mp4 / .gif / .mp3)', '上传转场素材（.webm / .mp4 / .gif / .mp3）')}</span>
               </button>
 
               <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-white border border-slate-200 min-w-0">
                 <span className="text-xs font-mono-tabular text-slate-700 truncate">
                   {audioConfig.stingerFileName
-                    ? `Uploaded: ${audioConfig.stingerFileName}`
+                    ? `${tr('Uploaded', '已上传')}: ${audioConfig.stingerFileName}`
                     : audioConfig.stingerVideoUrl
                     ? `URL: ${audioConfig.stingerVideoUrl}`
-                    : 'No custom stinger file uploaded'}
+                    : tr('No custom stinger file uploaded', '尚未上传自定义转场文件')}
                 </span>
                 {(audioConfig.stingerFileName || audioConfig.stingerVideoUrl) && (
                   <button
@@ -3040,7 +3135,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                     }}
                     className="text-[11px] font-semibold text-rose-600 hover:text-rose-700 shrink-0 cursor-pointer"
                   >
-                    Clear
+                    {tr('Clear', '清除')}
                   </button>
                 )}
               </div>
@@ -3049,7 +3144,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
             <div className="grid grid-cols-1 sm:grid-cols-[1fr_130px_160px] gap-3">
               <div>
                 <label htmlFor="stinger-url-input" className="block text-xs font-medium text-[#475569] mb-1">
-                  Or Custom Stinger URL (.webm / .mp4 / .gif / .mp3 / YouTube)
+                  {tr('Or Custom Stinger URL (.webm / .mp4 / .gif / .mp3 / YouTube)', '或自定义转场链接（.webm / .mp4 / .gif / .mp3 / YouTube）')}
                 </label>
                 <div className="flex items-center gap-2">
                   <input
@@ -3060,7 +3155,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                     autoCorrect="off"
                     autoCapitalize="off"
                     disabled={isConvertingStingerYoutube}
-                    placeholder="https://example.com/stinger.webm or YouTube URL..."
+                    placeholder={tr('https://example.com/stinger.webm or YouTube URL...', 'https://example.com/stinger.webm 或 YouTube 链接...')}
                     value={stingerUrlInput}
                     onChange={(e) => {
                       const nextVal = e.target.value;
@@ -3097,12 +3192,12 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                       {isConvertingStingerYoutube ? (
                         <>
                           <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          <span>Converting...</span>
+                          <span>{tr('Converting...', '转换中...')}</span>
                         </>
                       ) : (
                         <>
                           <Youtube className="w-3.5 h-3.5" />
-                          <span>Convert Audio</span>
+                          <span>{tr('Convert Audio', '转换音频')}</span>
                         </>
                       )}
                     </button>
@@ -3114,7 +3209,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                     className="mt-2 flex items-center gap-2 px-3 py-1.5 rounded-lg bg-sky-50 border border-sky-200 text-xs font-medium text-sky-900"
                   >
                     <Loader2 className="w-3.5 h-3.5 animate-spin text-[#0284C7] shrink-0" />
-                    <span>Converting YouTube to audio...</span>
+                    <span>{tr('Converting YouTube to audio...', '正在将 YouTube 转为音频...')}</span>
                   </div>
                 )}
                 {stingerYoutubeFeedback && !isConvertingStingerYoutube && (
@@ -3139,7 +3234,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                       onClick={() => setStingerYoutubeFeedback(null)}
                       className="text-[11px] font-semibold opacity-70 hover:opacity-100 shrink-0 cursor-pointer"
                     >
-                      Dismiss
+                      {tr('Dismiss', '关闭')}
                     </button>
                   </div>
                 )}
@@ -3147,7 +3242,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
 
               <div>
                 <label htmlFor="stinger-duration-input" className="block text-xs font-medium text-[#475569] mb-1">
-                  Duration (sec)
+                  {tr('Duration (sec)', '时长（秒）')}
                 </label>
                 <input
                   id="stinger-duration-input"
@@ -3168,7 +3263,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
 
               <div>
                 <label htmlFor="stinger-cut-point-input" className="block text-xs font-medium text-[#475569] mb-1">
-                  Cut-Point (ms)
+                  {tr('Cut-Point (ms)', '切换点（毫秒）')}
                 </label>
                 <input
                   id="stinger-cut-point-input"
@@ -3202,8 +3297,8 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                 <Zap className="w-4 h-4" />
                 <span>
                   {hasUploadedCustomStinger
-                    ? 'Play Custom Stinger on /hud'
-                    : 'Play Face-Off Stinger on /hud'}
+                    ? tr('Play Custom Stinger on /hud', '在 /hud 播放自定义转场')
+                    : tr('Play Face-Off Stinger on /hud', '在 /hud 播放对阵开场转场')}
                 </span>
               </button>
               {hasUploadedCustomStinger && (
@@ -3212,9 +3307,9 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                   data-testid="fire-faceoff-stinger-btn"
                   onClick={() => triggerFaceOffStinger(0)}
                   className="py-2.5 px-3.5 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-300 text-xs font-bold uppercase tracking-wider text-amber-800 transition-colors cursor-pointer shrink-0"
-                  title="Fire synced Matchup Face-Off Stinger (/stinger.mp3 + /GAMEON.mp4)"
+                  title={tr('Fire synced Matchup Face-Off Stinger (/stinger.mp3 + /GAMEON.mp4)', '触发同步对阵开场转场（/stinger.mp3 + /GAMEON.mp4）')}
                 >
-                  Fire Face-Off Stinger
+                  {tr('Fire Face-Off Stinger', '播放对阵开场转场')}
                 </button>
               )}
               <button
@@ -3222,18 +3317,18 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                 data-testid="test-16s-drop-stinger-btn"
                 onClick={() => triggerFaceOffStinger(16.0)}
                 className="py-2.5 px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 border border-emerald-500 text-xs font-bold uppercase tracking-wider text-white transition-colors cursor-pointer shrink-0"
-                title="Jump /stinger.mp3 straight to 16.0s drop to preview /GAMEON.mp4 + 2.0s -> 1.0s exit"
+                title={tr('Jump /stinger.mp3 straight to 16.0s drop to preview /GAMEON.mp4 + 2.0s -> 1.0s exit', '直接跳到 16.0 秒高潮点预览 /GAMEON.mp4 转场效果')}
               >
-                Test 16s Drop
+                {tr('Test 16s Drop', '测试 16 秒高潮点')}
               </button>
               <button
                 type="button"
                 data-testid="stop-stinger-audio-btn"
                 onClick={() => stopStingerAudio(true)}
                 className="py-2.5 px-3.5 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-xs font-semibold text-rose-700 transition-colors cursor-pointer shrink-0"
-                title="Fade out and stop stinger playback"
+                title={tr('Fade out and stop stinger playback', '淡出并停止转场播放')}
               >
-                Stop / Fade Audio
+                {tr('Stop / Fade Audio', '停止 / 淡出音频')}
               </button>
             </div>
           </div>
@@ -3243,10 +3338,13 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
             <label className="flex items-center justify-between gap-3 cursor-pointer">
               <div>
                 <div className="text-xs font-semibold text-[#0F172A]">
-                  Auto-Play Custom Stinger Before Live Round Start
+                  {tr('Auto-Play Custom Stinger Before Live Round Start', '回合开打前自动播放自定义转场')}
                 </div>
                 <div className="text-[11px] text-[#475569] mt-0.5">
-                  Requires an uploaded custom stinger above. Triggers during pistol-round freezetime so it finishes right as 0:00 goes live.
+                  {tr(
+                    'Requires an uploaded custom stinger above. Triggers during pistol-round freezetime so it finishes right as 0:00 goes live.',
+                    '需先在上方上传自定义转场。将在手枪局冻结时间末尾自动触发，确保 0:00 正式开打时刚好结束。',
+                  )}
                 </div>
               </div>
               <input
@@ -3266,7 +3364,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                   htmlFor="pistol-stinger-mode"
                   className="block text-[11px] font-medium text-[#475569] mb-1"
                 >
-                  Auto-Sync Stinger Mode
+                  {tr('Auto-Sync Stinger Mode', '自动同步转场模式')}
                 </label>
                 <select
                   id="pistol-stinger-mode"
@@ -3281,8 +3379,8 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                   }
                   className="w-full px-3 py-2 bg-white shadow-sm border border-slate-300 rounded-lg text-xs font-semibold text-[#0F172A] focus:outline-none focus:border-[#0284C7]"
                 >
-                  <option value="CUSTOM_STINGER">Uploaded Custom Stinger (Exact Lead-In)</option>
-                  <option value="COUNTDOWN_SHOWTIME">Countdown Showtime Video (Custom File)</option>
+                  <option value="CUSTOM_STINGER">{tr('Uploaded Custom Stinger (Exact Lead-In)', '自定义上传转场（精确提前触发）')}</option>
+                  <option value="COUNTDOWN_SHOWTIME">{tr('Countdown Showtime Video (Custom File)', '倒计时开场视频（自定义文件）')}</option>
                 </select>
               </div>
 
@@ -3291,7 +3389,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                   htmlFor="pistol-halftime-format"
                   className="block text-[11px] font-medium text-[#475569] mb-1"
                 >
-                  Match Halftime Rule
+                  {tr('Match Halftime Rule', '半场赛制规则')}
                 </label>
                 <select
                   id="pistol-halftime-format"
@@ -3304,8 +3402,8 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                   }
                   className="w-full px-3 py-2 bg-white shadow-sm border border-slate-300 rounded-lg text-xs font-semibold text-[#0F172A] focus:outline-none focus:border-[#0284C7]"
                 >
-                  {showCs2Ui && <option value="CS2_MR12">CS2 MR12 (Round 1 &amp; Round 13)</option>}
-                  {showCsgoUi && <option value="CSGO_MR15">CS:GO MR15 (Round 1 &amp; Round 16)</option>}
+                  {showCs2Ui && <option value="CS2_MR12">{tr('CS2 MR12 (Round 1 & Round 13)', 'CS2 MR12（第 1 与第 13 回合）')}</option>}
+                  {showCsgoUi && <option value="CSGO_MR15">{tr('CS:GO MR15 (Round 1 & Round 16)', 'CS:GO MR15（第 1 与第 16 回合）')}</option>}
                 </select>
               </div>
             </div>
@@ -3315,18 +3413,27 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
               className="text-[11px] font-mono-tabular text-[#0284C7]"
             >
               {hasUploadedCustomStinger && audioConfig.stingerDurationSec > 0
-                ? `Calculated Lead-In: T - ${audioConfig.stingerDurationSec.toFixed(1)}s (fires at phase_ends_in ≤ ${audioConfig.stingerDurationSec.toFixed(1)}s -> live at 0:00)`
-                : 'Upload a custom stinger (.webm / .mp4 / .gif) and set Duration > 0s to arm auto-sync.'}
+                ? tr(
+                    `Calculated Lead-In: T - ${audioConfig.stingerDurationSec.toFixed(1)}s (fires at phase_ends_in ≤ ${audioConfig.stingerDurationSec.toFixed(1)}s -> live at 0:00)`,
+                    `计算提前量：T - ${audioConfig.stingerDurationSec.toFixed(1)}s（在冻结剩余 ≤ ${audioConfig.stingerDurationSec.toFixed(1)}s 时触发 -> 0:00 准时开打）`,
+                  )
+                : tr(
+                    'Upload a custom stinger (.webm / .mp4 / .gif) and set Duration > 0s to arm auto-sync.',
+                    '请上传自定义转场（.webm / .mp4 / .gif）并设置时长 > 0 秒以启用自动同步。',
+                  )}
             </div>
 
             <div className="space-y-2.5 pt-2 border-t border-slate-200">
               <label className="flex items-center justify-between gap-3 p-3 rounded-lg bg-white border border-slate-200 cursor-pointer">
                 <div>
                   <div className="text-xs font-semibold text-[#0F172A]">
-                    Enable Round 1 Intro Video Auto-Sync (0:05 Finish)
+                    {tr('Enable Round 1 Intro Video Auto-Sync (0:05 Finish)', '启用第 1 回合开场视频自动同步（0:05 结束）')}
                   </div>
                   <div className="text-[11px] font-mono-tabular text-[#0284C7] mt-0.5">
-                    Fires at phase_ends_in &le; {(audioConfig.stingerDurationSec + 5).toFixed(1)}s on Round 1 freezetime (when uploaded).
+                    {tr(
+                      `Fires at phase_ends_in ≤ ${(audioConfig.stingerDurationSec + 5).toFixed(1)}s on Round 1 freezetime (when uploaded).`,
+                      `第 1 回合冻结剩余 ≤ ${(audioConfig.stingerDurationSec + 5).toFixed(1)} 秒时自动触发（需已上传视频）。`,
+                    )}
                   </div>
                 </div>
                 <input
@@ -3340,9 +3447,14 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
 
               <label className="flex items-center justify-between gap-3 p-3 rounded-lg bg-white border border-slate-200 cursor-pointer">
                 <div>
-                  <div className="text-xs font-semibold text-[#0F172A]">Stinger Video Has Built-In Audio</div>
+                  <div className="text-xs font-semibold text-[#0F172A]">
+                    {tr('Stinger Video Has Built-In Audio', '转场视频自带音轨')}
+                  </div>
                   <div className="text-[11px] text-[#475569] mt-0.5">
-                    Uncheck to mute embedded video audio (stinger overlays stay silent unless enabled).
+                    {tr(
+                      'Uncheck to mute embedded video audio (stinger overlays stay silent unless enabled).',
+                      '取消勾选将静音视频内置音轨（默认仅在启用时播放声音）。',
+                    )}
                   </div>
                 </div>
                 <input
@@ -3378,7 +3490,10 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                 {ui.director.breakBrollTitle}
               </h2>
               <p className="text-xs text-[#475569] mt-0.5">
-                Configure countdown timer, headlines, and standby schedule visibility.
+                {tr(
+                  'Configure countdown timer, headlines, and standby schedule visibility.',
+                  '配置休息倒计时、轮播标题及待机赛程的显示状态。',
+                )}
               </p>
             </div>
             <BreakCountdownClock
@@ -3394,19 +3509,19 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
               [
                 {
                   id: 'START',
-                  label: 'Starting Soon',
+                  label: tr('Starting Soon', '即将开始'),
                   sub: 'SHOW STARTS IN',
                   defaultHeadline: 'BROADCAST STARTING SOON',
                 },
                 {
                   id: 'BREAK',
-                  label: 'Intermission',
+                  label: tr('Intermission', '中场休息'),
                   sub: 'NEXT MAP IN',
                   defaultHeadline: 'INTERMISSION — NEXT MAP COMING UP',
                 },
                 {
                   id: 'TECH_BREAK',
-                  label: 'Tech Break',
+                  label: tr('Tech Break', '技术暂停'),
                   sub: 'TECH BREAK',
                   defaultHeadline: 'TECHNICAL PAUSE — WE WILL BE RIGHT BACK',
                 },
@@ -3445,7 +3560,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
             <form onSubmit={handleApplyDuration} autoComplete="off" className="flex items-end gap-2">
               <div>
                 <label htmlFor="timer-mins" className="block text-[11px] font-medium text-[#475569] mb-1">
-                  Minutes
+                  {tr('Minutes', '分钟')}
                 </label>
                 <input
                   id="timer-mins"
@@ -3463,7 +3578,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
               </div>
               <div>
                 <label htmlFor="timer-secs" className="block text-[11px] font-medium text-[#475569] mb-1">
-                  Seconds
+                  {tr('Seconds', '秒钟')}
                 </label>
                 <input
                   id="timer-secs"
@@ -3483,7 +3598,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                 type="submit"
                 className="px-4 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-[#0F172A] border border-slate-200 transition-colors"
               >
-                Set Time
+                {tr('Set Time', '设定时间')}
               </button>
             </form>
 
@@ -3495,7 +3610,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                   className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#D97706] text-white text-xs font-semibold hover:bg-[#B45309] transition-colors"
                 >
                   <Pause className="w-3.5 h-3.5" />
-                  <span>Pause Timer</span>
+                  <span>{tr('Pause Timer', '暂停计时')}</span>
                 </button>
               ) : (
                 <button
@@ -3504,7 +3619,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                   className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 transition-colors"
                 >
                   <Play className="w-3.5 h-3.5" />
-                  <span>Start Timer</span>
+                  <span>{tr('Start Timer', '开始计时')}</span>
                 </button>
               )}
 
@@ -3514,7 +3629,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                 className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-[#0F172A] border border-slate-200 transition-colors"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                <span>Reset Timer</span>
+                <span>{tr('Reset Timer', '重置计时')}</span>
               </button>
             </div>
           </div>
@@ -3523,7 +3638,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label htmlFor="break-status-label" className="block text-xs font-medium text-[#475569] mb-1">
-                Countdown Status Label
+                {tr('Countdown Status Label', '倒计时状态标签')}
               </label>
               <DraftInput
                 id="break-status-label"
@@ -3537,7 +3652,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
             </div>
             <div>
               <label htmlFor="break-headline" className="block text-xs font-medium text-[#475569] mb-1">
-                Fallback Static Headline
+                {tr('Fallback Static Headline', '默认静态主标题')}
               </label>
               <DraftInput
                 id="break-headline"
@@ -3549,7 +3664,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
             </div>
             <div>
               <label htmlFor="break-subtext" className="block text-xs font-medium text-[#475569] mb-1">
-                Banner Subtext
+                {tr('Banner Subtext', '横幅副标题')}
               </label>
               <DraftInput
                 id="break-subtext"
@@ -3567,10 +3682,10 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
               <div>
                 <div className="flex items-center gap-2">
                   <ListChecks className="w-4 h-4 text-[#D97706]" />
-                  <h3 className="text-sm font-semibold text-[#0F172A]">Rotating Headlines</h3>
+                  <h3 className="text-sm font-semibold text-[#0F172A]">{tr('Rotating Headlines', '轮播标题')}</h3>
                 </div>
                 <p className="text-xs text-[#475569] mt-0.5">
-                  Add titles that cycle automatically on the break screen.
+                  {tr('Add titles that cycle automatically on the break screen.', '添加在休息画面自动轮播展示的标题。')}
                 </p>
               </div>
 
@@ -3582,12 +3697,12 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                     onChange={(e) => updateBreakTimer({ autoRotateHeadlines: e.target.checked })}
                     className="rounded border-slate-300 bg-white text-amber-500 focus:ring-[#0284C7]/20"
                   />
-                  <span>Auto-Rotate</span>
+                  <span>{tr('Auto-Rotate', '自动轮播')}</span>
                 </label>
 
                 <div className="flex items-center gap-1.5">
                   <label htmlFor="headline-cycle-sec" className="text-[11px] text-[#475569]">
-                    Cycle (s):
+                    {tr('Cycle (s):', '切换间隔 (秒)：')}
                   </label>
                   <input
                     id="headline-cycle-sec"
@@ -3642,7 +3757,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                 spellCheck={false}
                 autoCorrect="off"
                 autoCapitalize="off"
-                placeholder="Add rotating headline..."
+                placeholder={tr('Add rotating headline...', '添加轮播标题...')}
                 value={newHeadline}
                 onChange={(e) => setNewHeadline(e.target.value)}
                 className="flex-1 px-3 py-2 bg-[#F8FAFC] border border-slate-300 rounded-lg text-xs text-[#0F172A] placeholder:text-slate-500 focus:outline-none focus:border-[#0284C7]"
@@ -3652,7 +3767,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                 className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#D97706] hover:bg-[#B45309] text-white text-xs font-semibold transition-colors"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>Add Headline</span>
+                <span>{tr('Add Headline', '添加标题')}</span>
               </button>
             </form>
           </div>
@@ -3661,9 +3776,12 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
           <div className="pt-4 border-t border-slate-200 space-y-2.5">
             <label className="flex items-center justify-between gap-3 p-3.5 rounded-lg bg-[#F8FAFC] border border-slate-200 cursor-pointer hover:border-slate-400">
               <div>
-                <div className="text-xs font-semibold text-[#0F172A]">Show &ldquo;Now Playing&rdquo; Panel</div>
+                <div className="text-xs font-semibold text-[#0F172A]">{tr('Show "Now Playing" Panel', '显示「正在播放」音乐面板')}</div>
                 <div className="text-[11px] text-[#475569] mt-0.5">
-                  Display the Broadcast Music Deck track title and artist on the Starting Soon / Break scene.
+                  {tr(
+                    'Display the Broadcast Music Deck track title and artist on the Starting Soon / Break scene.',
+                    '在「即将开始 / 休息」场景中显示当前播放的曲名与歌手。',
+                  )}
                 </div>
               </div>
               <input
@@ -3677,9 +3795,12 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
 
             <label className="flex items-center justify-between gap-3 p-3.5 rounded-lg bg-[#F8FAFC] border border-slate-200 cursor-pointer hover:border-slate-400">
               <div>
-                <div className="text-xs font-semibold text-[#0F172A]">Show Today&apos;s Fixtures</div>
+                <div className="text-xs font-semibold text-[#0F172A]">{tr("Show Today's Fixtures", '显示今日赛程')}</div>
                 <div className="text-[11px] text-[#475569] mt-0.5">
-                  Display same-day scheduled matches inside the Starting Soon right sidebar.
+                  {tr(
+                    'Display same-day scheduled matches inside the Starting Soon right sidebar.',
+                    '在「即将开始」场景右侧栏展示当日赛程列表。',
+                  )}
                 </div>
               </div>
               <input
@@ -3701,9 +3822,9 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
               <div className="flex items-center gap-2">
                 <Newspaper className="w-4 h-4 text-[#0284C7]" />
                 <div>
-                  <h2 className="text-lg font-semibold text-[#0F172A]">News Ticker</h2>
+                  <h2 className="text-lg font-semibold text-[#0F172A]">{tr('News Ticker', '滚动资讯条')}</h2>
                   <p className="text-xs text-[#475569]">
-                    Add scrolling announcements shown beneath the break title.
+                    {tr('Add scrolling announcements shown beneath the break title.', '添加显示在休息画面底部的滚动通知。')}
                   </p>
                 </div>
               </div>
@@ -3715,7 +3836,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                   onChange={(e) => updateBreakTimer({ showTicker: e.target.checked })}
                   className="rounded border-slate-300 bg-white text-amber-500 focus:ring-[#0284C7]/20"
                 />
-                <span>Show Ticker</span>
+                <span>{tr('Show Ticker', '显示滚动条')}</span>
               </label>
             </div>
 
@@ -3751,7 +3872,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                 spellCheck={false}
                 autoCorrect="off"
                 autoCapitalize="off"
-                placeholder="Add live announcement or schedule update..."
+                placeholder={tr('Add live announcement or schedule update...', '添加实时公告或赛程更新...')}
                 value={newTickerItem}
                 onChange={(e) => setNewTickerItem(e.target.value)}
                 className="flex-1 px-3 py-2 bg-[#F8FAFC] border border-slate-300 rounded-lg text-xs text-[#0F172A] placeholder:text-slate-500 focus:outline-none focus:border-[#0284C7]"
@@ -3761,7 +3882,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                 className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-semibold transition-colors"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>Add Item</span>
+                <span>{tr('Add Item', '添加条文')}</span>
               </button>
             </form>
           </section>

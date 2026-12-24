@@ -14,6 +14,7 @@ import {
   type ComputedGsiPlayerStats,
   detectZeroIndexedObserverSlots,
   hydratePlayersAndTeams,
+  normalizeHudTeamOrder,
   normalizeObserverSlot,
   parseGsiNumber,
   resolveCanonicalObserverSlot,
@@ -187,15 +188,19 @@ export interface NormalizedC4State {
 }
 
 export interface NormalizedHudState {
-  /** Team A (permanently anchored on Left of Top Scoreboard all match) */
+  /** Team A (configured Match Team A) */
   teamA: NormalizedTeamView;
-  /** Team B (permanently anchored on Right of Top Scoreboard all match) */
+  /** Team B (configured Match Team B) */
   teamB: NormalizedTeamView;
-  /** Current Counter-Terrorist (CT) roster (always rendered in Bottom-Left 5-player column, slots 1..5) */
+  /** Screen-left HUD team (honors matchConfig.hudTeamOrder: TEAM_A_LEFT, CT_LEFT, or T_LEFT) */
+  leftTeam: NormalizedTeamView;
+  /** Screen-right HUD team (honors matchConfig.hudTeamOrder: TEAM_A_LEFT, CT_LEFT, or T_LEFT) */
+  rightTeam: NormalizedTeamView;
+  /** Current Counter-Terrorist (CT) roster */
   ctTeam: NormalizedTeamView;
-  /** Current Terrorist (T) roster (always rendered in Bottom-Right 5-player column, slots 6..0) */
+  /** Current Terrorist (T) roster */
   tTeam: NormalizedTeamView;
-  /** All active players in exact CS2 spectator order 1..10 (1..5 CT Column, 6..10 T Column) */
+  /** All active players in exact CS2 spectator order 1..10 */
   players1To10: NormalizedPlayer[];
   focusedPlayer: NormalizedPlayer | null;
   focusedSteamId64: string | null;
@@ -928,47 +933,66 @@ export function buildNormalizedHudState(
     };
   };
 
-  // Left Rail is Team A (Canonical slots 1..5 -> hotkeys '1'..'5').
-  // Preserve exact distinct CS2 slots in 1..5 when present (e.g. 4v5 missing slot 3 keeps 1,2,4,5).
+  // Preserve each player's true CS2 observer_slot (1..5 OR 6..10 -> hotkeys '1'..'5' or '6'..'9','0')
+  // even after sides/teams are swapped so the numbers next to avatars always match real CS2 OB keys.
   const topTeamA = sortedTeamA.slice(0, 5);
+  const topTeamB = sortedTeamB.slice(0, 5);
+
   const teamACanonicalSlots = topTeamA.map((p, idx) => getTeamSortWeight(p, isZeroShifted, idx));
+  const teamBCanonicalSlots = topTeamB.map((p, idx) => getTeamSortWeight(p, isZeroShifted, idx + 5));
+
+  const isValidSingleBand = (slots: number[]): boolean =>
+    slots.length > 0 &&
+    new Set(slots).size === slots.length &&
+    (slots.every((s) => s >= 1 && s <= 5) || slots.every((s) => s >= 6 && s <= 10));
+
+  const slotsOverlapAcrossTeams =
+    topTeamA.length > 0 &&
+    topTeamB.length > 0 &&
+    teamACanonicalSlots.some((s) => teamBCanonicalSlots.includes(s));
+
   const useExactTeamASlots =
     topTeamA.every((p) => resolveManualSlot(p) === undefined) &&
-    teamACanonicalSlots.every((s) => s >= 1 && s <= 5) &&
-    new Set(teamACanonicalSlots).size === teamACanonicalSlots.length;
+    isValidSingleBand(teamACanonicalSlots) &&
+    !slotsOverlapAcrossTeams;
+
+  const useExactTeamBSlots =
+    topTeamB.every((p) => resolveManualSlot(p) === undefined) &&
+    isValidSingleBand(teamBCanonicalSlots) &&
+    !slotsOverlapAcrossTeams;
+
+  const resolveValidManualSlot = (manual: number | undefined): number | null => {
+    if (manual === undefined) return null;
+    if (manual === 0) return 10;
+    if (manual >= 1 && manual <= 10) return manual;
+    return null;
+  };
+
   const normTeamA: NormalizedPlayer[] = topTeamA.map((p, idx) => {
-    const manual = resolveManualSlot(p);
+    const manualSlot = resolveValidManualSlot(resolveManualSlot(p));
     const slot =
-      manual !== undefined && manual >= 1 && manual <= 5
-        ? manual
+      manualSlot !== null
+        ? manualSlot
         : useExactTeamASlots
         ? teamACanonicalSlots[idx]
         : idx + 1;
     return toNormalized(p, slot);
   });
 
-  // Right Rail is Team B (Canonical slots 6..10 -> hotkeys '6'..'9','0').
-  // Preserve exact distinct CS2 slots in 6..10 when present.
-  const topTeamB = sortedTeamB.slice(0, 5);
-  const teamBCanonicalSlots = topTeamB.map((p, idx) => getTeamSortWeight(p, isZeroShifted, idx + 5));
-  const useExactTeamBSlots =
-    topTeamB.every((p) => resolveManualSlot(p) === undefined) &&
-    teamBCanonicalSlots.every((s) => s >= 6 && s <= 10) &&
-    new Set(teamBCanonicalSlots).size === teamBCanonicalSlots.length;
   const normTeamB: NormalizedPlayer[] = topTeamB.map((p, idx) => {
-    const manual = resolveManualSlot(p);
+    const manualSlot = resolveValidManualSlot(resolveManualSlot(p));
     const slot =
-      manual !== undefined && ((manual >= 6 && manual <= 10) || manual === 0)
-        ? manual === 0
-          ? 10
-          : manual
+      manualSlot !== null
+        ? manualSlot
         : useExactTeamBSlots
         ? teamBCanonicalSlots[idx]
         : idx + 6;
     return toNormalized(p, slot);
   });
 
-  const players1To10: NormalizedPlayer[] = [...normTeamA, ...normTeamB];
+  const players1To10: NormalizedPlayer[] = [...normTeamA, ...normTeamB].sort(
+    (a, b) => a.canonicalSlot - b.canonicalSlot,
+  );
 
   // Resolve active observed/spectated player strictly; when nobody is spectated (free-cam /
   // ground-cam / observer limbo), leave focused null so no sidebar card is highlighted and
@@ -1008,6 +1032,19 @@ export function buildNormalizedHudState(
 
   const ctTeamView = isTeamACt ? teamAView : teamBView;
   const tTeamView = isTeamACt ? teamBView : teamAView;
+  const hudTeamOrder = normalizeHudTeamOrder(matchConfig.hudTeamOrder);
+  const leftTeamView =
+    hudTeamOrder === 'CT_LEFT'
+      ? ctTeamView
+      : hudTeamOrder === 'T_LEFT'
+      ? tTeamView
+      : teamAView;
+  const rightTeamView =
+    hudTeamOrder === 'CT_LEFT'
+      ? tTeamView
+      : hudTeamOrder === 'T_LEFT'
+      ? ctTeamView
+      : teamBView;
 
   const resolvedBombAlias = resolveBombPlayerAlias(live.round.bombPlayer, players1To10);
   const planterOrTPlayer =
@@ -1032,6 +1069,8 @@ export function buildNormalizedHudState(
   return {
     teamA: teamAView,
     teamB: teamBView,
+    leftTeam: leftTeamView,
+    rightTeam: rightTeamView,
     ctTeam: ctTeamView,
     tTeam: tTeamView,
     players1To10,

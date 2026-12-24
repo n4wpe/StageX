@@ -258,8 +258,21 @@ export const ChromaKeyVideoCanvas: React.FC<ChromaKeyVideoCanvasProps> = ({
       }
     };
 
+    const isOverlayMode =
+      (typeof document !== 'undefined' &&
+        document.documentElement.dataset.overlayMode === 'true') ||
+      (typeof window !== 'undefined' &&
+        new URLSearchParams(window.location.search).get('overlay') === 'true');
+    const isSoftwareFallback = !webgl && Boolean(ctx2d);
+    const minFrameIntervalMs =
+      isSoftwareFallback && isOverlayMode ? 66 : isSoftwareFallback ? 42 : isOverlayMode ? 33 : 0;
+
     const ensureFallbackPump = () => {
       if (cancelFallbackPump || disposed || video.paused || video.ended) return;
+      const pumpIntervalMs =
+        isSoftwareFallback && isOverlayMode ? 66 : isSoftwareFallback ? 42 : isOverlayMode ? 33 : 16;
+      const pumpThresholdMs =
+        isSoftwareFallback && isOverlayMode ? 64 : isSoftwareFallback ? 40 : isOverlayMode ? 32 : 28;
       cancelFallbackPump = subscribeUnthrottledInterval(() => {
         if (disposed || video.paused || video.ended) {
           if (cancelFallbackPump) {
@@ -269,10 +282,10 @@ export const ChromaKeyVideoCanvas: React.FC<ChromaKeyVideoCanvasProps> = ({
           return;
         }
         // Only pump when rVFC / rAF is suspended due to OBS window occlusion behind the game
-        if (performance.now() - lastRenderedAtMs >= 28) {
+        if (performance.now() - lastRenderedAtMs >= pumpThresholdMs) {
           renderFrame(false);
         }
-      }, 16);
+      }, pumpIntervalMs);
     };
 
     const scheduleNextFrame = () => {
@@ -293,10 +306,33 @@ export const ChromaKeyVideoCanvas: React.FC<ChromaKeyVideoCanvasProps> = ({
 
     const renderFrame = (continueLoop = false) => {
       if (disposed) return;
-      lastRenderedAtMs = performance.now();
+      const nowPerf = performance.now();
+      if (minFrameIntervalMs > 0 && lastRenderedAtMs > 0 && nowPerf - lastRenderedAtMs < minFrameIntervalMs) {
+        if (continueLoop) {
+          scheduleNextFrame();
+        }
+        return;
+      }
+      lastRenderedAtMs = nowPerf;
       if (video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) {
-        const targetW = Math.min(width, video.videoWidth || width);
-        const targetH = Math.min(height, video.videoHeight || height);
+        const maxW =
+          isSoftwareFallback && isOverlayMode
+            ? Math.min(width, 160)
+            : isSoftwareFallback
+            ? Math.min(width, 320)
+            : isOverlayMode
+            ? Math.min(width, 640)
+            : width;
+        const maxH =
+          isSoftwareFallback && isOverlayMode
+            ? Math.min(height, 90)
+            : isSoftwareFallback
+            ? Math.min(height, 180)
+            : isOverlayMode
+            ? Math.min(height, 360)
+            : height;
+        const targetW = Math.max(1, Math.min(maxW, video.videoWidth || maxW));
+        const targetH = Math.max(1, Math.min(maxH, video.videoHeight || maxH));
         if (canvas.width !== targetW || canvas.height !== targetH) {
           canvas.width = targetW;
           canvas.height = targetH;

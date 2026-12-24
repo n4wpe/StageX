@@ -27,6 +27,13 @@ import {
   installStageXGsiConfig,
   markFirstRunCompleted,
 } from './steamGsiSetup';
+import {
+  ObsReplayBridge,
+  discoverLanAccessEndpoints,
+  type ObsReplayClipContext,
+  type ObsReplayConfigPatch,
+  type ObsReplayStatus,
+} from './obsReplayBridge';
 import type { VideoFormat } from '@distube/ytdl-core';
 import type {
   BroadcastAudioCommand,
@@ -117,6 +124,7 @@ import {
   mergeGsiStatsIntoPlayers,
   normalizeImportedTournamentDb,
   normalizeMapKey,
+  normalizeHudTeamOrder,
   normalizeObserverSlot,
   normalizeStingerCutPointMs,
   normalizeTeamMetadata,
@@ -343,6 +351,15 @@ const hlaeManager = new HlaeManager({
   gsiPort: PORT,
 });
 
+const OBS_REPLAY_CONFIG_JSON_PATH = path.join(DATA_DIR, 'obs-replay-config.json');
+let emitObsReplayStatus = (_status: ObsReplayStatus): void => {};
+const obsReplayBridge = new ObsReplayBridge({
+  configFilePath: OBS_REPLAY_CONFIG_JSON_PATH,
+  onStatusChange: (status) => {
+    emitObsReplayStatus(status);
+  },
+});
+
 const KILLFEED_CONFIG_JSON_PATH = path.join(DATA_DIR, 'killfeed-config.json');
 
 let serverDbRevision = 1;
@@ -444,6 +461,7 @@ app.use((req: Request, res: Response, next: NextFunction) => {
       req.path === '/api/killfeed/config' ||
       req.path === '/api/killfeed/test' ||
       req.path === '/api/killfeed/clear' ||
+      req.path.startsWith('/api/obs-replay/') ||
       req.path.startsWith('/api/hlae/'));
   if (isProtectedCommandRoute) {
     const reqOrigin = req.headers.origin;
@@ -1072,6 +1090,10 @@ const io = new SocketIOServer(httpServer, {
 io.engine.on('connection', (rawSocket: { request?: { socket?: { setNoDelay?: (noDelay?: boolean) => void } } }) => {
   rawSocket.request?.socket?.setNoDelay?.(true);
 });
+
+emitObsReplayStatus = (status: ObsReplayStatus) => {
+  io.emit('stagex:obs_replay_status', status);
+};
 
 interface ConnectedClientMeta {
   role: 'hud' | 'operator';
@@ -2058,6 +2080,7 @@ function sanitizeIncomingSnapshot(snapshot: StageXDatabaseSnapshot): StageXDatab
       : [],
     matchConfig: {
       ...snapshot.matchConfig,
+      hudTeamOrder: normalizeHudTeamOrder(snapshot.matchConfig?.hudTeamOrder),
       teamAId: LEGACY_SEED_TEAM_IDS.has(snapshot.matchConfig?.teamAId ?? '')
         ? ''
         : snapshot.matchConfig.teamAId,
@@ -2485,27 +2508,35 @@ function persistAndBroadcastSnapshot(
   gsiStatsTracker = hydrateGsiStatsTrackerFromPlayers(saved.players, gsiStatsTracker);
   const nextSavedTeamASide: TeamSide = saved.matchConfig?.teamASide === 'T' ? 'T' : 'CT';
   if (nextSavedTeamASide !== prevTeamASide) {
-    const activeMapName =
+    const activeMapName = (
       cache.lastMapName ||
       authoritativeManualLive?.map?.name ||
       saved.matchConfig?.currentMapName ||
-      'default';
+      'default'
+    )
+      .trim()
+      .toLowerCase();
     const activeRound =
       cache.lastPayload?.map?.round ?? authoritativeManualLive?.map?.round ?? 0;
     const activeCt =
       cache.lastPayload?.map?.team_ct?.score ?? authoritativeManualLive?.map?.ctScore ?? 0;
     const activeT =
       cache.lastPayload?.map?.team_t?.score ?? authoritativeManualLive?.map?.tScore ?? 0;
+    const manualHalfKey = buildAutoSideSwapHalfKey(
+      activeMapName,
+      saved.audioConfig?.halftimeFormat,
+      activeRound,
+      activeCt,
+      activeT,
+    );
     autoSideSwapTracker = {
       ...autoSideSwapTracker,
-      lastSwappedHalfKey: buildAutoSideSwapHalfKey(
-        activeMapName,
-        saved.audioConfig?.halftimeFormat,
-        activeRound,
-        activeCt,
-        activeT,
-      ),
+      lastSwappedHalfKey: manualHalfKey,
+      syncedSlotEvidenceHalfKey: manualHalfKey,
+      manualLockedHalfKey: manualHalfKey,
       prevMapName: activeMapName,
+      prevEffectiveRound: activeRound > 0 ? activeRound : activeCt + activeT,
+      prevMapPhase: cache.lastPayload?.map?.phase ?? autoSideSwapTracker.prevMapPhase,
     };
   }
   consecutiveWinTracker = {
@@ -5763,7 +5794,12 @@ function normalizeDualGameGsiPayload(
   let normalizedAllPlayers = payload.allplayers;
   let isZeroIndexedSlots = false;
   if (payload.allplayers) {
-    const rawEntries = Object.entries(payload.allplayers);
+    const rawAllEntries = Object.entries(payload.allplayers);
+    const playingEntries = rawAllEntries.filter(
+      ([, p]) => p && (p.team === 'CT' || p.team === 'T'),
+    );
+    // Exclude GOTV observers/coaches/unassigned spectators when real CT/T players exist
+    const rawEntries = playingEntries.length > 0 ? playingEntries : rawAllEntries;
     isZeroIndexedSlots = detectZeroIndexedObserverSlots(
       rawEntries.map(([, p]) => ({ teamSide: p.team, rawSlot: p.observer_slot })),
       gameSource,
@@ -5831,6 +5867,93 @@ let lastLoggedGsiMap = '';
 let lastLoggedGsiPhase = '';
 let gsiRoundRegressionGuard: RoundRegressionGuardState = createRoundRegressionGuardState();
 
+// Server-side GSI WebSocket broadcast coalescing:
+// Even if a user's CS2 gamestate_integration cfg has buffer=0/throttle=0 (64-128Hz POSTs),
+// flush priority transitions (kills, damage, focus switch, bomb, phase/round/score) at 0ms
+// and coalesce routine movement-only ticks to ~30Hz (33ms) so transparent Electron overlays never buffer.
+const SERVER_GSI_BROADCAST_MIN_INTERVAL_MS = 33;
+interface PendingGsiBroadcastPacket {
+  payload: RawCs2GsiPayload;
+  receivedAtMs: number;
+  debugEntry: GsiDebugLogEntry;
+  heartbeatCount: number;
+  hostTimescale: number;
+  playerStatsPatch: ReturnType<typeof getTrackerComputedStats>;
+  winStreaks: {
+    teamAWinStreak: number;
+    teamBWinStreak: number;
+    roundWinnersByNumber: Record<number, 'TeamA' | 'TeamB'>;
+  };
+}
+let lastGsiBroadcastAtMs = 0;
+let lastGsiPrioritySig = '';
+let pendingGsiBroadcast: PendingGsiBroadcastPacket | null = null;
+let pendingGsiBroadcastTimer: ReturnType<typeof setTimeout> | null = null;
+
+function buildServerGsiPrioritySig(
+  payload: RawCs2GsiPayload,
+  winStreaks: { teamAWinStreak: number; teamBWinStreak: number },
+  hostTimescale: number,
+): string {
+  let aliveCount = 0;
+  let hpSum = 0;
+  let killSum = 0;
+  let grenadeCount = 0;
+  if (payload.allplayers) {
+    for (const p of Object.values(payload.allplayers)) {
+      const hp = parseGsiNumber(p?.state?.health, 0);
+      if (hp > 0) {
+        aliveCount += 1;
+        hpSum += Math.round(hp);
+      }
+      killSum += Math.round(parseGsiNumber(p?.match_stats?.kills, 0));
+    }
+  }
+  if (payload.allgrenades) {
+    grenadeCount = Object.keys(payload.allgrenades).length;
+  }
+  return `${payload.map?.name ?? ''}|${payload.map?.phase ?? ''}|${payload.map?.round ?? ''}|${
+    payload.map?.team_ct?.score ?? ''
+  }:${payload.map?.team_t?.score ?? ''}|${payload.round?.phase ?? ''}|${
+    payload.round?.win_team ?? ''
+  }|${payload.bomb?.state ?? payload.round?.bomb ?? ''}|${
+    payload.phase_countdowns?.phase ?? ''
+  }|${payload.player?.steamid ?? ''}:${payload.player?.observer_slot ?? ''}|${aliveCount}:${hpSum}:${killSum}:${grenadeCount}|${
+    winStreaks.teamAWinStreak
+  }:${winStreaks.teamBWinStreak}|${hostTimescale.toFixed(2)}`;
+}
+
+function flushPendingGsiBroadcast(): void {
+  if (pendingGsiBroadcastTimer) {
+    clearTimeout(pendingGsiBroadcastTimer);
+    pendingGsiBroadcastTimer = null;
+  }
+  if (!pendingGsiBroadcast) return;
+  const pkt = pendingGsiBroadcast;
+  pendingGsiBroadcast = null;
+  lastGsiBroadcastAtMs = Date.now();
+  io.to('legacy-gsi').emit('gsi', pkt.payload);
+  io.emit('gsi:payload', pkt);
+}
+
+function enqueueGsiSocketBroadcast(pkt: PendingGsiBroadcastPacket, forceImmediate = false): void {
+  const prioritySig = buildServerGsiPrioritySig(pkt.payload, pkt.winStreaks, pkt.hostTimescale);
+  const isPriorityChange = prioritySig !== lastGsiPrioritySig;
+  lastGsiPrioritySig = prioritySig;
+  pendingGsiBroadcast = pkt;
+
+  const now = Date.now();
+  const elapsedMs = now - lastGsiBroadcastAtMs;
+  if (forceImmediate || isPriorityChange || elapsedMs >= SERVER_GSI_BROADCAST_MIN_INTERVAL_MS) {
+    flushPendingGsiBroadcast();
+    return;
+  }
+  if (!pendingGsiBroadcastTimer) {
+    const waitMs = Math.max(4, SERVER_GSI_BROADCAST_MIN_INTERVAL_MS - elapsedMs);
+    pendingGsiBroadcastTimer = setTimeout(flushPendingGsiBroadcast, waitMs);
+  }
+}
+
 function processIncomingGsi(req: Request, res: Response, listenPort: number) {
   req.socket?.setNoDelay?.(true);
   res.socket?.setNoDelay?.(true);
@@ -5860,18 +5983,24 @@ function processIncomingGsi(req: Request, res: Response, listenPort: number) {
   const normalizedPayload = normalizeDualGameGsiPayload(rawPayload, cache.lastGameSource);
   const nowMs = Date.now();
 
-  // Guard against out-of-order/interleaved CS2 GSI packets during round-end -> freezetime
-  // (e.g. stale Round N OVER arriving right after Round N+1 freezetime).
-  if (normalizedPayload.map && normalizedPayload.round?.phase) {
+  // Guard against out-of-order/interleaved CS2 GSI packets during warmup -> live & round transitions
+  if (normalizedPayload.map) {
+    const rawProviderTs = normalizedPayload.provider?.timestamp;
+    const providerTimestamp =
+      typeof rawProviderTs === 'number' && Number.isFinite(rawProviderTs)
+        ? rawProviderTs
+        : undefined;
     const regressionCheck = evaluateGsiRoundProgression(
       gsiRoundRegressionGuard,
       {
         mapName: normalizedPayload.map.name ?? '',
         mapPhase: normalizedPayload.map.phase,
         round: parseGsiNumber(normalizedPayload.map.round, 0),
-        roundPhase: normalizedPayload.round.phase,
+        roundPhase: normalizedPayload.round?.phase ?? '',
         ctScore: parseGsiNumber(normalizedPayload.map.team_ct?.score, 0),
         tScore: parseGsiNumber(normalizedPayload.map.team_t?.score, 0),
+        providerTimestamp,
+        phaseCountdownType: normalizedPayload.phase_countdowns?.phase,
       },
       nowMs,
     );
@@ -6286,21 +6415,25 @@ function processIncomingGsi(req: Request, res: Response, listenPort: number) {
     io.emit('stagex:timeout_sync', authoritativeTimeoutState);
   }
 
-  // NON-BLOCKING BROADCAST FIRST: emit live GSI tick over WebSocket before any disk/SQLite I/O
-  io.emit('gsi', normalizedPayload);
-  io.emit('gsi:payload', {
-    payload: normalizedPayload,
-    receivedAtMs: nowMs,
-    debugEntry,
-    heartbeatCount: gsiHeartbeatCount,
-    hostTimescale: activeHostTimescale,
-    playerStatsPatch,
-    winStreaks: {
-      teamAWinStreak: authoritativeState.matchConfig?.teamAWinStreak ?? 0,
-      teamBWinStreak: authoritativeState.matchConfig?.teamBWinStreak ?? 0,
-      roundWinnersByNumber: consecutiveWinTracker.roundWinnersByNumber,
+  // NON-BLOCKING BROADCAST FIRST: emit live GSI tick over WebSocket before any disk/SQLite I/O.
+  // Priority events (kills, damage, focus changes, bomb, phase/round/score) flush immediately at 0ms;
+  // routine movement-only ticks coalesce to ~30Hz so transparent software overlays never buffer.
+  enqueueGsiSocketBroadcast(
+    {
+      payload: normalizedPayload,
+      receivedAtMs: nowMs,
+      debugEntry,
+      heartbeatCount: gsiHeartbeatCount,
+      hostTimescale: activeHostTimescale,
+      playerStatsPatch,
+      winStreaks: {
+        teamAWinStreak: authoritativeState.matchConfig?.teamAWinStreak ?? 0,
+        teamBWinStreak: authoritativeState.matchConfig?.teamBWinStreak ?? 0,
+        roundWinnersByNumber: consecutiveWinTracker.roundWinnersByNumber,
+      },
     },
-  });
+    shouldEmitAuthoritativeSync || steppedTimeout.changed || isHistoryMilestone,
+  );
   if (shouldEmitAuthoritativeSync) {
     io.emit('stagex:sync', buildAuthoritativeSyncPayload());
   }
@@ -6566,6 +6699,167 @@ app.post('/api/command/netcon-test', (req: Request, res: Response) => {
 
 app.post('/api/command/rcon-test', (req: Request, res: Response) => {
   void handleRconTestRequest(req, res);
+});
+
+// ---------------------------------------------------------------------------
+// LAN Discovery (Mobile OB Copilot QR / URL Helper)
+// ---------------------------------------------------------------------------
+app.get('/api/network/lan-urls', (req: Request, res: Response) => {
+  const protocol = req.protocol === 'https' ? 'https' : 'http';
+  const endpoints = discoverLanAccessEndpoints(PORT, protocol);
+  res.json({
+    ok: true,
+    port: PORT,
+    endpoints,
+    primaryCopilotUrl: endpoints[0]?.copilotUrl ?? `${protocol}://127.0.0.1:${PORT}/copilot`,
+  });
+});
+
+// ---------------------------------------------------------------------------
+// OBS WebSocket v5 Instant Replay & Replay Buffer API
+// ---------------------------------------------------------------------------
+function buildLiveObsReplayContext(override?: Partial<ObsReplayClipContext>): ObsReplayClipContext {
+  const payload = cache.lastPayload;
+  const mapName = override?.mapName ?? payload?.map?.name ?? undefined;
+  const roundNumber =
+    typeof override?.roundNumber === 'number'
+      ? override.roundNumber
+      : typeof payload?.map?.round === 'number'
+      ? payload.map.round + 1
+      : undefined;
+  const focusedPlayerName =
+    override?.focusedPlayerName ?? payload?.player?.name ?? undefined;
+  const focusedPlayerSlot =
+    typeof override?.focusedPlayerSlot === 'number'
+      ? override.focusedPlayerSlot
+      : typeof payload?.player?.observer_slot === 'number'
+      ? payload.player.observer_slot
+      : undefined;
+  const ctScore = payload?.map?.team_ct?.score;
+  const tScore = payload?.map?.team_t?.score;
+  const scoreSummary =
+    override?.scoreSummary ??
+    (typeof ctScore === 'number' && typeof tScore === 'number' ? `${ctScore} - ${tScore}` : undefined);
+
+  return {
+    mapName,
+    roundNumber,
+    focusedPlayerName,
+    focusedPlayerSlot,
+    scoreSummary,
+    note: override?.note,
+  };
+}
+
+app.get('/api/obs-replay/status', (_req: Request, res: Response) => {
+  res.json({
+    ok: true,
+    status: obsReplayBridge.getStatus(),
+  });
+});
+
+app.post('/api/obs-replay/config', (req: Request, res: Response) => {
+  if (!cs2CommandBridge.isTokenValid(extractCommandToken(req))) {
+    res.status(401).json({ ok: false, error: 'Unauthorized: invalid or missing command token.' });
+    return;
+  }
+  const body = (req.body && typeof req.body === 'object' ? req.body : {}) as ObsReplayConfigPatch;
+  const result = obsReplayBridge.updateConfig(body);
+  res.status(result.ok ? 200 : 400).json(result);
+});
+
+app.post('/api/obs-replay/connect', async (req: Request, res: Response) => {
+  if (!cs2CommandBridge.isTokenValid(extractCommandToken(req))) {
+    res.status(401).json({ ok: false, error: 'Unauthorized: invalid or missing command token.' });
+    return;
+  }
+  const result = await obsReplayBridge.connect();
+  res.status(result.ok ? 200 : 502).json(result);
+});
+
+app.post('/api/obs-replay/disconnect', (req: Request, res: Response) => {
+  if (!cs2CommandBridge.isTokenValid(extractCommandToken(req))) {
+    res.status(401).json({ ok: false, error: 'Unauthorized: invalid or missing command token.' });
+    return;
+  }
+  const status = obsReplayBridge.disconnect();
+  res.json({ ok: true, status });
+});
+
+app.post('/api/obs-replay/refresh', async (req: Request, res: Response) => {
+  if (!cs2CommandBridge.isTokenValid(extractCommandToken(req))) {
+    res.status(401).json({ ok: false, error: 'Unauthorized: invalid or missing command token.' });
+    return;
+  }
+  const status = await obsReplayBridge.refreshObsState();
+  res.json({ ok: true, status });
+});
+
+app.post('/api/obs-replay/buffer', async (req: Request, res: Response) => {
+  if (!cs2CommandBridge.isTokenValid(extractCommandToken(req))) {
+    res.status(401).json({ ok: false, error: 'Unauthorized: invalid or missing command token.' });
+    return;
+  }
+  const body = (req.body && typeof req.body === 'object' ? req.body : {}) as { active?: boolean };
+  const targetActive =
+    typeof body.active === 'boolean' ? body.active : !obsReplayBridge.getStatus().replayBufferActive;
+  const result = await obsReplayBridge.setReplayBufferActive(targetActive);
+  res.status(result.ok ? 200 : 502).json(result);
+});
+
+app.post('/api/obs-replay/mark', (req: Request, res: Response) => {
+  if (!cs2CommandBridge.isTokenValid(extractCommandToken(req))) {
+    res.status(401).json({ ok: false, error: 'Unauthorized: invalid or missing command token.' });
+    return;
+  }
+  const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Partial<ObsReplayClipContext>;
+  const result = obsReplayBridge.markHighlight(buildLiveObsReplayContext(body));
+  res.json(result);
+});
+
+app.post('/api/obs-replay/clear-mark', (req: Request, res: Response) => {
+  if (!cs2CommandBridge.isTokenValid(extractCommandToken(req))) {
+    res.status(401).json({ ok: false, error: 'Unauthorized: invalid or missing command token.' });
+    return;
+  }
+  const status = obsReplayBridge.clearHighlightMark();
+  res.json({ ok: true, status });
+});
+
+app.post('/api/obs-replay/save', async (req: Request, res: Response) => {
+  if (!cs2CommandBridge.isTokenValid(extractCommandToken(req))) {
+    res.status(401).json({ ok: false, error: 'Unauthorized: invalid or missing command token.' });
+    return;
+  }
+  const body = (req.body && typeof req.body === 'object' ? req.body : {}) as {
+    context?: Partial<ObsReplayClipContext>;
+    autoPlay?: boolean;
+  };
+  const result = await obsReplayBridge.saveReplay({
+    context: buildLiveObsReplayContext(body.context),
+    autoPlay: typeof body.autoPlay === 'boolean' ? body.autoPlay : undefined,
+  });
+  res.status(result.ok ? 200 : 502).json(result);
+});
+
+app.post('/api/obs-replay/play', async (req: Request, res: Response) => {
+  if (!cs2CommandBridge.isTokenValid(extractCommandToken(req))) {
+    res.status(401).json({ ok: false, error: 'Unauthorized: invalid or missing command token.' });
+    return;
+  }
+  const body = (req.body && typeof req.body === 'object' ? req.body : {}) as { clipId?: string };
+  const clipId = typeof body.clipId === 'string' && body.clipId.trim() ? body.clipId.trim() : undefined;
+  const result = await obsReplayBridge.playClip(clipId);
+  res.status(result.ok ? 200 : 502).json(result);
+});
+
+app.post('/api/obs-replay/return-live', async (req: Request, res: Response) => {
+  if (!cs2CommandBridge.isTokenValid(extractCommandToken(req))) {
+    res.status(401).json({ ok: false, error: 'Unauthorized: invalid or missing command token.' });
+    return;
+  }
+  const result = await obsReplayBridge.returnToLiveScene();
+  res.status(result.ok ? 200 : 502).json(result);
 });
 
 app.get('/api/killfeed/status', (_req: Request, res: Response) => {
@@ -8063,7 +8357,15 @@ io.on('connection', (socket) => {
   )?.transport?.socket?._socket;
   rawTransportSocket?.setNoDelay?.(true);
 
-  const authMeta = (socket.handshake.auth ?? {}) as { role?: string; isObs?: boolean };
+  const authMeta = (socket.handshake.auth ?? {}) as {
+    role?: string;
+    isObs?: boolean;
+    gsiPayloadOnly?: boolean;
+  };
+  const isGsiPayloadOnly = Boolean(authMeta.gsiPayloadOnly);
+  if (!isGsiPayloadOnly) {
+    void socket.join('legacy-gsi');
+  }
   connectedClientsMap.set(socket.id, {
     role: authMeta.role === 'hud' ? 'hud' : 'operator',
     isObs: Boolean(authMeta.isObs),
@@ -8082,12 +8384,16 @@ io.on('connection', (socket) => {
     updatedAtMs: activeHostTimescaleUpdatedAtMs,
   });
 
+  socket.emit('stagex:obs_replay_status', obsReplayBridge.getStatus());
+
   const replayCachedGsiToSocket = () => {
     const cachedPayload = lastGsiPayload ?? cache.lastPayload;
     if (cachedPayload) {
       const cachedAtMs = cache.lastUpdatedMs ?? Date.now();
       const ageMs = Math.max(0, Date.now() - cachedAtMs);
-      socket.emit('gsi', cachedPayload);
+      if (!isGsiPayloadOnly) {
+        socket.emit('gsi', cachedPayload);
+      }
       socket.emit('gsi:payload', {
         payload: cachedPayload,
         receivedAtMs: cachedAtMs,

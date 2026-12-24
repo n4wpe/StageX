@@ -122,7 +122,12 @@ export function useLanguage(): LanguageContextValue {
 
 export function useUiTranslation() {
   const { ui, uiLanguage, format } = useLanguage();
-  return { ui, uiLanguage, format };
+  const isZh = uiLanguage === 'zh';
+  const tr = useCallback(
+    (en: string, zhText: string) => (isZh ? zhText : en),
+    [isZh],
+  );
+  return { ui, uiLanguage, format, isZh, tr };
 }
 
 export function useHudTranslation() {

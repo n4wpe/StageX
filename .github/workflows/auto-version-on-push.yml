@@ -67,7 +67,7 @@ jobs:
             git commit -m "chore(release): ${TAG} [skip ci]"
             git push origin "HEAD:${GITHUB_REF_NAME}"
           fi
-          git tag -a "${TAG}" -m "StageX HUD ${TAG}"
+          git tag -a "${TAG}" -m "${TAG}"
           git push origin "${TAG}"
 
   build-windows-and-publish:
@@ -124,7 +124,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $tag = "${{ needs.bump-version.outputs.tag }}"
-          $title = "StageX HUD ${{ needs.bump-version.outputs.version }}"
+          $title = "${{ needs.bump-version.outputs.version }}"
           gh release create $tag `
             "release/StageX-HUD-Setup.exe" `
             "release/StageX-HUD-Portable.exe" `
@@ -166,5 +166,5 @@ jobs:
           VERSION="${{ needs.bump-version.outputs.version }}"
           gh release create "${TAG}" \
             --draft \
-            --title "StageX HUD ${VERSION}" \
+            --title "${VERSION}" \
             --notes-file release-notes.md

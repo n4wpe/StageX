@@ -330,24 +330,43 @@ export const BroadcastMinimap: React.FC<BroadcastMinimapProps> = ({
   };
   const [animNowMs, setAnimNowMs] = useState<number>(() => virtualClockRef.current.virtualMs);
 
+  const isOverlayMode =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('overlay') === 'true';
+
   useEffect(() => {
     if (usingPreviewUtilitySamples) return;
     const now = readVirtualNowMs();
+    const prev = grenadeTrackerRef.current;
     const next = stepMinimapGrenadeTracker(
-      grenadeTrackerRef.current,
+      prev,
       normalizedHud.grenades,
       normalizedHud.round.phase,
       now,
     );
     grenadeTrackerRef.current = next;
-    setTrackerState(next);
-    setAnimNowMs(now);
+    const hasVisualGrenadeState = (st: typeof next) =>
+      st.activeDetonations.length > 0 ||
+      st.exitingSmokes.length > 0 ||
+      st.exitingInfernos.length > 0 ||
+      st.fadingTrails.length > 0 ||
+      st.visibleAirborneFlashHe.length > 0 ||
+      st.activeDecoys.length > 0 ||
+      st.airborneById.size > 0 ||
+      st.smokeBloomStartMsById.size > 0 ||
+      st.prevActiveSmokes.size > 0 ||
+      st.prevActiveInfernos.size > 0;
+    if (hasVisualGrenadeState(prev) || hasVisualGrenadeState(next)) {
+      setTrackerState(next);
+      setAnimNowMs(now);
+    }
   }, [normalizedHud.grenades, normalizedHud.round.phase, usingPreviewUtilitySamples, live.updatedAt, hostTimescale]);
 
   useEffect(() => {
     const now = readVirtualNowMs();
+    const prev = gunshotTrackerRef.current;
     const next = stepMinimapGunshotTracker(
-      gunshotTrackerRef.current,
+      prev,
       normalizedHud.players1To10,
       {
         mapName: normalizedHud.normalizedMapName,
@@ -359,8 +378,10 @@ export const BroadcastMinimap: React.FC<BroadcastMinimapProps> = ({
       now,
     );
     gunshotTrackerRef.current = next;
-    setGunshotState(next);
-    setAnimNowMs(now);
+    if (prev.activeGunshots.length > 0 || next.activeGunshots.length > 0) {
+      setGunshotState(next);
+      setAnimNowMs(now);
+    }
   }, [
     normalizedHud.players1To10,
     normalizedHud.normalizedMapName,
@@ -374,8 +395,9 @@ export const BroadcastMinimap: React.FC<BroadcastMinimapProps> = ({
 
   useEffect(() => {
     const now = readVirtualNowMs();
+    const prev = deathMarkerTrackerRef.current;
     const next = stepMinimapDeathMarkerTracker(
-      deathMarkerTrackerRef.current,
+      prev,
       normalizedHud.players1To10,
       {
         mapName: normalizedHud.normalizedMapName,
@@ -388,7 +410,12 @@ export const BroadcastMinimap: React.FC<BroadcastMinimapProps> = ({
       now,
     );
     deathMarkerTrackerRef.current = next;
-    setDeathMarkerState(next);
+    if (
+      prev.deathMarkers.length !== next.deathMarkers.length ||
+      prev.nextSeq !== next.nextSeq
+    ) {
+      setDeathMarkerState(next);
+    }
   }, [
     normalizedHud.players1To10,
     normalizedHud.normalizedMapName,
@@ -472,7 +499,7 @@ export const BroadcastMinimap: React.FC<BroadcastMinimapProps> = ({
     };
 
     tick();
-    return subscribeUnthrottledInterval(tick, 20);
+    return subscribeUnthrottledInterval(tick, isOverlayMode ? 50 : 33);
   }, [hasActiveAnimation, usingPreviewUtilitySamples, normalizedHud.round.phase, hostTimescale]);
 
   const previewShowcaseFrame = useMemo(

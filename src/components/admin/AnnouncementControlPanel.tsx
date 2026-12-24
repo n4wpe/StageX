@@ -11,7 +11,7 @@ import {
 import { HudCanvas } from '../hud/HudCanvas';
 
 export function AnnouncementControlPanel() {
-  const { ui } = useUiTranslation();
+  const { ui, tr } = useUiTranslation();
   const {
     sceneSettings,
     updateSceneSettings,
@@ -96,7 +96,10 @@ export function AnnouncementControlPanel() {
                 {ui.director.announcementTitle}
               </h2>
               <p className="text-xs text-[#475569]">
-                Clean full-screen ESL Rio 2023 background typography — Headline &amp; Body only.
+                {tr(
+                  'Clean full-screen broadcast background typography — Headline & Body only.',
+                  '简洁全屏公告排版画面 — 仅显示主标题与公告正文。',
+                )}
               </p>
             </div>
           </div>
@@ -109,7 +112,7 @@ export function AnnouncementControlPanel() {
                 : 'bg-slate-100 text-slate-600 border border-slate-200'
             }`}
           >
-            {isAnnouncementOnAir ? 'ON AIR · /HUD' : 'STANDBY'}
+            {isAnnouncementOnAir ? tr('ON AIR · /HUD', '播出中 · /HUD') : tr('STANDBY', '待机')}
           </span>
         </div>
 
@@ -117,7 +120,7 @@ export function AnnouncementControlPanel() {
         <div className="space-y-2">
           <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#475569]">
             <Sparkles className="w-3.5 h-3.5 text-[#D97706]" />
-            <span>Quick-Fill Presets</span>
+            <span>{tr('Quick-Fill Presets', '快捷预设模板')}</span>
           </div>
           <div className="flex flex-wrap gap-1.5">
             {ANNOUNCEMENT_PRESETS.map((preset) => (
@@ -141,7 +144,7 @@ export function AnnouncementControlPanel() {
               htmlFor="announcement-headline-input"
               className="block text-xs font-semibold text-[#475569] uppercase tracking-wider mb-1"
             >
-              Main Headline
+              {tr('Main Headline', '主标题')}
             </label>
             <input
               id="announcement-headline-input"
@@ -153,7 +156,7 @@ export function AnnouncementControlPanel() {
                 setDraft((prev) => ({ ...prev, headline: e.target.value }));
                 setPushState('IDLE');
               }}
-              placeholder="TOURNAMENT BROADCAST UPDATE"
+              placeholder={tr('TOURNAMENT BROADCAST UPDATE', '赛事直播公告')}
               className="w-full px-3 py-2 bg-white border border-slate-300 rounded-[8px] text-sm font-bold text-[#0F172A] focus:outline-none focus:border-[#0284C7]"
             />
           </div>
@@ -164,7 +167,7 @@ export function AnnouncementControlPanel() {
                 htmlFor="announcement-body-input"
                 className="block text-xs font-semibold text-[#475569] uppercase tracking-wider"
               >
-                Announcement Body (Auto-Scales on 1920×1080)
+                {tr('Announcement Body (Auto-Scales on 1920×1080)', '公告正文（1920×1080 自动缩放适配）')}
               </label>
               <span className="text-[11px] font-mono-tabular text-slate-400">
                 {draft.body.length}/900
@@ -180,7 +183,10 @@ export function AnnouncementControlPanel() {
                 setDraft((prev) => ({ ...prev, body: e.target.value }));
                 setPushState('IDLE');
               }}
-              placeholder="Enter official tournament ruling, schedule update, or broadcast message..."
+              placeholder={tr(
+                'Enter official tournament ruling, schedule update, or broadcast message...',
+                '输入官方赛事裁定、赛程变更或直播通知内容…',
+              )}
               className="w-full px-3 py-2 bg-white border border-slate-300 rounded-[8px] text-sm text-[#0F172A] leading-relaxed focus:outline-none focus:border-[#0284C7] resize-y"
             />
           </div>
@@ -195,7 +201,7 @@ export function AnnouncementControlPanel() {
             className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-[8px] border border-slate-300 bg-[#F8FAFC] hover:bg-slate-200 text-xs font-bold text-slate-700 uppercase tracking-wider transition-colors cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            <span>Clear / Reset</span>
+            <span>{tr('Clear / Reset', '清空 / 重置')}</span>
           </button>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -217,10 +223,10 @@ export function AnnouncementControlPanel() {
               )}
               <span>
                 {pushState === 'PUSHING'
-                  ? 'Syncing...'
+                  ? tr('Syncing...', '同步中…')
                   : pushState === 'PUSHED'
-                  ? 'Synced to OBS'
-                  : 'Push / Update Announcement'}
+                  ? tr('Synced to OBS', '已同步至 OBS')
+                  : tr('Push / Update Announcement', '推送 / 更新公告')}
               </span>
             </button>
 
@@ -235,7 +241,11 @@ export function AnnouncementControlPanel() {
               }`}
             >
               <Radio className="w-3.5 h-3.5" />
-              <span>{isAnnouncementOnAir ? 'Live on /hud' : 'Cut Announcement Live'}</span>
+              <span>
+                {isAnnouncementOnAir
+                  ? tr('Live on /hud', '正在 /hud 播出')
+                  : tr('Cut Announcement Live', '切换至公告画面')}
+              </span>
             </button>
           </div>
         </div>
@@ -246,12 +256,18 @@ export function AnnouncementControlPanel() {
         <div className="flex items-center justify-between gap-2">
           <div>
             <h3 className="text-sm font-bold text-[#0F172A] uppercase tracking-wider">
-              Live Broadcast Preview · Announcement
+              {tr('Live Broadcast Preview · Announcement', '直播预览 · 公告画面')}
             </h3>
             <p className="text-[11px] text-[#475569]">
               {hasUnsavedChanges
-                ? 'Unpushed edits in form — click Push / Update Announcement to sync /hud?obs=true.'
-                : 'Synced with /hud?obs=true (1920×1080).'}
+                ? tr(
+                    'Unpushed edits in form — click Push / Update Announcement to sync /hud?obs=true.',
+                    '表单有未推送的修改 — 点击“推送 / 更新公告”同步至 /hud?obs=true。',
+                  )
+                : tr(
+                    'Synced with /hud?obs=true (1920×1080).',
+                    '已与 /hud?obs=true（1920×1080）同步。',
+                  )}
             </p>
           </div>
         </div>

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { useStageX } from '../../context/StageXContext';
+import { useSmartObserver } from '../../context/SmartObserverContext';
 import { buildTriggerHudComponentPatch } from '../../utils/hudComponentTriggers';
 import {
   DEFAULT_HOTKEYS,
@@ -25,6 +26,7 @@ export function GlobalHotkeyManager({ disabled = false }: GlobalHotkeyManagerPro
     updateOverlayFlags,
     forceSyncObs,
   } = useStageX();
+  const { markObsHighlight, saveObsReplay, playObsReplay } = useSmartObserver();
 
   const hotkeysEnabled = sharedPreferences.hotkeysEnabled ?? true;
   const globalHotkeysEnabled = sharedPreferences.globalHotkeysEnabled ?? true;
@@ -35,12 +37,18 @@ export function GlobalHotkeyManager({ disabled = false }: GlobalHotkeyManagerPro
     swapSides,
     updateOverlayFlags,
     forceSyncObs,
+    markObsHighlight,
+    saveObsReplay,
+    playObsReplay,
   });
   latestRef.current = {
     overlayFlags,
     swapSides,
     updateOverlayFlags,
     forceSyncObs,
+    markObsHighlight,
+    saveObsReplay,
+    playObsReplay,
   };
 
   const executeHotkeyAction = useCallback((actionId: HotkeyActionId) => {
@@ -49,6 +57,9 @@ export function GlobalHotkeyManager({ disabled = false }: GlobalHotkeyManagerPro
       swapSides: doSwapSides,
       updateOverlayFlags: patchFlags,
       forceSyncObs: doForceSync,
+      markObsHighlight: doMarkHighlight,
+      saveObsReplay: doSaveReplay,
+      playObsReplay: doPlayReplay,
     } = latestRef.current;
 
     switch (actionId) {
@@ -84,6 +95,15 @@ export function GlobalHotkeyManager({ disabled = false }: GlobalHotkeyManagerPro
         break;
       case 'retriggerAllHud':
         patchFlags(buildTriggerHudComponentPatch(flags, 'ALL'));
+        break;
+      case 'obsMarkHighlight':
+        void doMarkHighlight();
+        break;
+      case 'obsSaveReplay':
+        void doSaveReplay();
+        break;
+      case 'obsPlayLastReplay':
+        void doPlayReplay();
         break;
       default:
         break;

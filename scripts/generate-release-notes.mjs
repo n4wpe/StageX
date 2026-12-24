@@ -54,11 +54,23 @@ function readGitCommitSubjects(previousTag) {
   }
 }
 
+function formatPatchNoteBullet(text) {
+  const colonIdx = text.indexOf(':');
+  if (colonIdx > 0 && colonIdx <= 64) {
+    const title = text.slice(0, colonIdx).replace(/^[*_`]+|[*_`]+$/g, '').trim();
+    const body = text.slice(colonIdx + 1).trim();
+    if (title && body) {
+      return `  - *${title}*: ${body}`;
+    }
+  }
+  return `  - ${text}`;
+}
+
 function buildAutoPatchNotes({ version, previousVersion, repoSlug, draftFallback }) {
   const cleanVer = version.replace(/^v/i, '');
   const prevClean = previousVersion.replace(/^v/i, '');
-  const prevTag = prevClean ? `v${prevClean}` : '';
-  const tag = `v${cleanVer}`;
+  const prevTag = prevClean ? prevClean : '';
+  const tag = cleanVer;
   const commits = readGitCommitSubjects(prevTag);
 
   const features = [];
@@ -82,30 +94,27 @@ function buildAutoPatchNotes({ version, previousVersion, repoSlug, draftFallback
     );
   }
 
-  lines.push(`# ${cleanVer} Patch Notes`, '');
+  lines.push(`## ${cleanVer} Patch Notes`, '');
 
   if (features.length > 0) {
-    lines.push('### New Features & Improvements');
-    for (const item of features) lines.push(`- ${item}`);
-    lines.push('');
+    lines.push('- New Features & Improvements');
+    for (const item of features) lines.push(formatPatchNoteBullet(item));
   }
 
   if (fixes.length > 0) {
-    lines.push('### Bug Fixes');
-    for (const item of fixes) lines.push(`- ${item}`);
-    lines.push('');
+    lines.push('- Bug Fixes');
+    for (const item of fixes) lines.push(formatPatchNoteBullet(item));
   }
 
   if (features.length === 0 && fixes.length === 0) {
     lines.push(
-      '### New Features & Improvements',
-      `- General maintenance and stability improvements for StageX HUD ${cleanVer}.`,
-      '',
+      '- New Features & Improvements',
+      `  - *Maintenance*: General maintenance and stability improvements for StageX HUD ${cleanVer}.`,
     );
   }
 
   if (repoSlug && prevTag && prevTag !== tag) {
-    lines.push(`**Full Changelog:** https://github.com/${repoSlug}/compare/${prevTag}...${tag}`);
+    lines.push('', `**Full Changelog:** https://github.com/${repoSlug}/compare/${prevTag}...${tag}`);
   }
 
   return `${lines.join('\n')}\n`;
@@ -122,8 +131,8 @@ if (!version) {
   process.exit(1);
 }
 
-const tag = `v${version}`;
-const prevTag = previousVersion ? `v${previousVersion}` : '';
+const tag = version;
+const prevTag = previousVersion ? previousVersion : '';
 const patchNotesPath = path.join(process.cwd(), 'PATCH_NOTES.md');
 
 let finalMarkdown = '';
@@ -137,7 +146,7 @@ if (fs.existsSync(patchNotesPath)) {
         '',
       );
     }
-    headerLines.push(`# ${version} Patch Notes`, '', curated);
+    headerLines.push(`## ${version} Patch Notes`, '', curated);
     if (repoSlug && prevTag && prevTag !== tag) {
       headerLines.push('', `**Full Changelog:** https://github.com/${repoSlug}/compare/${prevTag}...${tag}`);
     }

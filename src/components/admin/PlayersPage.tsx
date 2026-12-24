@@ -88,7 +88,7 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
     sharedPreferences,
     updateSharedPreferences,
   } = useStageX();
-  const { ui } = useUiTranslation();
+  const { ui, tr } = useUiTranslation();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [teamFilter, setTeamFilter] = useState<string>('ALL');
@@ -1013,7 +1013,7 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
           <div className="flex flex-wrap items-center gap-3">
 
             <span data-testid="players-count-badge" className="font-mono-tabular text-xs text-[#475569]">
-              {players.length} Hydrated Players
+              {tr(`${players.length} Hydrated Players`, `已登记 ${players.length} 名选手`)}
             </span>
             {players.length > 0 && !confirmClearAll && (
               <button
@@ -1023,7 +1023,7 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-xs font-semibold text-rose-700 transition-colors"
               >
                 <Trash2 className="w-3.5 h-3.5" />
-                <span>Clear All Players</span>
+                <span>{tr('Clear All Players', '清空所有选手')}</span>
               </button>
             )}
             {confirmClearAll && (
@@ -1038,14 +1038,14 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
                   }}
                   className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-xs font-bold text-white transition-colors"
                 >
-                  Confirm Clear All
+                  {tr('Confirm Clear All', '确认清空全部')}
                 </button>
                 <button
                   type="button"
                   onClick={() => setConfirmClearAll(false)}
                   className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-[#0F172A] transition-colors"
                 >
-                  Cancel
+                  {ui.common.cancel}
                 </button>
               </div>
             )}
@@ -1060,7 +1060,7 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
                     : 'text-slate-700 hover:text-[#0F172A]'
                 }`}
               >
-                Roster &amp; Editor
+                {tr('Roster & Editor', '阵容与编辑')}
               </button>
               <button
                 type="button"
@@ -1072,7 +1072,7 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
                     : 'text-slate-700 hover:text-[#0F172A]'
                 }`}
               >
-                Live GSI Scanner
+                {tr('Live GSI Scanner', '实时 GSI 扫描器')}
               </button>
             </div>
           </div>
@@ -1137,15 +1137,19 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
                   ) : (
                     <RefreshCw className="w-3.5 h-3.5" />
                   )}
-                  <span>{isSyncingAllSteamAvatars ? 'Syncing Steam...' : 'Sync All Steam Avatars'}</span>
+                  <span>
+                    {isSyncingAllSteamAvatars
+                      ? tr('Syncing Steam...', '正在同步 Steam...')
+                      : tr('Sync All Steam Avatars', '同步全部 Steam 头像')}
+                  </span>
                 </button>
 
                 <div className="relative">
                   <Search className="w-3.5 h-3.5 text-[#475569] absolute left-3 top-1/2 -translate-y-1/2" />
                   <DraftInput
                     type="text"
-                    aria-label="Search players"
-                    placeholder="Search alias or SteamID64..."
+                    aria-label={tr('Search players', '搜索选手')}
+                    placeholder={tr('Search alias or SteamID64...', '搜索 ID 或 SteamID64...')}
                     value={searchQuery}
                     onValueChange={setSearchQuery}
                     className="pl-8 pr-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs text-[#0F172A] focus:outline-none focus:border-[#0284C7]"
@@ -1153,12 +1157,12 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
                 </div>
 
                 <select
-                  aria-label="Filter players by team"
+                  aria-label={tr('Filter players by team', '按战队筛选选手')}
                   value={teamFilter}
                   onChange={(e) => setTeamFilter(e.target.value)}
                   className="px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs text-[#0F172A]"
                 >
-                  <option value="ALL">All Teams</option>
+                  <option value="ALL">{tr('All Teams', '全部战队')}</option>
                   {teams.map((t) => (
                     <option key={t.id} value={t.id}>
                       {t.shortName} · {t.name}
@@ -1177,22 +1181,25 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
                 <Video className="w-4 h-4 text-[#0284C7] shrink-0" />
                 <div>
                   <div className="text-xs font-semibold text-[#0F172A]">
-                    VDO.Ninja Live Player Webcams
+                    {tr('VDO.Ninja Live Player Webcams', 'VDO.Ninja 选手实时摄像头')}
                   </div>
                   <div className="text-[11px] text-[#475569]">
                     {players.filter((p) => Boolean(p.vdoNinjaUrl?.trim())).length} / {players.length}{' '}
-                    linked · Auto-normalized for zero-echo, instant-switch OBS playback
+                    {tr(
+                      'linked · Auto-normalized for zero-echo, instant-switch OBS playback',
+                      '已绑定 · 已自动优化为无回声、OBS 秒切画面参数',
+                    )}
                   </div>
                 </div>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
                 <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#475569]">
-                  <span>Room</span>
+                  <span>{tr('Room', '房间')}</span>
                   <DraftInput
                     type="text"
                     data-testid="vdo-room-name-input"
-                    aria-label="VDO.Ninja Room Name"
+                    aria-label={tr('VDO.Ninja Room Name', 'VDO.Ninja 房间名')}
                     placeholder="StageX"
                     value={vdoRoomName}
                     onValueChange={setVdoRoomName}
@@ -1204,11 +1211,11 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
                   href="/docs/StageX-VDO-Ninja-Setup-Guide.pdf?download=1"
                   download="StageX-VDO-Ninja-Setup-Guide.pdf"
                   data-testid="download-vdo-guide-pdf-link"
-                  title="Download VDO.Ninja Setup Guide (PDF)"
+                  title={tr('Download VDO.Ninja Setup Guide (PDF)', '下载 VDO.Ninja 配置指南 (PDF)')}
                   className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-xs font-medium text-[#0F172A] transition-colors"
                 >
                   <Download className="w-3.5 h-3.5 text-[#0284C7]" />
-                  <span>Setup Guide (PDF)</span>
+                  <span>{tr('Setup Guide (PDF)', '配置指南 (PDF)')}</span>
                 </a>
 
                 <button
@@ -1219,7 +1226,7 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0284C7] hover:bg-[#0369A1] disabled:opacity-50 text-xs font-semibold text-white transition-colors"
                 >
                   <Wand2 className="w-3.5 h-3.5" />
-                  <span>Generate VDO.Ninja Room Links</span>
+                  <span>{tr('Generate VDO.Ninja Room Links', '一键生成房间摄像头链接')}</span>
                 </button>
               </div>
             </div>
@@ -1252,10 +1259,16 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
               >
                 <User className="w-8 h-8 text-slate-500 mx-auto" />
                 <p className="text-sm font-medium text-slate-700">
-                  No players added yet — add a SteamID64 mapping on the right.
+                  {tr(
+                    'No players added yet — add a SteamID64 mapping on the right.',
+                    '暂未添加选手 — 请在右侧添加 SteamID64 映射。',
+                  )}
                 </p>
                 <p className="text-xs text-slate-500">
-                  Live CS2 GSI players without a SteamID64 mapping display using their in-game Steam nickname.
+                  {tr(
+                    'Live CS2 GSI players without a SteamID64 mapping display using their in-game Steam nickname.',
+                    '未登记 SteamID64 的实时 CS2 选手将默认显示其游戏内 Steam 昵称。',
+                  )}
                 </p>
               </div>
             ) : (
@@ -1263,20 +1276,20 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="border-b border-slate-200 text-[11px] font-mono-tabular text-[#475569] uppercase">
-                      <th className="py-2.5 px-2 w-[52px]">Avatar</th>
-                      <th className="py-2.5 px-2">Player</th>
-                      <th className="py-2.5 px-2">Role</th>
+                      <th className="py-2.5 px-2 w-[52px]">{tr('Avatar', '头像')}</th>
+                      <th className="py-2.5 px-2">{tr('Player', '选手')}</th>
+                      <th className="py-2.5 px-2">{tr('Role', '位置')}</th>
                       <th className="py-2.5 px-2">64-bit SteamID</th>
-                      <th className="py-2.5 px-2">Assigned Team</th>
-                      <th className="py-2.5 px-2">VDO.Ninja Cam</th>
-                      <th className="py-2.5 px-2 text-right">Actions</th>
+                      <th className="py-2.5 px-2">{tr('Assigned Team', '所属战队')}</th>
+                      <th className="py-2.5 px-2">{tr('VDO.Ninja Cam', 'VDO.Ninja 摄像头')}</th>
+                      <th className="py-2.5 px-2 text-right">{tr('Actions', '操作')}</th>
                     </tr>
                   </thead>
                   <tbody>
                     {filteredPlayers.length === 0 ? (
                       <tr>
                         <td colSpan={7} className="py-8 text-center text-xs text-[#475569]">
-                          No players match your filter.
+                          {tr('No players match your filter.', '没有符合筛选条件的选手。')}
                         </td>
                       </tr>
                     ) : (
@@ -1363,13 +1376,13 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
                               </div>
                             </td>
                             <td className="py-2.5 px-2 text-xs text-[#0F172A]">
-                              {team ? `${team.shortName} (${team.name})` : 'Unassigned'}
+                              {team ? `${team.shortName} (${team.name})` : tr('Unassigned', '未分配')}
                             </td>
                             <td className="py-2.5 px-2 text-xs">
                               {(() => {
                                 const parsedVdo = parseVdoNinjaInput(player.vdoNinjaUrl);
                                 if (!parsedVdo) {
-                                  return <span className="text-[11px] text-slate-400">Not set</span>;
+                                  return <span className="text-[11px] text-slate-400">{tr('Not set', '未设置')}</span>;
                                 }
                                 const rowCopyKey = `row-${player.steamId64}`;
                                 const isCopied = copiedPushKey === rowCopyKey;
@@ -1386,7 +1399,7 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
                                     <button
                                       type="button"
                                       data-testid={`copy-vdo-push-link-${player.steamId64}`}
-                                      title="Copy Player Push Link"
+                                      title={tr('Copy Player Push Link', '复制选手推流链接')}
                                       onClick={() =>
                                         void handleCopyPlayerPushLink(
                                           player.vdoNinjaUrl,
@@ -1401,7 +1414,7 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
                                       ) : (
                                         <Copy className="w-3 h-3" />
                                       )}
-                                      <span>{isCopied ? 'Copied' : 'Push Link'}</span>
+                                      <span>{isCopied ? tr('Copied', '已复制') : tr('Push Link', '推流链接')}</span>
                                     </button>
                                   </div>
                                 );
@@ -1548,12 +1561,12 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label htmlFor="player-alias" className="block text-xs font-medium text-[#475569] mb-1">
-                    Broadcast Alias
+                    {tr('Broadcast Alias', '转播显示 ID')}
                   </label>
                   <DraftInput
                     id="player-alias"
                     type="text"
-                    placeholder="Enter broadcast alias"
+                    placeholder={tr('Enter broadcast alias', '输入选手比赛 ID')}
                     value={alias}
                     onValueChange={setAlias}
                     className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm text-[#0F172A] focus:outline-none focus:border-[#0284C7]"
@@ -1562,12 +1575,12 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
 
                 <div>
                   <label htmlFor="player-realname" className="block text-xs font-medium text-[#475569] mb-1">
-                    Real Name
+                    {tr('Real Name', '真实姓名')}
                   </label>
                   <DraftInput
                     id="player-realname"
                     type="text"
-                    placeholder="Enter real name"
+                    placeholder={tr('Enter real name', '输入真实姓名')}
                     value={realName}
                     onValueChange={setRealName}
                     className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm text-[#0F172A] focus:outline-none focus:border-[#0284C7]"
@@ -1576,7 +1589,7 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
 
                 <div>
                   <label htmlFor="player-team" className="block text-xs font-medium text-[#475569] mb-1">
-                    Assigned Team
+                    {tr('Assigned Team', '所属战队')}
                   </label>
                   <select
                     id="player-team"
@@ -1585,10 +1598,10 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
                     className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm text-[#0F172A] focus:outline-none focus:border-[#0284C7]"
                   >
                     {teams.length === 0 ? (
-                      <option value="">Unassigned (No Teams Registered)</option>
+                      <option value="">{tr('Unassigned (No Teams Registered)', '未分配（暂无已登记战队）')}</option>
                     ) : (
                       <>
-                        <option value="">Unassigned</option>
+                        <option value="">{tr('Unassigned', '未分配')}</option>
                         {teams.map((t) => (
                           <option key={t.id} value={t.id}>
                             {t.name} ({t.shortName})
@@ -1601,7 +1614,7 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
 
                 <div>
                   <label htmlFor="player-role" className="block text-xs font-medium text-[#475569] mb-1">
-                    Primary Role
+                    {tr('Primary Role', '主位置')}
                   </label>
                   <select
                     id="player-role"
@@ -1629,7 +1642,7 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
 
                 <div>
                   <label htmlFor="player-t-subrole" className="block text-xs font-medium text-[#475569] mb-1">
-                    T-Side Subrole
+                    {tr('T-Side Subrole', 'T 方分工')}
                   </label>
                   <select
                     id="player-t-subrole"
@@ -1638,7 +1651,7 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
                     onChange={(e) => setTSubrole(e.target.value as PlayerTSideSubrole | '')}
                     className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm text-[#0F172A] focus:outline-none focus:border-[#0284C7]"
                   >
-                    <option value="">None</option>
+                    <option value="">{tr('None', '无')}</option>
                     {PLAYER_T_SUBROLES.map((sub) => (
                       <option key={sub} value={sub}>
                         {sub}
@@ -1649,7 +1662,7 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
 
                 <div>
                   <label htmlFor="player-ct-subrole" className="block text-xs font-medium text-[#475569] mb-1">
-                    CT-Side Subrole
+                    {tr('CT-Side Subrole', 'CT 方分工')}
                   </label>
                   <select
                     id="player-ct-subrole"
@@ -1658,7 +1671,7 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
                     onChange={(e) => setCtSubrole(e.target.value as PlayerCtSideSubrole | '')}
                     className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm text-[#0F172A] focus:outline-none focus:border-[#0284C7]"
                   >
-                    <option value="">None</option>
+                    <option value="">{tr('None', '无')}</option>
                     {PLAYER_CT_SUBROLES.map((sub) => (
                       <option key={sub} value={sub}>
                         {sub}
@@ -1669,7 +1682,7 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
 
                 <div>
                   <label htmlFor="player-country" className="block text-xs font-medium text-[#475569] mb-1">
-                    Country / Nationality
+                    {tr('Country / Nationality', '国家 / 国籍')}
                   </label>
                   <CountrySelectorDropdown
                     key={`country-${editingSteamId ?? 'new'}`}
@@ -1710,14 +1723,14 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <span className="text-xs font-semibold text-[#0F172A]">
-                      Player Avatar
+                      {tr('Player Avatar', '选手头像 / 定妆照')}
                     </span>
                     {isAvatarPasteReady && (
                       <span
                         data-testid="player-avatar-paste-ready"
                         className="text-[10px] font-mono-tabular uppercase px-1.5 py-0.5 rounded bg-sky-100 text-[#0284C7] border border-sky-300"
                       >
-                        Ready to Paste (Ctrl+V)
+                        {tr('Ready to Paste (Ctrl+V)', '可直接粘贴 (Ctrl+V)')}
                       </span>
                     )}
                   </div>
@@ -1730,8 +1743,8 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
                     }`}
                   >
                     {removeBgReady
-                      ? 'remove.bg Connected'
-                      : 'Set remove.bg Key in GSI & Connections'}
+                      ? tr('remove.bg Connected', 'remove.bg 已连接')
+                      : tr('Set remove.bg Key in GSI & Connections', '请在设置中配置 remove.bg 密钥')}
                   </span>
                 </div>
 
@@ -1739,20 +1752,20 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
                   <button
                     type="button"
                     disabled={isRemovingBg}
-                    title={avatarUrl.trim() ? 'Click to replace avatar' : 'Click to upload avatar'}
+                    title={avatarUrl.trim() ? tr('Click to replace avatar', '点击替换头像') : tr('Click to upload avatar', '点击上传头像')}
                     onClick={() => avatarFileInputRef.current?.click()}
                     className="group relative shrink-0 rounded-lg cursor-pointer disabled:opacity-50"
                   >
                     <PlayerAvatar
                       testId="player-form-avatar-preview"
                       avatarUrl={resolvePreviewAvatarUrl(avatarUrl, steamId64.trim())}
-                      alt={alias || 'Player Avatar'}
+                      alt={alias || tr('Player Avatar', '选手头像')}
                       className="h-[72px] w-[72px] shrink-0 rounded-lg border border-slate-300 group-hover:border-[#0284C7] bg-slate-900 transition-colors"
                       iconClassName="h-9 w-9 text-slate-500"
                     />
                     {avatarUrl.trim().length > 0 && !isRemovingBg && (
                       <span className="pointer-events-none absolute inset-0 rounded-lg bg-slate-950/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-[10px] font-bold uppercase tracking-wider text-white">
-                        Replace
+                        {tr('Replace', '替换')}
                       </span>
                     )}
                     {isRemovingBg && (
@@ -1770,7 +1783,7 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
                       id="player-avatar-url"
                       data-testid="player-avatar-url-input"
                       type="text"
-                      placeholder="https://..., drop image, or press Ctrl+V"
+                      placeholder={tr('https://..., drop image, or press Ctrl+V', 'https://...、拖入图片或按 Ctrl+V 粘贴')}
                       value={avatarUrl}
                       onValueChange={(val) => {
                         setAvatarUrl(val);
@@ -1796,7 +1809,7 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
                         className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 disabled:opacity-50 border border-slate-300 text-xs font-semibold text-[#0F172A] transition-colors cursor-pointer"
                       >
                         <Upload className="w-3.5 h-3.5" />
-                        <span>{avatarUrl.trim().length > 0 ? 'Replace Avatar' : 'Upload Avatar'}</span>
+                        <span>{avatarUrl.trim().length > 0 ? tr('Replace Avatar', '替换头像') : tr('Upload Avatar', '上传头像')}</span>
                       </button>
 
                       <button
@@ -1807,7 +1820,7 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
                         className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 disabled:opacity-50 border border-slate-300 text-xs font-semibold text-[#0F172A] transition-colors cursor-pointer"
                       >
                         <ClipboardPaste className="w-3.5 h-3.5 text-[#0284C7]" />
-                        <span>Paste (Ctrl+V)</span>
+                        <span>{tr('Paste (Ctrl+V)', '粘贴 (Ctrl+V)')}</span>
                       </button>
 
                       {avatarUrl.trim().length > 0 && (
@@ -1823,7 +1836,7 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
                           ) : (
                             <Sparkles className="w-3.5 h-3.5" />
                           )}
-                          <span>{isRemovingBg ? 'Removing BG...' : 'Remove BG'}</span>
+                          <span>{isRemovingBg ? tr('Removing BG...', '抠图中...') : tr('Remove BG', '一键抠图')}</span>
                         </button>
                       )}
 
@@ -1839,7 +1852,7 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
                           className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-rose-50 disabled:opacity-50 text-xs font-medium text-slate-600 hover:text-rose-700 transition-colors cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
-                          <span>Clear</span>
+                          <span>{tr('Clear', '清除')}</span>
                         </button>
                       )}
                     </div>
@@ -1857,7 +1870,7 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
                         }}
                         className="rounded border-slate-300 text-[#0284C7] focus:ring-[#0284C7]"
                       />
-                      <span>Auto-Remove Background (remove.bg)</span>
+                      <span>{tr('Auto-Remove Background (remove.bg)', '上传时自动抠除背景 (remove.bg)')}</span>
                     </label>
                   </div>
                 </div>
@@ -1882,7 +1895,7 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
                         }}
                         className="px-2 py-0.5 rounded bg-white border border-emerald-300 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100 transition-colors"
                       >
-                        Use Steam alias &ldquo;{fetchedSteamPersona}&rdquo;
+                        {tr(`Use Steam alias "${fetchedSteamPersona}"`, `使用 Steam 昵称 “${fetchedSteamPersona}”`)}
                       </button>
                     )}
                   </div>
@@ -1900,10 +1913,10 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
                     className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F172A]"
                   >
                     <Video className="w-3.5 h-3.5 text-[#0284C7]" />
-                    <span>VDO.Ninja Cam Link / Stream ID</span>
+                    <span>{tr('VDO.Ninja Cam Link / Stream ID', 'VDO.Ninja 摄像头链接 / 流 ID')}</span>
                   </label>
                   <span className="text-[11px] text-[#475569]">
-                    Paste full &amp;view= URL or Stream ID (e.g. b1t_cam)
+                    {tr('Paste full &view= URL or Stream ID (e.g. b1t_cam)', '粘贴完整 &view= 链接或流 ID（如 b1t_cam）')}
                   </span>
                 </div>
 
@@ -1931,7 +1944,10 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
                     <div className="space-y-2">
                       {vdoNinjaUrl.trim().length > 0 && !normalizedPreview && (
                         <div className="text-[11px] text-rose-700 bg-rose-50 border border-rose-200 rounded-md px-2.5 py-1.5">
-                          Invalid VDO.Ninja input. Use a Stream ID (letters, numbers, _, -) or an https://vdo.ninja/?view=... URL.
+                          {tr(
+                            'Invalid VDO.Ninja input. Use a Stream ID (letters, numbers, _, -) or an https://vdo.ninja/?view=... URL.',
+                            '无效的 VDO.Ninja 输入。请输入流 ID（字母、数字、_、-）或完整的 https://vdo.ninja/?view=... 链接。',
+                          )}
                         </div>
                       )}
 
@@ -1939,11 +1955,11 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
                         <div className="rounded-md border border-emerald-200 bg-emerald-50/80 px-2.5 py-1.5 space-y-1">
                           <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-emerald-800">
                             <span>
-                              Stream ID: <code className="font-mono-tabular">{parsedPreview.streamId}</code>
-                              {parsedPreview.room ? ` · Room: ${parsedPreview.room}` : ''}
+                              {tr('Stream ID:', '流 ID：')} <code className="font-mono-tabular">{parsedPreview.streamId}</code>
+                              {parsedPreview.room ? ` · ${tr('Room:', '房间：')} ${parsedPreview.room}` : ''}
                             </span>
                             <span className="text-[10px] uppercase tracking-wider text-emerald-700">
-                              Muted · 800kbps · 30fps
+                              {tr('Muted · 800kbps · 30fps', '静音 · 800kbps · 30fps')}
                             </span>
                           </div>
                           <div
@@ -1976,7 +1992,7 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
                             <Copy className="w-3.5 h-3.5" />
                           )}
                           <span>
-                            {isFormCopied ? 'Copied Push Link!' : 'Copy Player Push Link'}
+                            {isFormCopied ? tr('Copied Push Link!', '已复制推流链接！') : tr('Copy Player Push Link', '复制选手推流链接')}
                           </span>
                         </button>
 
@@ -1988,7 +2004,7 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
                             className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-rose-50 text-xs font-medium text-slate-600 hover:text-rose-700 transition-colors"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
-                            <span>Clear Cam</span>
+                            <span>{tr('Clear Cam', '清除摄像头')}</span>
                           </button>
                         )}
                       </div>

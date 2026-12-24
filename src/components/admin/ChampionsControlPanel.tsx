@@ -23,7 +23,7 @@ import { HudCanvas } from '../hud/HudCanvas';
 import { ImageUploader } from '../shared/ImageUploader';
 
 export function ChampionsControlPanel() {
-  const { ui } = useUiTranslation();
+  const { ui, tr } = useUiTranslation();
   const {
     sceneSettings,
     updateSceneSettings,
@@ -160,7 +160,10 @@ export function ChampionsControlPanel() {
                 {ui.director.championsTitle}
               </h2>
               <p className="text-xs text-[#475569]">
-                Select the winning team, optional Grand Final score, and 5-player winning roster (alias &amp; portrait only).
+                {tr(
+                  'Select the winning team, optional Grand Final score, and 5-player winning roster (alias & portrait only).',
+                  '选择冠军战队、可选的总决赛比分，以及五人夺冠阵容（仅显示 ID 与定妆照）。',
+                )}
               </p>
             </div>
           </div>
@@ -173,7 +176,7 @@ export function ChampionsControlPanel() {
                 : 'bg-slate-100 text-slate-600 border border-slate-200'
             }`}
           >
-            {isChampionsOnAir ? 'ON AIR · /HUD' : 'STANDBY'}
+            {isChampionsOnAir ? tr('ON AIR · /HUD', '播出中 · /HUD') : tr('STANDBY', '待机')}
           </span>
         </div>
 
@@ -182,7 +185,10 @@ export function ChampionsControlPanel() {
           <div className="flex items-center gap-2">
             <Sparkles className="w-4 h-4 text-[#D97706] shrink-0" />
             <span className="text-xs font-semibold text-[#0F172A]">
-              Auto-fill Champion Team, Series Score &amp; 5-Player Roster from Grand Final / Match History
+              {tr(
+                'Auto-fill Champion Team, Series Score & 5-Player Roster from Grand Final / Match History',
+                '从总决赛 / 历史比赛自动填充冠军战队、系列赛比分及五人阵容',
+              )}
             </span>
           </div>
           <button
@@ -191,7 +197,7 @@ export function ChampionsControlPanel() {
             onClick={handleAutoSuggestWinner}
             className="px-3 py-1.5 rounded-[8px] bg-[#030918] hover:bg-[#0D1C3D] text-[#FFE314] text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer"
           >
-            Auto-Detect Winner
+            {tr('Auto-Detect Winner', '自动识别冠军')}
           </button>
         </div>
 
@@ -202,7 +208,7 @@ export function ChampionsControlPanel() {
               htmlFor="champions-team-select"
               className="block text-xs font-semibold text-[#475569] uppercase tracking-wider mb-1"
             >
-              Champion Team
+              {tr('Champion Team', '冠军战队')}
             </label>
             <select
               id="champions-team-select"
@@ -211,7 +217,7 @@ export function ChampionsControlPanel() {
               onChange={(e) => handleSelectChampionTeam(e.target.value)}
               className="w-full px-3 py-2 bg-white border border-slate-300 rounded-[8px] text-sm font-semibold text-[#0F172A] focus:outline-none focus:border-[#0284C7]"
             >
-              <option value="">— Select Registered Team —</option>
+              <option value="">{tr('— Select Registered Team —', '— 选择已登记战队 —')}</option>
               {teams.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.name} ({t.shortName})
@@ -225,7 +231,7 @@ export function ChampionsControlPanel() {
               htmlFor="champions-team-name-override"
               className="block text-xs font-semibold text-[#475569] uppercase tracking-wider mb-1"
             >
-              Custom Team Name Override (Optional)
+              {tr('Custom Team Name Override (Optional)', '自定义队名覆盖（可选）')}
             </label>
             <input
               id="champions-team-name-override"
@@ -237,7 +243,7 @@ export function ChampionsControlPanel() {
                 setDraft((prev) => ({ ...prev, teamNameOverride: e.target.value }));
                 setPushState('IDLE');
               }}
-              placeholder="Leave blank to use registered team name"
+              placeholder={tr('Leave blank to use registered team name', '留空则使用战队库中的队名')}
               className="w-full px-3 py-2 bg-white border border-slate-300 rounded-[8px] text-sm text-[#0F172A] focus:outline-none focus:border-[#0284C7]"
             />
           </div>
@@ -248,10 +254,13 @@ export function ChampionsControlPanel() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <span className="block text-xs font-bold text-[#0F172A]">
-                Show Grand Final Series Score Pill
+                {tr('Show Grand Final Series Score Pill', '显示总决赛系列赛比分条')}
               </span>
               <span className="block text-[11px] text-[#475569]">
-                Displays compact series score (e.g. 2–0 or 3–1) vs Runner-Up beneath the Champion team name.
+                {tr(
+                  'Displays compact series score (e.g. 2–0 or 3–1) vs Runner-Up beneath the Champion team name.',
+                  '在冠军队名下方显示紧凑的系列赛比分（如 2–0 或 3–1）与亚军对阵信息。',
+                )}
               </span>
             </div>
             <button
@@ -269,7 +278,7 @@ export function ChampionsControlPanel() {
                   : 'bg-white border border-slate-300 text-slate-600 hover:text-[#0F172A]'
               }`}
             >
-              {draft.showSeriesScore ? 'ON' : 'OFF'}
+              {draft.showSeriesScore ? tr('ON', '开') : tr('OFF', '关')}
             </button>
           </div>
 
@@ -280,7 +289,7 @@ export function ChampionsControlPanel() {
                   htmlFor="champions-series-score-input"
                   className="block text-[11px] font-semibold text-[#475569] uppercase tracking-wider mb-1"
                 >
-                  Series Score (e.g. 2–0, 3–1)
+                  {tr('Series Score (e.g. 2–0, 3–1)', '系列赛比分（例如 2–0、3–1）')}
                 </label>
                 <input
                   id="champions-series-score-input"
@@ -302,7 +311,7 @@ export function ChampionsControlPanel() {
                   htmlFor="champions-runnerup-select"
                   className="block text-[11px] font-semibold text-[#475569] uppercase tracking-wider mb-1"
                 >
-                  Runner-Up Team (Optional)
+                  {tr('Runner-Up Team (Optional)', '亚军战队（可选）')}
                 </label>
                 <select
                   id="champions-runnerup-select"
@@ -314,7 +323,7 @@ export function ChampionsControlPanel() {
                   }}
                   className="w-full px-3 py-1.5 bg-white border border-slate-300 rounded-[8px] text-xs font-semibold text-[#0F172A] focus:outline-none focus:border-[#0284C7]"
                 >
-                  <option value="">— Omit Runner-Up —</option>
+                  <option value="">{tr('— Omit Runner-Up —', '— 不显示亚军 —')}</option>
                   {teams
                     .filter((t) => t.id !== draft.teamId)
                     .map((t) => (
@@ -333,7 +342,7 @@ export function ChampionsControlPanel() {
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#0F172A]">
               <Users className="w-3.5 h-3.5 text-[#0284C7]" />
-              <span>5-Player Champion Roster (Photo + Alias Only)</span>
+              <span>{tr('5-Player Champion Roster (Photo + Alias Only)', '五人冠军阵容（仅照片与 ID）')}</span>
             </div>
             {draft.teamId && (
               <button
@@ -346,7 +355,7 @@ export function ChampionsControlPanel() {
                 }
                 className="text-[11px] font-semibold text-[#0284C7] hover:underline cursor-pointer"
               >
-                Reload Team Roster
+                {tr('Reload Team Roster', '重新加载战队阵容')}
               </button>
             )}
           </div>
@@ -361,14 +370,14 @@ export function ChampionsControlPanel() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <div>
                     <label className="block text-[11px] font-semibold text-[#475569] uppercase tracking-wider mb-1">
-                      Player #{idx + 1} · Pick Registered Player
+                      {tr(`Player #${idx + 1} · Pick Registered Player`, `选手 #${idx + 1} · 选择已登记选手`)}
                     </label>
                     <select
                       value={slot.playerId ?? ''}
                       onChange={(e) => handleSelectSlotPlayer(idx, e.target.value)}
                       className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-[8px] text-xs font-semibold text-[#0F172A] focus:outline-none focus:border-[#0284C7]"
                     >
-                      <option value="">— Custom / Manual —</option>
+                      <option value="">{tr('— Custom / Manual —', '— 自定义 / 手动输入 —')}</option>
                       {rosterPickerOptions.map((p) => {
                         const teamLabel = teams.find((t) => t.id === p.teamId)?.shortName;
                         return (
@@ -383,7 +392,7 @@ export function ChampionsControlPanel() {
 
                   <div>
                     <label className="block text-[11px] font-semibold text-[#475569] uppercase tracking-wider mb-1">
-                      In-Game Alias
+                      {tr('In-Game Alias', '游戏内 ID')}
                     </label>
                     <input
                       type="text"
@@ -391,14 +400,14 @@ export function ChampionsControlPanel() {
                       data-testid={`champions-slot-alias-${idx}`}
                       value={slot.alias}
                       onChange={(e) => updateRosterSlot(idx, { alias: e.target.value })}
-                      placeholder={`PLAYER ${idx + 1}`}
+                      placeholder={tr(`PLAYER ${idx + 1}`, `选手 ${idx + 1}`)}
                       className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-[8px] text-xs font-bold text-[#0F172A] focus:outline-none focus:border-[#0284C7]"
                     />
                   </div>
                 </div>
 
                 <ImageUploader
-                  label={`Player #${idx + 1} Photo / Avatar`}
+                  label={tr(`Player #${idx + 1} Photo / Avatar`, `选手 #${idx + 1} 定妆照 / 头像`)}
                   value={slot.avatarUrl}
                   onChange={(nextUrl) => updateRosterSlot(idx, { avatarUrl: nextUrl })}
                   testIdPrefix={`champions-slot-avatar-${idx}`}
@@ -418,7 +427,7 @@ export function ChampionsControlPanel() {
             className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-[8px] border border-slate-300 bg-[#F8FAFC] hover:bg-slate-200 text-xs font-bold text-slate-700 uppercase tracking-wider transition-colors cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            <span>Reset</span>
+            <span>{tr('Reset', '重置')}</span>
           </button>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -440,10 +449,10 @@ export function ChampionsControlPanel() {
               )}
               <span>
                 {pushState === 'PUSHING'
-                  ? 'Syncing...'
+                  ? tr('Syncing...', '同步中...')
                   : pushState === 'PUSHED'
-                  ? 'Synced to OBS'
-                  : 'Push / Update Champions'}
+                  ? tr('Synced to OBS', '已同步至 OBS')
+                  : tr('Push / Update Champions', '推送 / 更新冠军画面')}
               </span>
             </button>
 
@@ -458,7 +467,7 @@ export function ChampionsControlPanel() {
               }`}
             >
               <Radio className="w-3.5 h-3.5" />
-              <span>{isChampionsOnAir ? 'Live on /hud' : 'Cut CHAMPIONS! Live'}</span>
+              <span>{isChampionsOnAir ? tr('Live on /hud', '正在 /hud 播出') : tr('Cut CHAMPIONS! Live', '切入冠军场景')}</span>
             </button>
           </div>
         </div>
@@ -469,12 +478,15 @@ export function ChampionsControlPanel() {
         <div className="flex items-center justify-between gap-2">
           <div>
             <h3 className="text-sm font-bold text-[#0F172A] uppercase tracking-wider">
-              Live Broadcast Preview · CHAMPIONS!
+              {tr('Live Broadcast Preview · CHAMPIONS!', '实时转播预览 · 冠军画面')}
             </h3>
             <p className="text-[11px] text-[#475569]">
               {hasUnsavedChanges
-                ? 'Unpushed edits in form — click Push / Update Champions to sync /hud?obs=true.'
-                : 'Synced with /hud?obs=true (1920×1080).'}
+                ? tr(
+                    'Unpushed edits in form — click Push / Update Champions to sync /hud?obs=true.',
+                    '表单中有未推送的修改 — 点击“推送 / 更新冠军画面”以同步到 /hud?obs=true。',
+                  )
+                : tr('Synced with /hud?obs=true (1920×1080).', '已与 /hud?obs=true (1920×1080) 同步。')}
             </p>
           </div>
         </div>

@@ -23,7 +23,7 @@ import {
 } from 'lucide-react';
 import { useStageX } from '../../context/StageXContext';
 import { useUiTranslation } from '../../context/LanguageContext';
-import type { ForfeitWinnerSlot, SeriesFormat, TeamSide, VetoSidePick, VetoStep } from '../../types/stagex';
+import type { ForfeitWinnerSlot, HudTeamOrderMode, SeriesFormat, TeamSide, VetoSidePick, VetoStep } from '../../types/stagex';
 import {
   ACTIVE_DUTY_MAPS,
   MAP_DEFAULT_WIN_LABEL_PRESETS,
@@ -37,7 +37,7 @@ import {
   resolveVetoStepPickerSlot,
   resolveVetoStepSidePickerSlot,
 } from '../../utils/mapVetoLogic';
-import { resolveMapScreenshot, sortMapIdsAlphabetically } from '../../utils/stagexLogic';
+import { normalizeHudTeamOrder, resolveMapScreenshot, sortMapIdsAlphabetically } from '../../utils/stagexLogic';
 import { formatHotkeyDisplay } from '../../utils/hotkeys';
 import {
   buildHideAllHudComponentsPatch,
@@ -97,7 +97,7 @@ export function MatchOverlaysTab({ onNavigate }: { onNavigate?: (route: StageXRo
     screenshotGameVersion,
     sharedPreferences,
   } = useStageX();
-  const { ui } = useUiTranslation();
+  const { ui, tr } = useUiTranslation();
   const swapSidesHotkeyLabel =
     (sharedPreferences.hotkeysEnabled ?? true) && sharedPreferences.hotkeys?.swapSides
       ? formatHotkeyDisplay(sharedPreferences.hotkeys.swapSides)
@@ -120,12 +120,15 @@ export function MatchOverlaysTab({ onNavigate }: { onNavigate?: (route: StageXRo
     try {
       await navigator.clipboard.writeText(url);
       setCopiedLinkKey(key);
-      setVetoNotice({ kind: 'ok', text: `Copied ${label}` });
+      setVetoNotice({ kind: 'ok', text: tr(`Copied ${label}`, `已复制 ${label}`) });
       window.setTimeout(() => {
         setCopiedLinkKey((curr) => (curr === key ? null : curr));
       }, 2000);
     } catch {
-      setVetoNotice({ kind: 'err', text: 'Clipboard access blocked — copy link manually.' });
+      setVetoNotice({
+        kind: 'err',
+        text: tr('Clipboard access blocked — copy link manually.', '剪贴板访问受限，请手动复制链接。'),
+      });
     }
   };
 
@@ -138,14 +141,24 @@ export function MatchOverlaysTab({ onNavigate }: { onNavigate?: (route: StageXRo
       if (res.ok && res.session) {
         setVetoNotice({
           kind: 'ok',
-          text: `Published Web Veto Room ${res.session.roomId} (${
-            webVetoTransportMode === 'SUPABASE' ? 'Supabase Cloud' : 'Local Relay'
-          })`,
+          text: tr(
+            `Published Web Veto Room ${res.session.roomId} (${
+              webVetoTransportMode === 'SUPABASE' ? 'Supabase Cloud' : 'Local Relay'
+            })`,
+            `已发布网页 BP 房间 ${res.session.roomId}（${
+              webVetoTransportMode === 'SUPABASE' ? 'Supabase 云端' : '本地中继'
+            }）`,
+          ),
         });
       } else {
         setVetoNotice({
           kind: 'err',
-          text: res.error ?? 'Published locally, but cloud sync reported an error.',
+          text:
+            res.error ??
+            tr(
+              'Published locally, but cloud sync reported an error.',
+              '已在本地发布，但云端同步返回错误。',
+            ),
         });
       }
     } finally {
@@ -162,8 +175,14 @@ export function MatchOverlaysTab({ onNavigate }: { onNavigate?: (route: StageXRo
         const res = await resetPublishedWebVeto();
         setVetoNotice(
           res.ok
-            ? { kind: 'ok', text: 'Web Veto Room reset to Coin Toss phase.' }
-            : { kind: 'err', text: res.error ?? 'Failed to reset Web Veto Room.' },
+            ? {
+                kind: 'ok',
+                text: tr('Web Veto Room reset to Coin Toss phase.', '网页 BP 房间已重置为抛硬币阶段。'),
+              }
+            : {
+                kind: 'err',
+                text: res.error ?? tr('Failed to reset Web Veto Room.', '重置网页 BP 房间失败。'),
+              },
         );
       } else {
         resetVetoSteps();
@@ -384,10 +403,10 @@ pause`;
               <div className="bg-[#F8FAFC] border border-slate-200 rounded-lg p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-mono-tabular font-bold uppercase text-[#0284C7]">
-                    Team A ({hydratedTeamA.side})
+                    {tr('Team A', '战队 A')} ({hydratedTeamA.side})
                   </span>
                   <span className="font-mono-tabular text-xs font-bold text-slate-500 tabular-nums">
-                    Map Rounds: {hydratedTeamA.side === 'CT' ? live.map.ctScore : live.map.tScore}
+                    {tr('Map Rounds:', '本图回合：')} {hydratedTeamA.side === 'CT' ? live.map.ctScore : live.map.tScore}
                   </span>
                 </div>
 
@@ -409,7 +428,7 @@ pause`;
                 </div>
 
                 <div className="flex items-center justify-between pt-1">
-                  <span className="text-xs text-[#475569]">Series Score</span>
+                  <span className="text-xs text-[#475569]">{tr('Series Score', '大比分')}</span>
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
@@ -445,10 +464,10 @@ pause`;
               <div className="bg-[#F8FAFC] border border-slate-200 rounded-lg p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-mono-tabular font-bold uppercase text-[#D97706]">
-                    Team B ({hydratedTeamB.side})
+                    {tr('Team B', '战队 B')} ({hydratedTeamB.side})
                   </span>
                   <span className="font-mono-tabular text-xs font-bold text-slate-500 tabular-nums">
-                    Map Rounds: {hydratedTeamB.side === 'CT' ? live.map.ctScore : live.map.tScore}
+                    {tr('Map Rounds:', '本图回合：')} {hydratedTeamB.side === 'CT' ? live.map.ctScore : live.map.tScore}
                   </span>
                 </div>
 
@@ -470,7 +489,7 @@ pause`;
                 </div>
 
                 <div className="flex items-center justify-between pt-1">
-                  <span className="text-xs text-[#475569]">Series Score</span>
+                  <span className="text-xs text-[#475569]">{tr('Series Score', '大比分')}</span>
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
@@ -503,6 +522,88 @@ pause`;
                 </div>
               </div>
             </div>
+
+            {/* HUD Team Order (Left / Right screen placement) */}
+            {(() => {
+              const activeTeamOrder = normalizeHudTeamOrder(matchConfig.hudTeamOrder);
+              const ctView = hydratedTeamA.side === 'CT' ? hydratedTeamA : hydratedTeamB;
+              const tView = hydratedTeamA.side === 'T' ? hydratedTeamA : hydratedTeamB;
+              const leftPreview =
+                activeTeamOrder === 'CT_LEFT'
+                  ? ctView
+                  : activeTeamOrder === 'T_LEFT'
+                  ? tView
+                  : hydratedTeamA;
+              const rightPreview =
+                activeTeamOrder === 'CT_LEFT'
+                  ? tView
+                  : activeTeamOrder === 'T_LEFT'
+                  ? ctView
+                  : hydratedTeamB;
+              const orderOptions: ReadonlyArray<{
+                id: HudTeamOrderMode;
+                label: string;
+                activeClass: string;
+              }> = [
+                {
+                  id: 'CT_LEFT',
+                  label: tr('CT Left · T Right', 'CT 居左 · T 居右'),
+                  activeClass: 'bg-[#0284C7] text-white',
+                },
+                {
+                  id: 'T_LEFT',
+                  label: tr('T Left · CT Right', 'T 居左 · CT 居右'),
+                  activeClass: 'bg-[#D97706] text-white',
+                },
+                {
+                  id: 'TEAM_A_LEFT',
+                  label: tr('Team A Left · Team B Right', '战队 A 居左 · 战队 B 居右'),
+                  activeClass: 'bg-[#0F172A] text-white',
+                },
+              ];
+
+              return (
+                <div
+                  data-testid="match-hud-team-order-selector"
+                  className="rounded-lg border border-slate-200 bg-[#F8FAFC] p-3 space-y-2"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-[#0F172A]">
+                      {tr('HUD Team Order (Left / Right)', 'HUD 战队左右顺序')}
+                    </span>
+                    <span className="text-[11px] font-mono-tabular text-slate-600">
+                      {tr('Left:', '左侧：')}{' '}
+                      <strong className={leftPreview.side === 'CT' ? 'text-[#0284C7]' : 'text-[#D97706]'}>
+                        {leftPreview.meta.shortName} ({leftPreview.side})
+                      </strong>
+                      {' · '}
+                      {tr('Right:', '右侧：')}{' '}
+                      <strong className={rightPreview.side === 'CT' ? 'text-[#0284C7]' : 'text-[#D97706]'}>
+                        {rightPreview.meta.shortName} ({rightPreview.side})
+                      </strong>
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 p-1 bg-white border border-slate-200 rounded-lg">
+                    {orderOptions.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        data-testid={`hud-team-order-${opt.id.toLowerCase()}`}
+                        aria-pressed={activeTeamOrder === opt.id}
+                        onClick={() => updateMatchConfig({ hudTeamOrder: opt.id })}
+                        className={`py-1.5 px-2.5 rounded-md text-xs font-bold transition-colors cursor-pointer ${
+                          activeTeamOrder === opt.id
+                            ? opt.activeClass
+                            : 'text-slate-700 hover:bg-slate-100 hover:text-[#0F172A]'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* Series Format + Match Format (MR12 / MR15) + Current Map */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -559,7 +660,7 @@ pause`;
 
               <div>
                 <label htmlFor="select-current-map" className="block text-xs font-medium text-[#475569] mb-1.5">
-                  Current Map (Tournament Pool)
+                  {tr('Current Map (Tournament Pool)', '当前地图（赛事图池）')}
                 </label>
                 <select
                   id="select-current-map"
@@ -746,7 +847,7 @@ pause`;
                 <div className="flex flex-wrap items-center gap-2.5">
                   <Globe className="w-4 h-4 text-[#FFE314]" />
                   <h2 className="font-legend text-lg font-bold uppercase tracking-[0.06em] text-white">
-                    LIVE WEB MAP VETO &amp; COIN TOSS
+                    {tr('LIVE WEB MAP VETO & COIN TOSS', '实时网页地图 BP 与抛硬币')}
                   </h2>
                   <span
                     data-testid="web-veto-transport-badge"
@@ -757,13 +858,15 @@ pause`;
                     }`}
                   >
                     {webVetoTransportMode === 'SUPABASE'
-                      ? 'SUPABASE REALTIME'
-                      : 'LOCAL RELAY MODE'}
+                      ? tr('SUPABASE REALTIME', 'SUPABASE 云端实时同步')
+                      : tr('LOCAL RELAY MODE', '本地中继模式')}
                   </span>
                 </div>
                 <p className="text-xs text-[#9FB0D1]">
-                  Locked to active match teams ({hydratedTeamA.meta.name} vs {hydratedTeamB.meta.name} ·{' '}
-                  {matchConfig.seriesFormat} · {activeMaps.length}-map pool). Every coin toss, ban, pick, and CT/T side choice syncs live to OBS &amp; match_history.json.
+                  {tr(
+                    `Locked to active match teams (${hydratedTeamA.meta.name} vs ${hydratedTeamB.meta.name} · ${matchConfig.seriesFormat} · ${activeMaps.length}-map pool). Every coin toss, ban, pick, and CT/T side choice syncs live to OBS & match_history.json.`,
+                    `已锁定当前对阵战队（${hydratedTeamA.meta.name} vs ${hydratedTeamB.meta.name} · ${matchConfig.seriesFormat} · ${activeMaps.length} 图池）。每次抛硬币、Ban/Pick 及 CT/T 选边都会实时同步至 OBS 与战绩历史。`,
+                  )}
                 </p>
               </div>
 
@@ -783,7 +886,8 @@ pause`;
                 >
                   <Swords className="w-3.5 h-3.5" />
                   <span>
-                    Decider Knife: {matchConfig.deciderUsesKnife ? 'ON' : 'OFF'}
+                    {tr('Decider Knife:', '决胜图拼刀选边：')}{' '}
+                    {matchConfig.deciderUsesKnife ? ui.common.on : ui.common.off}
                   </span>
                 </button>
                 <button
@@ -794,7 +898,11 @@ pause`;
                   className="flex items-center gap-1.5 px-4 py-2 bg-[#FFE314] hover:bg-[#F5D800] text-[#0B0E14] text-xs font-bold uppercase tracking-wider transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
                 >
                   <Globe className="w-3.5 h-3.5" />
-                  <span>{isPublishingVeto ? 'Publishing...' : 'Publish Match to Web Veto'}</span>
+                  <span>
+                    {isPublishingVeto
+                      ? tr('Publishing...', '发布中...')
+                      : tr('Publish Match to Web Veto', '发布对阵到网页 BP')}
+                  </span>
                 </button>
                 <button
                   type="button"
@@ -804,7 +912,7 @@ pause`;
                   className="flex items-center gap-1.5 px-3.5 py-2 bg-[#0A1734] hover:bg-[#132652] border border-[#2B4373] text-white text-xs font-bold uppercase tracking-wider transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Reset Veto</span>
+                  <span>{tr('Reset Veto', '重置 BP')}</span>
                 </button>
               </div>
             </div>
@@ -857,7 +965,9 @@ pause`;
                         webVetoPresence.teamAOnline ? 'text-emerald-300 font-bold' : 'text-[#8496BA]'
                       }
                     >
-                      {webVetoPresence.teamAOnline ? 'CAPTAIN ONLINE' : 'WAITING FOR CAPTAIN'}
+                      {webVetoPresence.teamAOnline
+                        ? tr('CAPTAIN ONLINE', '队长在线')
+                        : tr('WAITING FOR CAPTAIN', '等待队长进入')}
                     </span>
                   </div>
                 </div>
@@ -868,9 +978,9 @@ pause`;
                 {webVetoRoom ? (
                   <>
                     <div className="flex items-center justify-between text-[11px] font-mono-tabular uppercase text-[#9FB0D1]">
-                      <span>ROOM {webVetoRoom.roomId}</span>
+                      <span>{tr('ROOM', '房间')} {webVetoRoom.roomId}</span>
                       <span className="text-[#FFE314] font-bold">
-                        {webVetoRoom.forfeitWinner ? 'FORFEIT LOCKED' : webVetoRoom.phase}
+                        {webVetoRoom.forfeitWinner ? tr('FORFEIT LOCKED', '弃权已锁定') : webVetoRoom.phase}
                       </span>
                     </div>
                     {(() => {
@@ -896,16 +1006,22 @@ pause`;
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-xs font-semibold text-white truncate">
                             {turn.kind === 'COIN_TOSS_IDLE'
-                              ? 'Ready for Coin Toss'
+                              ? tr('Ready for Coin Toss', '等待抛硬币')
                               : turn.kind === 'COIN_TOSS_FLIPPING'
-                              ? 'Coin Flipping...'
+                              ? tr('Coin Flipping...', '正在抛硬币...')
                               : turn.kind === 'COIN_TOSS_ORDER'
-                              ? `${turnTeam?.shortName ?? 'Winner'} picking 1st/2nd Ban`
+                              ? tr(
+                                  `${turnTeam?.shortName ?? 'Winner'} picking 1st/2nd Ban`,
+                                  `${turnTeam?.shortName ?? '胜方'} 选择先手/后手 Ban`,
+                                )
                               : turn.kind === 'SIDE_PICK'
-                              ? `${turnTeam?.shortName ?? 'Team'} choosing CT / T`
+                              ? tr(
+                                  `${turnTeam?.shortName ?? 'Team'} choosing CT / T`,
+                                  `${turnTeam?.shortName ?? '战队'} 选择 CT / T 阵营`,
+                                )
                               : turn.kind === 'COMPLETED'
-                              ? 'Veto Completed'
-                              : `${turnTeam?.shortName ?? 'Team'} · ${
+                              ? tr('Veto Completed', 'BP 已完成')
+                              : `${turnTeam?.shortName ?? tr('Team', '战队')} · ${
                                   turn.kind === 'MAP_PICK' ? 'PICK' : 'BAN'
                                 } (${turn.stepNumber}/${turn.totalSteps})`}
                           </span>
@@ -917,7 +1033,7 @@ pause`;
                               className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#FFE314] hover:bg-[#F5D800] text-[#0B0E14] text-[10px] font-bold uppercase cursor-pointer whitespace-nowrap"
                             >
                               <Coins className="w-3 h-3" />
-                              <span>Flip Coin</span>
+                              <span>{tr('Flip Coin', '抛硬币')}</span>
                             </button>
                           )}
                         </div>
@@ -926,7 +1042,11 @@ pause`;
                   </>
                 ) : (
                   <div className="text-xs text-[#9FB0D1]">
-                    Click <strong className="text-white">Publish Match to Web Veto</strong> to generate captain invite links.
+                    {tr('Click', '点击')}{' '}
+                    <strong className="text-white">
+                      {tr('Publish Match to Web Veto', '发布对阵到网页 BP')}
+                    </strong>{' '}
+                    {tr('to generate captain invite links.', '以生成双方队长邀请链接。')}
                   </div>
                 )}
               </div>
@@ -963,7 +1083,9 @@ pause`;
                         webVetoPresence.teamBOnline ? 'text-emerald-300 font-bold' : 'text-[#8496BA]'
                       }
                     >
-                      {webVetoPresence.teamBOnline ? 'CAPTAIN ONLINE' : 'WAITING FOR CAPTAIN'}
+                      {webVetoPresence.teamBOnline
+                        ? tr('CAPTAIN ONLINE', '队长在线')
+                        : tr('WAITING FOR CAPTAIN', '等待队长进入')}
                     </span>
                   </div>
                 </div>
@@ -980,7 +1102,7 @@ pause`;
                   type="button"
                   data-testid="copy-team-a-veto-link-btn"
                   onClick={() =>
-                    void copyVetoLink('A', webVetoLinks.teamAUrl, 'Team A Web Link')
+                    void copyVetoLink('A', webVetoLinks.teamAUrl, tr('Team A Web Link', '战队 A BP 链接'))
                   }
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#0A1734] hover:bg-[#132652] border border-[#2B4373] text-xs font-bold text-white transition-colors cursor-pointer whitespace-nowrap"
                 >
@@ -989,13 +1111,13 @@ pause`;
                   ) : (
                     <Copy className="w-3.5 h-3.5 text-[#FFE314]" />
                   )}
-                  <span>Copy Team A Web Link</span>
+                  <span>{tr('Copy Team A Web Link', '复制战队 A BP 链接')}</span>
                 </button>
                 <a
                   href={webVetoLinks.teamAUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  title="Open Team A Captain Veto View"
+                  title={tr('Open Team A Captain Veto View', '打开战队 A 队长 BP 页面')}
                   className="inline-flex items-center gap-1 px-2.5 py-2 bg-[#060F26] hover:bg-[#0A1734] border border-[#162340] text-[11px] font-semibold text-[#9FB0D1] hover:text-white transition-colors"
                 >
                   <ExternalLink className="w-3 h-3" />
@@ -1006,7 +1128,7 @@ pause`;
                   type="button"
                   data-testid="copy-team-b-veto-link-btn"
                   onClick={() =>
-                    void copyVetoLink('B', webVetoLinks.teamBUrl, 'Team B Web Link')
+                    void copyVetoLink('B', webVetoLinks.teamBUrl, tr('Team B Web Link', '战队 B BP 链接'))
                   }
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#0A1734] hover:bg-[#132652] border border-[#2B4373] text-xs font-bold text-white transition-colors cursor-pointer whitespace-nowrap"
                 >
@@ -1015,13 +1137,13 @@ pause`;
                   ) : (
                     <Copy className="w-3.5 h-3.5 text-[#FFE314]" />
                   )}
-                  <span>Copy Team B Web Link</span>
+                  <span>{tr('Copy Team B Web Link', '复制战队 B BP 链接')}</span>
                 </button>
                 <a
                   href={webVetoLinks.teamBUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  title="Open Team B Captain Veto View"
+                  title={tr('Open Team B Captain Veto View', '打开战队 B 队长 BP 页面')}
                   className="inline-flex items-center gap-1 px-2.5 py-2 bg-[#060F26] hover:bg-[#0A1734] border border-[#162340] text-[11px] font-semibold text-[#9FB0D1] hover:text-white transition-colors"
                 >
                   <ExternalLink className="w-3 h-3" />
@@ -1032,7 +1154,7 @@ pause`;
                   type="button"
                   data-testid="copy-spectator-veto-link-btn"
                   onClick={() =>
-                    void copyVetoLink('SPEC', webVetoLinks.spectatorUrl, 'Spectator Link')
+                    void copyVetoLink('SPEC', webVetoLinks.spectatorUrl, tr('Spectator Link', '观战链接'))
                   }
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#0A1734] hover:bg-[#132652] border border-[#2B4373] text-xs font-bold text-white transition-colors cursor-pointer whitespace-nowrap"
                 >
@@ -1041,17 +1163,17 @@ pause`;
                   ) : (
                     <Copy className="w-3.5 h-3.5 text-[#9FB0D1]" />
                   )}
-                  <span>Copy Spectator Link</span>
+                  <span>{tr('Copy Spectator Link', '复制观战链接')}</span>
                 </button>
                 <a
                   href={webVetoLinks.spectatorUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  title="Open Spectator Veto View"
+                  title={tr('Open Spectator Veto View', '打开观战 BP 页面')}
                   className="inline-flex items-center gap-1 px-2.5 py-2 bg-[#060F26] hover:bg-[#0A1734] border border-[#162340] text-[11px] font-semibold text-[#9FB0D1] hover:text-white transition-colors"
                 >
                   <ExternalLink className="w-3 h-3" />
-                  <span>Spec</span>
+                  <span>{tr('Spec', '观战')}</span>
                 </a>
               </div>
             )}
@@ -1062,7 +1184,10 @@ pause`;
             <div>
               <h2 className="text-lg font-semibold text-[#0F172A]">{ui.match.vetoTitle}</h2>
               <p className="text-xs text-[#475569] mt-0.5">
-                Synced to Tournament&apos;s {activeMaps.length}-map pool. Only one map can be marked LIVE at a time.
+                {tr(
+                  `Synced to Tournament's ${activeMaps.length}-map pool. Only one map can be marked LIVE at a time.`,
+                  `已同步赛事 ${activeMaps.length} 图池。同时只能将一张地图标记为 LIVE 进行中。`,
+                )}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -1073,7 +1198,7 @@ pause`;
                 className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Play className="w-3.5 h-3.5" />
-                <span>Replay Veto Anim</span>
+                <span>{tr('Replay Veto Anim', '重播 BP 动画')}</span>
               </button>
               <button
                 type="button"
@@ -1082,7 +1207,7 @@ pause`;
                 className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-[#0F172A] text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                <span>Load Preset Template</span>
+                <span>{tr('Load Preset Template', '加载预设模板')}</span>
               </button>
               <button
                 type="button"
@@ -1097,7 +1222,7 @@ pause`;
                 className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#D97706] hover:bg-[#B45309] text-white text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>Add Map Step</span>
+                <span>{tr('Add Map Step', '添加地图步骤')}</span>
               </button>
             </div>
           </div>
@@ -1106,23 +1231,26 @@ pause`;
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-200 text-[11px] font-mono-tabular text-[#475569] uppercase">
-                  <th className="py-2.5 px-3">Order</th>
-                  <th className="py-2.5 px-3">Map Name</th>
-                  <th className="py-2.5 px-3">Action</th>
-                  <th className="py-2.5 px-3">Picker</th>
-                  <th className="py-2.5 px-3">Start Side</th>
+                  <th className="py-2.5 px-3">{tr('Order', '顺序')}</th>
+                  <th className="py-2.5 px-3">{tr('Map Name', '地图')}</th>
+                  <th className="py-2.5 px-3">{tr('Action', '操作')}</th>
+                  <th className="py-2.5 px-3">{tr('Picker', '执行方')}</th>
+                  <th className="py-2.5 px-3">{tr('Start Side', '首发阵营')}</th>
                   <th className="py-2.5 px-3 text-center">LIVE</th>
-                  <th className="py-2.5 px-3">Status</th>
-                  <th className="py-2.5 px-3">Default Win / W/O</th>
-                  <th className="py-2.5 px-3 text-center">Final Score</th>
-                  <th className="py-2.5 px-3 text-right">Controls</th>
+                  <th className="py-2.5 px-3">{tr('Status', '状态')}</th>
+                  <th className="py-2.5 px-3">{tr('Default Win / W/O', '默认胜 / 弃权')}</th>
+                  <th className="py-2.5 px-3 text-center">{tr('Final Score', '最终比分')}</th>
+                  <th className="py-2.5 px-3 text-right">{tr('Controls', '操作')}</th>
                 </tr>
               </thead>
               <tbody>
                 {matchConfig.vetoSteps.length === 0 ? (
                   <tr>
                     <td colSpan={10} className="py-8 text-center text-xs text-[#475569]">
-                      No veto steps configured yet. Click &quot;Reset Veto&quot; for a {matchConfig.seriesFormat} template or &quot;Add Map Step&quot;.
+                      {tr(
+                        `No veto steps configured yet. Click "Reset Veto" for a ${matchConfig.seriesFormat} template or "Add Map Step".`,
+                        `尚未配置地图 BP 步骤。可点击“加载预设模板”生成 ${matchConfig.seriesFormat} 模板，或点击“添加地图步骤”。`,
+                      )}
                     </td>
                   </tr>
                 ) : (
@@ -1291,9 +1419,9 @@ pause`;
                             }}
                             className="bg-[#F8FAFC] border border-slate-300 rounded px-2.5 py-1.5 text-xs text-[#0F172A]"
                           >
-                            <option value="TEAM_A">Team A ({hydratedTeamA.meta.shortName})</option>
-                            <option value="TEAM_B">Team B ({hydratedTeamB.meta.shortName})</option>
-                            <option value="DECIDER">Decider</option>
+                            <option value="TEAM_A">{tr('Team A', '战队 A')} ({hydratedTeamA.meta.shortName})</option>
+                            <option value="TEAM_B">{tr('Team B', '战队 B')} ({hydratedTeamB.meta.shortName})</option>
+                            <option value="DECIDER">{tr('Decider', '决胜图')}</option>
                           </select>
                         </td>
                         {/* Starting Side Pick (CT / T / KNIFE on Decider / N/A) & Side Picker */}
@@ -1427,9 +1555,9 @@ pause`;
                             }
                             className="bg-[#F8FAFC] border border-slate-300 rounded px-2.5 py-1.5 text-xs text-[#0F172A] disabled:opacity-40"
                           >
-                            <option value="UPCOMING">Upcoming</option>
-                            <option value="LIVE">Live</option>
-                            <option value="COMPLETED">Completed</option>
+                            <option value="UPCOMING">{tr('Upcoming', '即将开始')}</option>
+                            <option value="LIVE">{tr('Live', '进行中')}</option>
+                            <option value="COMPLETED">{tr('Completed', '已结束')}</option>
                           </select>
                         </td>
                         {/* Mode A: Single-Map Default Win / Forfeit Control */}
@@ -1456,12 +1584,12 @@ pause`;
                                     : 'bg-[#F8FAFC] border-slate-300 text-[#0F172A]'
                                 }`}
                               >
-                                <option value="NONE">None</option>
+                                <option value="NONE">{tr('None', '无')}</option>
                                 <option value="teamA">
-                                  {hydratedTeamA.meta.shortName} Default Win
+                                  {hydratedTeamA.meta.shortName} {tr('Default Win', '默认胜')}
                                 </option>
                                 <option value="teamB">
-                                  {hydratedTeamB.meta.shortName} Default Win
+                                  {hydratedTeamB.meta.shortName} {tr('Default Win', '默认胜')}
                                 </option>
                               </select>
                               {isDefaultWinMap && (

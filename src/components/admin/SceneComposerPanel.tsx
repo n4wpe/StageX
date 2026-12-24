@@ -9,6 +9,7 @@ import {
   Wand2,
 } from 'lucide-react';
 import { useStageX } from '../../context/StageXContext';
+import { useUiTranslation } from '../../context/LanguageContext';
 import type { DynamicSceneComposition, TeamMetadata } from '../../types/stagex';
 import { buildHudFontCssVars, resolveHudFonts } from '../../utils/hudFonts';
 import { buildHudThemeCssVars, resolveHudTheme } from '../../utils/hudTheme';
@@ -38,6 +39,7 @@ export function SceneComposerPanel() {
     activeScene,
     setActiveScene,
   } = useStageX();
+  const { tr } = useUiTranslation();
 
   const initialStored = useMemo(
     () => sanitizeDynamicSceneComposition(sceneSettings.dynamicScene),
@@ -227,7 +229,7 @@ export function SceneComposerPanel() {
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <h2 className="text-sm font-bold text-[#0F172A] uppercase tracking-wider">
-                Dynamic Scene Composer
+                {tr('Dynamic Scene Composer', '动态场景编排器')}
               </h2>
               <span
                 data-testid="scene-composer-air-status"
@@ -237,11 +239,14 @@ export function SceneComposerPanel() {
                     : 'bg-slate-100 text-slate-600 border border-slate-200'
                 }`}
               >
-                {isOnAir ? 'ON AIR · /HUD' : 'STANDBY'}
+                {isOnAir ? tr('ON AIR · /HUD', '播出中 · /HUD') : tr('STANDBY', '待机')}
               </span>
             </div>
             <p className="text-xs text-slate-500">
-              Type any Title and Context — StageX extracts teams, players, maps, percentages, trophies, and highlight badges to compose a custom broadcast graphic on top of the active StageX background.
+              {tr(
+                'Type any Title and Context — StageX extracts teams, players, maps, percentages, trophies, and highlight badges to compose a custom broadcast graphic on top of the active StageX background.',
+                '输入任意标题和内容段落 — StageX 将自动提取战队、选手、地图、百分比、奖杯与亮点标签，在当前背景上生成自定义直播图文场景。',
+              )}
             </p>
           </div>
         </div>
@@ -259,7 +264,7 @@ export function SceneComposerPanel() {
               }}
               className="rounded border-slate-300 text-[#0F172A] focus:ring-0"
             />
-            <span>Auto-hide on Live Round</span>
+            <span>{tr('Auto-hide on Live Round', '开局时自动隐藏')}</span>
           </label>
 
           {isOnAir && (
@@ -273,12 +278,12 @@ export function SceneComposerPanel() {
               {pushState === 'PUSHED' ? (
                 <>
                   <Check className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>Updated</span>
+                  <span>{tr('Updated', '已更新')}</span>
                 </>
               ) : (
                 <>
                   <RefreshCw className="w-3.5 h-3.5" />
-                  <span>Push Changes</span>
+                  <span>{tr('Push Changes', '推送更新')}</span>
                 </>
               )}
             </button>
@@ -296,7 +301,7 @@ export function SceneComposerPanel() {
             }`}
           >
             <Radio className="w-3.5 h-3.5" />
-            <span>{isOnAir ? 'Take Off Air' : 'Take Live'}</span>
+            <span>{isOnAir ? tr('Take Off Air', '切回游戏画面') : tr('Take Live', '切换播出')}</span>
           </button>
         </div>
       </section>
@@ -311,7 +316,7 @@ export function SceneComposerPanel() {
                 htmlFor="scene-composer-title"
                 className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1"
               >
-                Title
+                {tr('Title', '标题')}
               </label>
               <input
                 id="scene-composer-title"
@@ -325,7 +330,7 @@ export function SceneComposerPanel() {
                     void handleGenerateScene();
                   }
                 }}
-                placeholder="e.g. DOMINANCE VS SILVERWARE"
+                placeholder={tr('e.g. DOMINANCE VS SILVERWARE', '例如：统治力 VS 冠军荣誉')}
                 className="w-full px-3 py-2 bg-white border border-slate-300 rounded-[8px] text-sm font-bold text-[#0F172A] focus:outline-none focus:border-sky-600"
               />
             </div>
@@ -336,7 +341,7 @@ export function SceneComposerPanel() {
                   htmlFor="scene-composer-context"
                   className="block text-[11px] font-bold uppercase tracking-wider text-slate-500"
                 >
-                  Context Paragraph
+                  {tr('Context Paragraph', '内容段落')}
                 </label>
                 <span className="text-[11px] font-mono-tabular text-slate-400">
                   {contextInput.length}/600
@@ -354,7 +359,10 @@ export function SceneComposerPanel() {
                     void handleGenerateScene();
                   }
                 }}
-                placeholder='e.g. "NAVI wins 68.8% of the rounds they played so far this year, winning 0 events while FaZe 51.1% winning 4 events"'
+                placeholder={tr(
+                  'e.g. "NAVI wins 68.8% of the rounds they played so far this year, winning 0 events while FaZe 51.1% winning 4 events"',
+                  '例如："NAVI 今年至今回合胜率达 68.8%，获得 0 冠；而 FaZe 回合胜率 51.1%，斩获 4 座冠军"',
+                )}
                 className="w-full px-3 py-2.5 bg-white border border-slate-300 rounded-[8px] text-sm text-[#0F172A] leading-relaxed focus:outline-none focus:border-sky-600"
               />
             </div>
@@ -371,10 +379,10 @@ export function SceneComposerPanel() {
                 <Sparkles className="w-3.5 h-3.5" />
                 <span>
                   {hasNewContext
-                    ? 'Generate & Go Live'
+                    ? tr('Generate & Go Live', '生成并播出')
                     : hasUncomposedEdits
-                      ? 'Generate Scene'
-                      : 'Refresh Composition'}
+                      ? tr('Generate Scene', '生成场景')
+                      : tr('Refresh Composition', '刷新排版')}
                 </span>
               </button>
 
@@ -387,7 +395,7 @@ export function SceneComposerPanel() {
               >
                 <LayoutGrid className="w-3.5 h-3.5" />
                 <span>
-                  Regenerate Layout ({(layoutVariantIndex % DYNAMIC_LAYOUT_STYLES.length) + 1}/
+                  {tr('Regenerate Layout', '切换排版样式')} ({(layoutVariantIndex % DYNAMIC_LAYOUT_STYLES.length) + 1}/
                   {DYNAMIC_LAYOUT_STYLES.length})
                 </span>
               </button>
@@ -397,7 +405,7 @@ export function SceneComposerPanel() {
           {/* Quick Storyline Examples */}
           <div className="pt-3 border-t border-slate-200/80 space-y-2">
             <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-500">
-              Try Broadcast Storylines
+              {tr('Try Broadcast Storylines', '快捷赛场故事模板')}
             </span>
             <div className="flex flex-wrap gap-1.5">
               {SCENE_COMPOSER_EXAMPLE_PRESETS.map((preset) => (
@@ -418,10 +426,10 @@ export function SceneComposerPanel() {
           <div className="pt-3 border-t border-slate-200/80 space-y-3">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                Auto-Extracted Entities &amp; Figures
+                {tr('Auto-Extracted Entities & Figures', '自动提取的战队/选手与数据')}
               </span>
               <span className="text-[11px] font-mono-tabular text-slate-500">
-                {composed.blocks.length} visual primitives
+                {composed.blocks.length} {tr('visual primitives', '个视觉模块')}
               </span>
             </div>
 
@@ -456,7 +464,10 @@ export function SceneComposerPanel() {
                     <div className="min-w-0 flex-1">
                       <div className="text-xs font-bold text-[#0F172A] truncate">{ent.name}</div>
                       <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-                        {ent.kind} · {ent.matchedFromRegistry ? 'StageX asset matched' : 'Auto-styled'}
+                        {ent.kind === 'player' ? tr('player', '选手') : tr('team', '战队')} ·{' '}
+                        {ent.matchedFromRegistry
+                          ? tr('StageX asset matched', '已匹配 StageX 素材')
+                          : tr('Auto-styled', '自动配色')}
                       </div>
                     </div>
                   </div>
@@ -464,7 +475,10 @@ export function SceneComposerPanel() {
               </div>
             ) : (
               <div className="text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-[8px] px-3 py-2">
-                No specific team or player detected — composing hero stat &amp; highlight badge graphic layout.
+                {tr(
+                  'No specific team or player detected — composing hero stat & highlight badge graphic layout.',
+                  '未检测到特定战队或选手 — 将自动采用主数据与亮点标签排版。',
+                )}
               </div>
             )}
 
@@ -516,10 +530,11 @@ export function SceneComposerPanel() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-xs font-bold uppercase tracking-wider text-[#0F172A]">
-                Live StageX Composition Preview (1920×1080)
+                {tr('Live StageX Composition Preview (1920×1080)', '实时 StageX 排版预览 (1920×1080)')}
               </h3>
               <p className="text-[11px] text-slate-500">
-                Active layout: <strong className="text-slate-700">{activeLayoutMeta.label}</strong> —{' '}
+                {tr('Active layout:', '当前排版：')}{' '}
+                <strong className="text-slate-700">{activeLayoutMeta.label}</strong> —{' '}
                 {activeLayoutMeta.description}
               </p>
             </div>
@@ -529,7 +544,7 @@ export function SceneComposerPanel() {
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[7px] border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-semibold text-slate-700 transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               <RefreshCw className="w-3 h-3" />
-              <span>Next Layout</span>
+              <span>{tr('Next Layout', '下一个排版')}</span>
             </button>
           </div>
 

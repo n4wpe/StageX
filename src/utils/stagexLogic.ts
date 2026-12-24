@@ -1238,8 +1238,16 @@ export function parseRawGsiPayload(
 ): LiveGsiTelemetry {
   const gameSource = detectGsiGameVersion(raw, prevTelemetry.gameSource ?? 'UNKNOWN');
   const mapPhase = raw.map?.phase ?? prevTelemetry.map.phase;
-  const roundPhase = raw.round?.phase ?? prevTelemetry.round.phase;
   const phaseCountdown = (raw.phase_countdowns?.phase ?? '').trim().toLowerCase();
+  const countdownRoundFallback: LiveGsiTelemetry['round']['phase'] | undefined =
+    phaseCountdown === 'freezetime' || phaseCountdown === 'live' || phaseCountdown === 'over'
+      ? (phaseCountdown as LiveGsiTelemetry['round']['phase'])
+      : undefined;
+  const roundPhase =
+    raw.round?.phase ??
+    (mapPhase === 'warmup'
+      ? 'live'
+      : countdownRoundFallback ?? prevTelemetry.round.phase);
 
   let bombState: LiveGsiTelemetry['round']['bombState'] = prevTelemetry.round.bombState ?? null;
   let bombPlantedAtMs = prevTelemetry.round.bombPlantedAtMs;
@@ -1326,7 +1334,16 @@ export function parseRawGsiPayload(
   const nextCtScore = Math.round(parseGsiNumber(raw.map?.team_ct?.score, prevTelemetry.map.ctScore));
   const nextTScore = Math.round(parseGsiNumber(raw.map?.team_t?.score, prevTelemetry.map.tScore));
   const incomingMapRound = Math.round(parseGsiNumber(raw.map?.round, prevTelemetry.map.round));
-  const isFreshMatchReset = nextCtScore === 0 && nextTScore === 0 && !raw.map?.round_wins;
+  const prevTotalScore = prevTelemetry.map.ctScore + prevTelemetry.map.tScore;
+  const isFreshMatchReset =
+    nextCtScore === 0 &&
+    nextTScore === 0 &&
+    !raw.map?.round_wins &&
+    (prevTotalScore > 0 ||
+      prevTelemetry.map.round > 0 ||
+      prevTelemetry.map.phase === 'gameover' ||
+      prevTelemetry.map.phase === 'warmup' ||
+      isMapChanged);
   const isRoundNumberChanged = incomingMapRound !== prevTelemetry.map.round;
 
   const shouldClearStaleEndBomb =
@@ -1450,7 +1467,14 @@ export function parseRawGsiPayload(
     isRoundNumberChanged;
 
   const prevPlayersMap = new Map(prevTelemetry.players.map((p) => [p.steamId64, p]));
-  const allPlayerEntries = raw.allplayers ? Object.entries(raw.allplayers) : [];
+  const rawAllPlayerEntries = raw.allplayers ? Object.entries(raw.allplayers) : [];
+  // Exclude GOTV observers, coaches, and unassigned spectators so they never get forced onto CT
+  // and displace real players during match-start connect/spawn transitions.
+  const allPlayerEntries = rawAllPlayerEntries.filter(([steamId64, p]) => {
+    if (!p) return false;
+    if (p.team === 'CT' || p.team === 'T') return true;
+    return !p.team && prevPlayersMap.has(steamId64);
+  });
   const isZeroIndexedSlots = detectZeroIndexedObserverSlots(
     allPlayerEntries.map(([, p]) => ({ teamSide: p.team, rawSlot: p.observer_slot })),
     gameSource,
@@ -1941,6 +1965,8 @@ export interface RoundRegressionSnapshot {
   roundPhase?: string;
   ctScore: number;
   tScore: number;
+  providerTimestamp?: number;
+  phaseCountdownType?: string;
 }
 
 export interface RoundRegressionGuardState {
@@ -1950,6 +1976,7 @@ export interface RoundRegressionGuardState {
 }
 
 export const ROUND_REGRESSION_CONFIRM_MS = 1500;
+export const MATCH_START_WARMUP_FLICKER_CONFIRM_MS = 4000;
 
 export function createRoundRegressionGuardState(): RoundRegressionGuardState {
   return {
@@ -1960,8 +1987,9 @@ export function createRoundRegressionGuardState(): RoundRegressionGuardState {
 }
 
 /**
- * Guards against out-of-order / interleaved CS2 GSI packets during round-end -> freezetime
- * transitions (e.g. a stale Round 17 OVER packet arriving after Round 18 freezetime).
+ * Guards against out-of-order / interleaved CS2 GSI packets during match-start & round-end -> freezetime
+ * transitions (e.g. a stale Round 17 OVER packet arriving after Round 18 freezetime, or warmup/empty-phase
+ * packets interleaving during mp_restartgame / pistol round startup).
  * Real backward demo seeks are still accepted if:
  * - the map changes,
  * - it's a fresh 0-0 / warmup reset,
@@ -1977,6 +2005,14 @@ export function evaluateGsiRoundProgression(
   const normMap = (incoming.mapName ?? '').trim().toLowerCase();
   const normPhase = (incoming.roundPhase ?? '').trim().toLowerCase();
   const normMapPhase = (incoming.mapPhase ?? '').trim().toLowerCase();
+  const normCountdown = (incoming.phaseCountdownType ?? '').trim().toLowerCase();
+  const incomingProviderTs =
+    typeof incoming.providerTimestamp === 'number' &&
+    Number.isFinite(incoming.providerTimestamp) &&
+    incoming.providerTimestamp > 0
+      ? incoming.providerTimestamp
+      : undefined;
+
   const snapshot: RoundRegressionSnapshot = {
     mapName: normMap,
     mapPhase: normMapPhase,
@@ -1984,28 +2020,12 @@ export function evaluateGsiRoundProgression(
     roundPhase: normPhase,
     ctScore: Math.max(0, Math.round(incoming.ctScore)),
     tScore: Math.max(0, Math.round(incoming.tScore)),
+    ...(incomingProviderTs !== undefined ? { providerTimestamp: incomingProviderTs } : {}),
+    ...(normCountdown ? { phaseCountdownType: normCountdown } : {}),
   };
 
   const prev = prevState.lastAccepted;
   if (!prev) {
-    return {
-      accepted: true,
-      reason: 'accept',
-      nextState: {
-        lastAccepted: snapshot,
-        pendingRegressionKey: null,
-        pendingRegressionSinceMs: 0,
-      },
-    };
-  }
-
-  // Always accept map switches, warmups, gameover, or fresh 0-0 match resets
-  const isMapChanged = Boolean(snapshot.mapName && prev.mapName && snapshot.mapName !== prev.mapName);
-  const isReset =
-    normMapPhase === 'warmup' ||
-    normMapPhase === 'gameover' ||
-    (snapshot.ctScore === 0 && snapshot.tScore === 0 && snapshot.round === 0);
-  if (isMapChanged || isReset) {
     return {
       accepted: true,
       reason: 'accept',
@@ -2022,13 +2042,67 @@ export function evaluateGsiRoundProgression(
   const scoreDrop = prevTotalScore - nextTotalScore;
   const roundDrop = prev.round - snapshot.round;
 
+  // Always accept map switches, gameover, steady warmup, or genuine post-match resets
+  // (never treat ongoing Round 1 0-0 or transient live->warmup match-start packets as an unconditional reset)
+  const isMapChanged = Boolean(snapshot.mapName && prev.mapName && snapshot.mapName !== prev.mapName);
+
+  // Reject strictly older out-of-order HTTP POSTs on the same map (common when CS2 fires concurrent POSTs)
+  if (
+    !isMapChanged &&
+    incomingProviderTs !== undefined &&
+    prev.providerTimestamp !== undefined &&
+    incomingProviderTs < prev.providerTimestamp
+  ) {
+    return {
+      accepted: false,
+      reason: 'stale_regression_hold',
+      nextState: prevState,
+    };
+  }
+
+  const mergedProviderTs =
+    !isMapChanged && prev.providerTimestamp !== undefined
+      ? Math.max(prev.providerTimestamp, incomingProviderTs ?? 0)
+      : incomingProviderTs;
+
+  const isLiveToWarmupFlicker =
+    !isMapChanged &&
+    prev.mapPhase === 'live' &&
+    (normMapPhase === 'warmup' || (normMapPhase === 'live' && normCountdown === 'warmup')) &&
+    prevTotalScore <= 1 &&
+    prev.round <= 1;
+  const isGenuineWarmup = normMapPhase === 'warmup' && !isLiveToWarmupFlicker;
+  const isFreshZeroReset =
+    nextTotalScore === 0 &&
+    snapshot.round === 0 &&
+    !isLiveToWarmupFlicker &&
+    (prev.mapPhase === 'gameover' || prev.mapPhase === 'warmup' || prevTotalScore >= 2 || prev.round >= 2);
+  const isReset = isGenuineWarmup || normMapPhase === 'gameover' || isFreshZeroReset;
+  if (isMapChanged || isReset) {
+    return {
+      accepted: true,
+      reason: 'accept',
+      nextState: {
+        lastAccepted: {
+          ...snapshot,
+          ...(mergedProviderTs !== undefined ? { providerTimestamp: mergedProviderTs } : {}),
+        },
+        pendingRegressionKey: null,
+        pendingRegressionSinceMs: 0,
+      },
+    };
+  }
+
   // Large instant score/round jump (e.g. demo timeline scrub backward by >= 2 rounds) -> honor immediately
-  if (scoreDrop > 1 || roundDrop > 1) {
+  if (!isLiveToWarmupFlicker && (scoreDrop > 1 || roundDrop > 1)) {
     return {
       accepted: true,
       reason: 'seek_confirmed',
       nextState: {
-        lastAccepted: snapshot,
+        lastAccepted: {
+          ...snapshot,
+          ...(mergedProviderTs !== undefined ? { providerTimestamp: mergedProviderTs } : {}),
+        },
         pendingRegressionKey: null,
         pendingRegressionSinceMs: 0,
       },
@@ -2037,36 +2111,67 @@ export function evaluateGsiRoundProgression(
 
   const isOneRoundBack =
     roundDrop === 1 &&
-    (prev.roundPhase === 'freezetime' || prev.roundPhase === 'live') &&
-    (snapshot.roundPhase === 'over' || snapshot.roundPhase === 'live' || snapshot.roundPhase === 'freezetime');
+    scoreDrop >= 0 &&
+    (prev.roundPhase === 'freezetime' || prev.roundPhase === 'live' || prev.roundPhase === 'over') &&
+    (snapshot.roundPhase === 'over' ||
+      snapshot.roundPhase === 'live' ||
+      snapshot.roundPhase === 'freezetime' ||
+      snapshot.roundPhase === '');
+
+  const isSameRoundScoreDrop = roundDrop === 0 && scoreDrop === 1;
 
   const isSameRoundPhaseBack =
     roundDrop === 0 &&
     scoreDrop === 0 &&
+    prev.mapPhase === 'live' &&
+    snapshot.mapPhase === 'live' &&
     ((prev.roundPhase === 'freezetime' && snapshot.roundPhase === 'over') ||
-      (prev.roundPhase === 'live' && snapshot.roundPhase === 'freezetime'));
+      (prev.roundPhase === 'live' && snapshot.roundPhase === 'freezetime') ||
+      (prev.roundPhase === 'over' && snapshot.roundPhase === 'live'));
 
-  if (!isOneRoundBack && !isSameRoundPhaseBack) {
-    // Normal forward progression or steady state
+  if (!isLiveToWarmupFlicker && !isOneRoundBack && !isSameRoundScoreDrop && !isSameRoundPhaseBack) {
+    // Normal forward progression or steady state.
+    // Never let a partial CS2 packet with an omitted `round` block (empty roundPhase) overwrite
+    // the remembered live roundPhase on the same round, or the next stale packet could bypass the guard.
+    const preservedRoundPhase =
+      !snapshot.roundPhase &&
+      roundDrop === 0 &&
+      scoreDrop === 0 &&
+      prev.mapPhase === 'live' &&
+      snapshot.mapPhase === 'live' &&
+      prev.roundPhase
+        ? prev.roundPhase
+        : snapshot.roundPhase;
+
     return {
       accepted: true,
       reason: 'accept',
       nextState: {
-        lastAccepted: snapshot,
+        lastAccepted: {
+          ...snapshot,
+          roundPhase: preservedRoundPhase,
+          ...(mergedProviderTs !== undefined ? { providerTimestamp: mergedProviderTs } : {}),
+        },
         pendingRegressionKey: null,
         pendingRegressionSinceMs: 0,
       },
     };
   }
 
-  const regressionKey = `${snapshot.mapName}|${snapshot.round}|${snapshot.roundPhase}|${snapshot.ctScore}:${snapshot.tScore}`;
+  const effectiveConfirmWindowMs = isLiveToWarmupFlicker
+    ? Math.max(confirmWindowMs, MATCH_START_WARMUP_FLICKER_CONFIRM_MS)
+    : confirmWindowMs;
+  const regressionKey = `${snapshot.mapName}|${snapshot.mapPhase}|${snapshot.round}|${snapshot.roundPhase}|${snapshot.ctScore}:${snapshot.tScore}|${normCountdown}`;
   if (prevState.pendingRegressionKey === regressionKey) {
-    if (nowMs - prevState.pendingRegressionSinceMs >= confirmWindowMs) {
+    if (nowMs - prevState.pendingRegressionSinceMs >= effectiveConfirmWindowMs) {
       return {
         accepted: true,
         reason: 'seek_confirmed',
         nextState: {
-          lastAccepted: snapshot,
+          lastAccepted: {
+            ...snapshot,
+            ...(mergedProviderTs !== undefined ? { providerTimestamp: mergedProviderTs } : {}),
+          },
           pendingRegressionKey: null,
           pendingRegressionSinceMs: 0,
         },
@@ -4840,10 +4945,12 @@ export function normalizeImportedTournamentDb(rawInput: unknown): StageXDatabase
 
   const forfeitWinner = normalizeForfeitWinner(rawMatchConfig.forfeitWinner);
   const forfeitLabel = normalizeForfeitLabel(rawMatchConfig.forfeitLabel);
+  const hudTeamOrder = normalizeHudTeamOrder(rawMatchConfig.hudTeamOrder);
 
   const matchConfig: MatchConfig = {
     ...DEFAULT_MATCH_CONFIG,
     ...rawMatchConfig,
+    hudTeamOrder,
     seriesFormat,
     vetoSteps: normalizedVetoSteps,
     forfeitWinner,
@@ -7587,12 +7694,20 @@ export function resetGsiStatsTracker(
   };
 }
 
+export function normalizeHudTeamOrder(raw: unknown): 'TEAM_A_LEFT' | 'CT_LEFT' | 'T_LEFT' {
+  if (raw === 'CT_LEFT' || raw === 'T_LEFT' || raw === 'TEAM_A_LEFT') {
+    return raw;
+  }
+  return 'TEAM_A_LEFT';
+}
+
 export interface AutoSideSwapTrackerState {
   lastSwappedHalfKey: string | null;
   prevMapName: string;
   prevEffectiveRound?: number;
   prevMapPhase?: string;
   syncedSlotEvidenceHalfKey?: string | null;
+  manualLockedHalfKey?: string | null;
 }
 
 export interface AutoSideSwapInput {
@@ -7642,6 +7757,9 @@ export function createInitialAutoSideSwapTracker(
     ...(initial?.syncedSlotEvidenceHalfKey !== undefined
       ? { syncedSlotEvidenceHalfKey: initial.syncedSlotEvidenceHalfKey }
       : {}),
+    ...(initial?.manualLockedHalfKey !== undefined
+      ? { manualLockedHalfKey: initial.manualLockedHalfKey }
+      : {}),
   };
 }
 
@@ -7674,7 +7792,7 @@ export function buildAutoSideSwapHalfKey(
   ctScore = 0,
   tScore = 0,
 ): string {
-  const cleanMap = (mapName ?? '').trim() || 'default';
+  const cleanMap = (mapName ?? '').trim().toLowerCase() || 'default';
   const cleanRound = Math.max(0, Math.floor(Number.isFinite(round) ? round : 0));
   const cleanCt = Math.max(0, Math.floor(Number.isFinite(ctScore) ? ctScore : 0));
   const cleanT = Math.max(0, Math.floor(Number.isFinite(tScore) ? tScore : 0));
@@ -7699,9 +7817,10 @@ export function evaluateAutoSideSwap(
   prev: AutoSideSwapTrackerState,
   input: AutoSideSwapInput,
 ): AutoSideSwapResult {
-  const cleanMap = (input.mapName ?? '').trim();
-  const isMapChanged = Boolean(cleanMap && prev.prevMapName && cleanMap !== prev.prevMapName);
-  const nextMap = cleanMap || prev.prevMapName;
+  const cleanMap = (input.mapName ?? '').trim().toLowerCase();
+  const prevCleanMap = (prev.prevMapName ?? '').trim().toLowerCase();
+  const isMapChanged = Boolean(cleanMap && prevCleanMap && cleanMap !== prevCleanMap);
+  const nextMap = cleanMap || prevCleanMap;
   const round = Math.max(0, Math.floor(Number.isFinite(input.round) ? input.round : 0));
   const ctScore = Math.max(0, Math.floor(Number.isFinite(input.ctScore) ? input.ctScore : 0));
   const tScore = Math.max(0, Math.floor(Number.isFinite(input.tScore) ? input.tScore : 0));
@@ -7729,6 +7848,7 @@ export function evaluateAutoSideSwap(
 
   let lastSwappedHalfKey = isResetCondition ? null : prev.lastSwappedHalfKey;
   let syncedSlotEvidenceHalfKey = isResetCondition ? null : prev.syncedSlotEvidenceHalfKey ?? null;
+  const manualLockedHalfKey = isResetCondition ? null : prev.manualLockedHalfKey ?? null;
   const halfKey = `${nextMap || 'default'}:${halftimeFormat}:${segment}`;
 
   const nextBaseTracker = {
@@ -7736,11 +7856,26 @@ export function evaluateAutoSideSwap(
     prevEffectiveRound: effectiveRound,
     prevMapPhase: input.mapPhase ?? prev.prevMapPhase,
     syncedSlotEvidenceHalfKey,
+    manualLockedHalfKey,
   };
 
   if (input.mapPhase === 'gameover') {
     return {
       tracker: { lastSwappedHalfKey, ...nextBaseTracker },
+      swapped: false,
+      nextTeamASide: input.currentTeamASide,
+    };
+  }
+
+  // Respect an explicit operator side swap for the entire active half — never snap back
+  // on round end, warmup -> live transition, or newly arrived observer slot evidence.
+  if (manualLockedHalfKey === halfKey) {
+    return {
+      tracker: {
+        lastSwappedHalfKey: halfKey,
+        ...nextBaseTracker,
+        syncedSlotEvidenceHalfKey: halfKey,
+      },
       swapped: false,
       nextTeamASide: input.currentTeamASide,
     };

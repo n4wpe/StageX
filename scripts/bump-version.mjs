@@ -26,7 +26,7 @@ function formatSemver(v) {
 
 function getHighestGitTagVersion(cwd) {
   try {
-    const out = execSync('git tag --list "v*"', {
+    const out = execSync('git tag --list', {
       cwd,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
@@ -67,7 +67,7 @@ const nextVersionObj =
 
 const previousVersion = formatSemver(baseVersion);
 const nextVersion = formatSemver(nextVersionObj);
-const nextTag = `v${nextVersion}`;
+const nextTag = nextVersion;
 
 if (!dryRun) {
   pkg.version = nextVersion;

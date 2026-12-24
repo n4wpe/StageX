@@ -64,6 +64,23 @@ import {
   uploadPreParsedJsonForAnalysis,
   type QueueCamAngleRequest,
 } from '../services/directorTimelineClient';
+import {
+  clearObsReplayHighlightMark,
+  connectObsReplay,
+  disconnectObsReplay,
+  fetchObsReplayStatus,
+  markObsReplayHighlight,
+  playObsReplayClip,
+  refreshObsReplayState,
+  returnObsToLiveScene,
+  saveObsReplayClip,
+  setObsReplayBufferActive,
+  updateObsReplayConfig,
+  type ObsReplayActionResponse,
+  type ObsReplayClipContext,
+  type ObsReplayConfigPatch,
+  type ObsReplayStatus,
+} from '../services/obsReplayClient';
 
 const STORAGE_KEY = 'stagex_smart_observer_config_v3';
 const LEGACY_STORAGE_KEY_V2 = 'stagex_smart_observer_config_v2';
@@ -160,6 +177,11 @@ function isCasterRoute(): boolean {
   return window.location.pathname.startsWith('/caster');
 }
 
+function isCopilotRoute(): boolean {
+  if (typeof window === 'undefined') return false;
+  return window.location.pathname.startsWith('/copilot');
+}
+
 function isObsOrHudViewport(): boolean {
   if (typeof window === 'undefined') return true;
   const params = new URLSearchParams(window.location.search);
@@ -169,7 +191,7 @@ function isObsOrHudViewport(): boolean {
 }
 
 function isBridgeStatusBlockedViewport(): boolean {
-  if (isCasterRoute()) return false;
+  if (isCasterRoute() || isCopilotRoute()) return false;
   return isObsOrHudViewport();
 }
 
@@ -285,6 +307,18 @@ export interface SmartObserverContextValue {
   ) => Promise<{ ok: boolean; error?: string }>;
   clearDirectorTimeline: () => Promise<{ ok: boolean; error?: string }>;
   fireDemoCutTest: (cut: DemoTimelineCut) => Promise<Cs2CommandDispatchResult>;
+  obsReplayStatus: ObsReplayStatus | null;
+  obsReplayBusy: boolean;
+  refreshObsReplay: () => Promise<ObsReplayStatus | null>;
+  saveObsReplaySettings: (patch: ObsReplayConfigPatch) => Promise<ObsReplayActionResponse>;
+  connectObsReplayServer: () => Promise<ObsReplayActionResponse>;
+  disconnectObsReplayServer: () => Promise<ObsReplayActionResponse>;
+  toggleObsReplayBuffer: (active?: boolean) => Promise<ObsReplayActionResponse>;
+  markObsHighlight: (context?: ObsReplayClipContext) => Promise<ObsReplayActionResponse>;
+  clearObsHighlight: () => Promise<ObsReplayActionResponse>;
+  saveObsReplay: (options?: { context?: ObsReplayClipContext; autoPlay?: boolean }) => Promise<ObsReplayActionResponse>;
+  playObsReplay: (clipId?: string) => Promise<ObsReplayActionResponse>;
+  returnObsToLive: () => Promise<ObsReplayActionResponse>;
 }
 
 const SmartObserverContext = createContext<SmartObserverContextValue | null>(null);
@@ -297,6 +331,8 @@ export function SmartObserverProvider({ children }: { children: React.ReactNode 
     demoAnalysisProgress,
     setDirectorTimeline,
     setDemoAnalysisProgress,
+    obsReplayStatus,
+    setObsReplayStatus,
     sharedPreferences,
     updateSharedPreferences,
     preferredCsVersion,
@@ -323,6 +359,7 @@ export function SmartObserverProvider({ children }: { children: React.ReactNode 
   const [bridgeStatus, setBridgeStatus] = useState<Cs2CommandBridgeStatus | null>(null);
   const [isCheckingBridge, setIsCheckingBridge] = useState(false);
   const [isSendingCommand, setIsSendingCommand] = useState(false);
+  const [obsReplayBusy, setObsReplayBusy] = useState(false);
   const [isAnalysingDemoLocal, setIsAnalysingDemoLocal] = useState(false);
   const [commandLog, setCommandLog] = useState<SmartObserverCommandLogItem[]>([]);
   const [tickNowMs, setTickNowMs] = useState(() => Date.now());
@@ -502,7 +539,7 @@ export function SmartObserverProvider({ children }: { children: React.ReactNode 
 
   // Release leadership cleanly when closing a control-room tab
   useEffect(() => {
-    if (typeof window === 'undefined' || isObsOrHudViewport()) return undefined;
+    if (typeof window === 'undefined' || isObsOrHudViewport() || isCopilotRoute()) return undefined;
     const priority = getTabLeaderPriority();
     tryClaimLeader(tabIdRef.current, priority);
 
@@ -674,6 +711,128 @@ export function SmartObserverProvider({ children }: { children: React.ReactNode 
   useEffect(() => {
     void refreshDirectorTimeline();
   }, [refreshDirectorTimeline]);
+
+  const refreshObsReplay = useCallback(async (): Promise<ObsReplayStatus | null> => {
+    if (isBridgeStatusBlockedViewport()) return null;
+    const status = await fetchObsReplayStatus();
+    if (status) {
+      setObsReplayStatus(status);
+    }
+    return status;
+  }, [setObsReplayStatus]);
+
+  useEffect(() => {
+    void refreshObsReplay();
+  }, [refreshObsReplay]);
+
+  const runObsReplayAction = useCallback(
+    async (fn: () => Promise<ObsReplayActionResponse>): Promise<ObsReplayActionResponse> => {
+      setObsReplayBusy(true);
+      try {
+        const res = await fn();
+        if (res.status) {
+          setObsReplayStatus(res.status);
+        }
+        return res;
+      } finally {
+        setObsReplayBusy(false);
+      }
+    },
+    [setObsReplayStatus],
+  );
+
+  const buildLiveReplayContext = useCallback(
+    (override?: ObsReplayClipContext): ObsReplayClipContext => {
+      const focused = live.focusedSteamId64
+        ? live.players.find((p) => p.steamId64 === live.focusedSteamId64)
+        : undefined;
+      return {
+        mapName: override?.mapName ?? (live.map.name || matchConfig.currentMapName || undefined),
+        roundNumber:
+          typeof override?.roundNumber === 'number'
+            ? override.roundNumber
+            : typeof live.map.round === 'number'
+            ? live.map.round + 1
+            : undefined,
+        focusedPlayerName: override?.focusedPlayerName ?? focused?.name ?? undefined,
+        focusedPlayerSlot:
+          typeof override?.focusedPlayerSlot === 'number'
+            ? override.focusedPlayerSlot
+            : focused
+            ? resolveSpecPlayerSlot(focused)
+            : undefined,
+        scoreSummary: override?.scoreSummary ?? `${live.map.ctScore} - ${live.map.tScore}`,
+        note: override?.note,
+      };
+    },
+    [live.focusedSteamId64, live.map.ctScore, live.map.name, live.map.round, live.map.tScore, live.players, matchConfig.currentMapName],
+  );
+
+  const saveObsReplaySettings = useCallback(
+    (patch: ObsReplayConfigPatch) =>
+      runObsReplayAction(() => updateObsReplayConfig(patch, commandToken)),
+    [commandToken, runObsReplayAction],
+  );
+
+  const connectObsReplayServer = useCallback(
+    () => runObsReplayAction(() => connectObsReplay(commandToken)),
+    [commandToken, runObsReplayAction],
+  );
+
+  const disconnectObsReplayServer = useCallback(
+    () => runObsReplayAction(() => disconnectObsReplay(commandToken)),
+    [commandToken, runObsReplayAction],
+  );
+
+  const toggleObsReplayBuffer = useCallback(
+    (active?: boolean) => runObsReplayAction(() => setObsReplayBufferActive(active, commandToken)),
+    [commandToken, runObsReplayAction],
+  );
+
+  const markObsHighlight = useCallback(
+    (context?: ObsReplayClipContext) =>
+      runObsReplayAction(() => markObsReplayHighlight(buildLiveReplayContext(context), commandToken)),
+    [buildLiveReplayContext, commandToken, runObsReplayAction],
+  );
+
+  const clearObsHighlight = useCallback(
+    () => runObsReplayAction(() => clearObsReplayHighlightMark(commandToken)),
+    [commandToken, runObsReplayAction],
+  );
+
+  const saveObsReplay = useCallback(
+    (options?: { context?: ObsReplayClipContext; autoPlay?: boolean }) =>
+      runObsReplayAction(() =>
+        saveObsReplayClip(
+          {
+            context: buildLiveReplayContext(options?.context),
+            autoPlay: options?.autoPlay,
+          },
+          commandToken,
+        ),
+      ),
+    [buildLiveReplayContext, commandToken, runObsReplayAction],
+  );
+
+  const playObsReplay = useCallback(
+    (clipId?: string) => runObsReplayAction(() => playObsReplayClip(clipId, commandToken)),
+    [commandToken, runObsReplayAction],
+  );
+
+  const returnObsToLive = useCallback(
+    () => runObsReplayAction(() => returnObsToLiveScene(commandToken)),
+    [commandToken, runObsReplayAction],
+  );
+
+  useEffect(() => {
+    if (isBridgeStatusBlockedViewport() || !obsReplayStatus?.connected) return undefined;
+    const id = window.setInterval(() => {
+      void refreshObsReplayState(commandToken).then((res) => {
+        if (res.status) setObsReplayStatus(res.status);
+      });
+    }, 15000);
+    return () => window.clearInterval(id);
+  }, [commandToken, obsReplayStatus?.connected, setObsReplayStatus]);
 
   const saveBridgeServerConfig = useCallback(
     async (patch: CommandBridgeConfigPatch): Promise<{ ok: boolean; error?: string }> => {
@@ -1531,7 +1690,7 @@ export function SmartObserverProvider({ children }: { children: React.ReactNode 
       setTickNowMs(Date.now());
     }
 
-    if (!tryClaimLeader(tabIdRef.current, getTabLeaderPriority())) return;
+    if (isCopilotRoute() || !tryClaimLeader(tabIdRef.current, getTabLeaderPriority())) return;
 
     const currentRoundKey = `${normalizeMapKey(live.map.name || 'de_mirage')}:r${live.map.round}`;
     const prevRoundKey = autodirectorClearedRoundRef.current;
@@ -1573,10 +1732,10 @@ export function SmartObserverProvider({ children }: { children: React.ReactNode 
     sendCommandSequence,
   ]);
 
-  // Periodic 250ms ticker while AUTO or SUGGEST is active so combat-lock/hold-progress/death-linger fire smoothly
+  // Periodic 250ms ticker while AUTO or SUGGEST is active (or on Mobile Copilot) so combat-lock/hold-progress/death-linger fire smoothly
   useEffect(() => {
     if (isObsOrHudViewport()) return;
-    if (config.mode === 'OFF') return;
+    if (config.mode === 'OFF' && !isCopilotRoute()) return;
     const id = window.setInterval(() => {
       setTickNowMs(Date.now());
     }, 250);
@@ -1600,7 +1759,7 @@ export function SmartObserverProvider({ children }: { children: React.ReactNode 
   useEffect(() => {
     const prevTracker = trackerRef.current;
 
-    if (isObsOrHudViewport() || config.mode !== 'AUTO') {
+    if (isObsOrHudViewport() || isCopilotRoute() || config.mode !== 'AUTO') {
       trackerRef.current = decision.nextTracker;
       pendingTargetSyncRef.current = null;
       return;
@@ -2003,6 +2162,18 @@ export function SmartObserverProvider({ children }: { children: React.ReactNode 
       removeQueuedCamAngleCut,
       clearDirectorTimeline,
       fireDemoCutTest,
+      obsReplayStatus,
+      obsReplayBusy,
+      refreshObsReplay,
+      saveObsReplaySettings,
+      connectObsReplayServer,
+      disconnectObsReplayServer,
+      toggleObsReplayBuffer,
+      markObsHighlight,
+      clearObsHighlight,
+      saveObsReplay,
+      playObsReplay,
+      returnObsToLive,
     }),
     [
       config,
@@ -2047,6 +2218,18 @@ export function SmartObserverProvider({ children }: { children: React.ReactNode 
       removeQueuedCamAngleCut,
       clearDirectorTimeline,
       fireDemoCutTest,
+      obsReplayStatus,
+      obsReplayBusy,
+      refreshObsReplay,
+      saveObsReplaySettings,
+      connectObsReplayServer,
+      disconnectObsReplayServer,
+      toggleObsReplayBuffer,
+      markObsHighlight,
+      clearObsHighlight,
+      saveObsReplay,
+      playObsReplay,
+      returnObsToLive,
     ],
   );
 

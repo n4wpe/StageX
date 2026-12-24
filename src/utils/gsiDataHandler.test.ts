@@ -283,37 +283,75 @@ test('Tier-1 CS2 Halftime Side-Switch keeps Team A Left (1..5) and Team B Right 
   };
   const hud = buildNormalizedHudState(live, TEAMS, PLAYERS_META, halftimeMatchConfig);
 
-  // Left (Team A) stays anchored on FURIA (now T, score 6) in slots 1..5
+  // Left (Team A) stays anchored on FURIA (now T, score 6) and preserves its real CS2 OB keys 6..0
   assert.equal(hud.teamA.meta.name, 'FURIA');
   assert.equal(hud.teamA.side, 'T');
   assert.equal(hud.teamA.roundScore, 6);
   assert.deepEqual(
     hud.teamA.players.map((p) => p.hotkeyLabel),
-    ['1', '2', '3', '4', '5'],
+    ['6', '7', '8', '9', '0'],
   );
   assert.deepEqual(
     hud.teamA.players.map((p) => p.teamSide),
     ['T', 'T', 'T', 'T', 'T'],
   );
 
-  // Right (Team B) stays anchored on IRONFIVE (now CT, score 7) in slots 6..0
+  // Right (Team B) stays anchored on IRONFIVE (now CT, score 7) and preserves its real CS2 OB keys 1..5
   assert.equal(hud.teamB.meta.name, 'IRONFIVE');
   assert.equal(hud.teamB.side, 'CT');
   assert.equal(hud.teamB.roundScore, 7);
   assert.deepEqual(
     hud.teamB.players.map((p) => p.hotkeyLabel),
-    ['6', '7', '8', '9', '0'],
+    ['1', '2', '3', '4', '5'],
   );
   assert.deepEqual(
     hud.teamB.players.map((p) => p.teamSide),
     ['CT', 'CT', 'CT', 'CT', 'CT'],
   );
 
-  // ctTeam / tTeam aliases reflect live CT/T assignments without swapping Left/Right slot positions
+  // ctTeam / tTeam aliases reflect live CT/T assignments, while leftTeam/rightTeam honor hudTeamOrder
   assert.equal(hud.ctTeam.meta.name, 'IRONFIVE');
   assert.equal(hud.ctTeam.side, 'CT');
   assert.equal(hud.tTeam.meta.name, 'FURIA');
   assert.equal(hud.tTeam.side, 'T');
+  assert.equal(hud.leftTeam.meta.name, 'FURIA');
+  assert.equal(hud.rightTeam.meta.name, 'IRONFIVE');
+
+  // CT_LEFT mode puts CT team on Left and T team on Right with real CS2 OB hotkeys intact
+  const hudCtLeft = buildNormalizedHudState(live, TEAMS, PLAYERS_META, {
+    ...halftimeMatchConfig,
+    hudTeamOrder: 'CT_LEFT',
+  });
+  assert.equal(hudCtLeft.leftTeam.side, 'CT');
+  assert.equal(hudCtLeft.leftTeam.meta.name, 'IRONFIVE');
+  assert.deepEqual(
+    hudCtLeft.leftTeam.players.map((p) => p.hotkeyLabel),
+    ['1', '2', '3', '4', '5'],
+  );
+  assert.equal(hudCtLeft.rightTeam.side, 'T');
+  assert.equal(hudCtLeft.rightTeam.meta.name, 'FURIA');
+  assert.deepEqual(
+    hudCtLeft.rightTeam.players.map((p) => p.hotkeyLabel),
+    ['6', '7', '8', '9', '0'],
+  );
+
+  // T_LEFT mode puts T team on Left and CT team on Right with real CS2 OB hotkeys intact
+  const hudTLeft = buildNormalizedHudState(live, TEAMS, PLAYERS_META, {
+    ...halftimeMatchConfig,
+    hudTeamOrder: 'T_LEFT',
+  });
+  assert.equal(hudTLeft.leftTeam.side, 'T');
+  assert.equal(hudTLeft.leftTeam.meta.name, 'FURIA');
+  assert.deepEqual(
+    hudTLeft.leftTeam.players.map((p) => p.hotkeyLabel),
+    ['6', '7', '8', '9', '0'],
+  );
+  assert.equal(hudTLeft.rightTeam.side, 'CT');
+  assert.equal(hudTLeft.rightTeam.meta.name, 'IRONFIVE');
+  assert.deepEqual(
+    hudTLeft.rightTeam.players.map((p) => p.hotkeyLabel),
+    ['1', '2', '3', '4', '5'],
+  );
 });
 
 test('advanceRoundDamageTracker increments shotFiredNonce when alive player ammoClip decreases', () => {
@@ -896,3 +934,56 @@ test('4v5 partial CS2 roster preserves exact keyboard hotkeys when a middle slot
     ['6:T6', '7:T7', '8:T8', '9:T9', '0:T0'],
   );
 });
+
+test('manualLockedHalfKey prevents round-end and newly arrived slot evidence from reverting an operator side swap', () => {
+  const manualHalfKey = 'de_mirage:CS2_MR12:0';
+  const lockedTracker = createInitialAutoSideSwapTracker({
+    lastSwappedHalfKey: manualHalfKey,
+    syncedSlotEvidenceHalfKey: null,
+    manualLockedHalfKey: manualHalfKey,
+    prevMapName: 'de_mirage',
+    prevEffectiveRound: 1,
+    prevMapPhase: 'live',
+  });
+
+  // Round ends with CT in slots 1..5, but operator manually swapped teamASide to 'T'
+  const roundEndRes = evaluateAutoSideSwap(lockedTracker, {
+    mapName: 'de_mirage',
+    mapPhase: 'live',
+    roundPhase: 'over',
+    round: 2,
+    ctScore: 1,
+    tScore: 1,
+    halftimeFormat: 'CS2_MR12',
+    gameSource: 'CS2',
+    currentTeamASide: 'T',
+    rawAllPlayers: {
+      '76561198300000001': { name: 'CT1', observer_slot: 0, team: 'CT', state: { health: 100 } },
+      '76561198300000002': { name: 'CT2', observer_slot: 1, team: 'CT', state: { health: 100 } },
+      '76561198300000006': { name: 'T6', observer_slot: 5, team: 'T', state: { health: 100 } },
+      '76561198300000007': { name: 'T7', observer_slot: 6, team: 'T', state: { health: 100 } },
+    },
+  });
+  assert.equal(roundEndRes.swapped, false);
+  assert.equal(roundEndRes.nextTeamASide, 'T');
+
+  // Next round freezetime still respects the operator's manual swap
+  const nextRoundRes = evaluateAutoSideSwap(roundEndRes.tracker, {
+    mapName: 'de_mirage',
+    mapPhase: 'live',
+    roundPhase: 'freezetime',
+    round: 3,
+    ctScore: 1,
+    tScore: 1,
+    halftimeFormat: 'CS2_MR12',
+    gameSource: 'CS2',
+    currentTeamASide: 'T',
+    rawAllPlayers: {
+      '76561198300000001': { name: 'CT1', observer_slot: 0, team: 'CT', state: { health: 100 } },
+      '76561198300000006': { name: 'T6', observer_slot: 5, team: 'T', state: { health: 100 } },
+    },
+  });
+  assert.equal(nextRoundRes.swapped, false);
+  assert.equal(nextRoundRes.nextTeamASide, 'T');
+});
+

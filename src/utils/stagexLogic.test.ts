@@ -65,6 +65,8 @@ import {
   createInitialAutoSideSwapTracker,
   createInitialMapEndSeriesTracker,
   createLedgerSeedFromLive,
+  createRoundRegressionGuardState,
+  evaluateGsiRoundProgression,
   DEFAULT_SPONSOR_ROTATION_MS,
   FREEZETIME_IMPACT_DURATION_MS,
   FREEZETIME_OPENING_WING_DELAY_MS,
@@ -6418,3 +6420,346 @@ test('computeHudComponentAnchorPlacement pins each HUD zone to its viewport corn
   assert.equal(br.transformOrigin, 'bottom right');
   assert.equal(br.transform, 'scale(0.6667)');
 });
+
+test('evaluateGsiRoundProgression blocks match-start Round 1 (0-0) and warmup/live flicker while allowing genuine resets and sustained seeks', () => {
+  let state = createRoundRegressionGuardState();
+
+  // Warmup -> Round 1 freezetime (0-0, round 0) is accepted immediately
+  const r0 = evaluateGsiRoundProgression(
+    state,
+    { mapName: 'de_mirage', mapPhase: 'warmup', round: 0, roundPhase: '', ctScore: 0, tScore: 0 },
+    1000,
+  );
+  assert.equal(r0.accepted, true);
+  state = r0.nextState;
+
+  const r1Freeze = evaluateGsiRoundProgression(
+    state,
+    { mapName: 'de_mirage', mapPhase: 'live', round: 0, roundPhase: 'freezetime', ctScore: 0, tScore: 0 },
+    2000,
+  );
+  assert.equal(r1Freeze.accepted, true);
+  state = r1Freeze.nextState;
+
+  // Transient stale warmup packet right after match goes live must be held (no WARMUP/LIVE flicker)
+  const staleWarmup = evaluateGsiRoundProgression(
+    state,
+    { mapName: 'de_mirage', mapPhase: 'warmup', round: 0, roundPhase: '', ctScore: 0, tScore: 0 },
+    2200,
+  );
+  assert.equal(staleWarmup.accepted, false);
+  assert.equal(staleWarmup.reason, 'stale_regression_hold');
+  state = staleWarmup.nextState;
+
+  // Stale round-over packet during Round 1 (0-0, round 0) freezetime must be blocked (was bypassed by old 0-0 isReset)
+  const staleOverInR1Freeze = evaluateGsiRoundProgression(
+    state,
+    { mapName: 'de_mirage', mapPhase: 'live', round: 0, roundPhase: 'over', ctScore: 0, tScore: 0 },
+    2400,
+  );
+  assert.equal(staleOverInR1Freeze.accepted, false);
+  state = staleOverInR1Freeze.nextState;
+
+  // Round 1 freezetime -> live is accepted
+  const r1Live = evaluateGsiRoundProgression(
+    state,
+    { mapName: 'de_mirage', mapPhase: 'live', round: 0, roundPhase: 'live', ctScore: 0, tScore: 0 },
+    3000,
+  );
+  assert.equal(r1Live.accepted, true);
+  state = r1Live.nextState;
+
+  // Stale Round 1 freezetime arriving after Round 1 went live must be blocked
+  const staleR1Freeze = evaluateGsiRoundProgression(
+    state,
+    { mapName: 'de_mirage', mapPhase: 'live', round: 0, roundPhase: 'freezetime', ctScore: 0, tScore: 0 },
+    3200,
+  );
+  assert.equal(staleR1Freeze.accepted, false);
+  state = staleR1Freeze.nextState;
+
+  // Round 1 ends -> 1-0, round 1, over
+  const r1Over = evaluateGsiRoundProgression(
+    state,
+    { mapName: 'de_mirage', mapPhase: 'live', round: 1, roundPhase: 'over', ctScore: 1, tScore: 0 },
+    4000,
+  );
+  assert.equal(r1Over.accepted, true);
+  state = r1Over.nextState;
+
+  // Stale same-round pre-score packet (0-0, round 1, over) or stale live packet (1-0, round 1, live) must be blocked
+  const staleScoreDrop = evaluateGsiRoundProgression(
+    state,
+    { mapName: 'de_mirage', mapPhase: 'live', round: 1, roundPhase: 'over', ctScore: 0, tScore: 0 },
+    4200,
+  );
+  assert.equal(staleScoreDrop.accepted, false);
+
+  const staleOverToLive = evaluateGsiRoundProgression(
+    state,
+    { mapName: 'de_mirage', mapPhase: 'live', round: 1, roundPhase: 'live', ctScore: 1, tScore: 0 },
+    4300,
+  );
+  assert.equal(staleOverToLive.accepted, false);
+
+  // Sustained mp_restartgame back to 0-0 freezetime confirms cleanly after confirmWindowMs (1500ms)
+  const restartStart = evaluateGsiRoundProgression(
+    state,
+    { mapName: 'de_mirage', mapPhase: 'live', round: 0, roundPhase: 'freezetime', ctScore: 0, tScore: 0 },
+    5000,
+  );
+  assert.equal(restartStart.accepted, false);
+  state = restartStart.nextState;
+
+  const restartConfirmed = evaluateGsiRoundProgression(
+    state,
+    { mapName: 'de_mirage', mapPhase: 'live', round: 0, roundPhase: 'freezetime', ctScore: 0, tScore: 0 },
+    6600,
+  );
+  assert.equal(restartConfirmed.accepted, true);
+  assert.equal(restartConfirmed.reason, 'seek_confirmed');
+  state = restartConfirmed.nextState;
+
+  // Mid-match (e.g. 5-3, round 8) reset to 0-0 or map switch is accepted immediately
+  const midMatch = evaluateGsiRoundProgression(
+    state,
+    { mapName: 'de_mirage', mapPhase: 'live', round: 8, roundPhase: 'live', ctScore: 5, tScore: 3 },
+    8000,
+  );
+  assert.equal(midMatch.accepted, true);
+  state = midMatch.nextState;
+
+  const freshReset = evaluateGsiRoundProgression(
+    state,
+    { mapName: 'de_mirage', mapPhase: 'live', round: 0, roundPhase: 'freezetime', ctScore: 0, tScore: 0 },
+    9000,
+  );
+  assert.equal(freshReset.accepted, true);
+});
+
+test('evaluateGsiRoundProgression rejects out-of-order providerTimestamp, preserves phase across empty-round packets, and holds warmup countdown flicker', () => {
+  let state = createRoundRegressionGuardState();
+
+  // Match starts at Round 1 freezetime (ts=1000)
+  let step = evaluateGsiRoundProgression(
+    state,
+    {
+      mapName: 'de_ancient',
+      mapPhase: 'live',
+      round: 0,
+      roundPhase: 'freezetime',
+      ctScore: 0,
+      tScore: 0,
+      providerTimestamp: 1000,
+      phaseCountdownType: 'freezetime',
+    },
+    1000,
+  );
+  assert.equal(step.accepted, true);
+  state = step.nextState;
+
+  // Out-of-order HTTP POST with strictly older provider.timestamp must be dropped immediately
+  step = evaluateGsiRoundProgression(
+    state,
+    {
+      mapName: 'de_ancient',
+      mapPhase: 'live',
+      round: 0,
+      roundPhase: 'live',
+      ctScore: 0,
+      tScore: 0,
+      providerTimestamp: 999,
+    },
+    1050,
+  );
+  assert.equal(step.accepted, false);
+  assert.equal(step.reason, 'stale_regression_hold');
+  state = step.nextState;
+
+  // Partial packet omitting `round` block (roundPhase === '') must NOT wipe remembered freezetime phase
+  step = evaluateGsiRoundProgression(
+    state,
+    {
+      mapName: 'de_ancient',
+      mapPhase: 'live',
+      round: 0,
+      roundPhase: '',
+      ctScore: 0,
+      tScore: 0,
+      providerTimestamp: 1001,
+    },
+    1100,
+  );
+  assert.equal(step.accepted, true);
+  assert.equal(step.nextState.lastAccepted?.roundPhase, 'freezetime');
+  state = step.nextState;
+
+  // A subsequent stale `over` packet must STILL be blocked because freezetime was preserved
+  step = evaluateGsiRoundProgression(
+    state,
+    {
+      mapName: 'de_ancient',
+      mapPhase: 'live',
+      round: 0,
+      roundPhase: 'over',
+      ctScore: 0,
+      tScore: 0,
+      providerTimestamp: 1001,
+    },
+    1200,
+  );
+  assert.equal(step.accepted, false);
+  state = step.nextState;
+
+  // Match-start phase_countdowns.phase === 'warmup' flicker is held for 4000ms (not 1500ms)
+  step = evaluateGsiRoundProgression(
+    state,
+    {
+      mapName: 'de_ancient',
+      mapPhase: 'live',
+      round: 0,
+      roundPhase: '',
+      ctScore: 0,
+      tScore: 0,
+      providerTimestamp: 1002,
+      phaseCountdownType: 'warmup',
+    },
+    2000,
+  );
+  assert.equal(step.accepted, false);
+  state = step.nextState;
+
+  step = evaluateGsiRoundProgression(
+    state,
+    {
+      mapName: 'de_ancient',
+      mapPhase: 'live',
+      round: 0,
+      roundPhase: '',
+      ctScore: 0,
+      tScore: 0,
+      providerTimestamp: 1004,
+      phaseCountdownType: 'warmup',
+    },
+    4500,
+  );
+  assert.equal(step.accepted, false);
+  state = step.nextState;
+});
+
+test('parseRawGsiPayload preserves Round 1 0-0 bomb & round stats across partial ticks and filters GOTV spectators out of allplayers', () => {
+  const baseTelemetry: Parameters<typeof parseRawGsiPayload>[1] = {
+    gameSource: 'CS2',
+    map: { name: 'de_inferno', phase: 'live', round: 0, ctScore: 0, tScore: 0 },
+    round: {
+      phase: 'live',
+      bombState: 'planted',
+      bombPlantedAtMs: 10000,
+      bombTotalSeconds: 40,
+      bombDurationLocked: true,
+      bombRemainingSec: 32,
+      bombSyncedAtMs: 18000,
+      bombPaused: false,
+      defuseRemainingSec: null,
+      defuseSyncedAtMs: null,
+      hostTimescale: 1,
+      bombPlayer: '76561198000000002',
+      bombSite: 'A',
+      bombPosition: undefined,
+      phaseEndsInSec: 32,
+      phaseCountdownType: 'bomb',
+      winTeam: null,
+      winReason: undefined,
+    },
+    players: [
+      {
+        steamId64: '76561198000000001',
+        name: 'CT_Player',
+        teamSide: 'CT',
+        hp: 100,
+        armor: 100,
+        helmet: false,
+        money: 150,
+        kills: 2,
+        deaths: 0,
+        assists: 0,
+        mvps: 0,
+        adr: 165,
+        hsPercent: 50,
+        activeWeapon: 'weapon_usp_silencer',
+        weapons: ['weapon_usp_silencer'],
+        utility: [],
+        hasDefuseKit: false,
+        hasBomb: false,
+        ammoClip: 10,
+        ammoReserve: 24,
+        isAlive: true,
+        observerSlot: 1,
+        flashed: 0,
+        burning: 0,
+        smoked: 0,
+        damage: 165,
+        roundDamage: 165,
+        roundKills: 2,
+        roundKillHs: 1,
+        equipValue: 850,
+      },
+    ],
+    focusedSteamId64: '76561198000000001',
+    grenades: [],
+    updatedAt: 18000,
+  };
+
+  // Partial Round 1 live tick (0-0, no round_wins, omitted bomb & omitted round_kills) plus a GOTV spectator entry
+  const parsed = parseRawGsiPayload(
+    {
+      map: {
+        name: 'de_inferno',
+        phase: 'live',
+        round: 0,
+        team_ct: { score: 0 },
+        team_t: { score: 0 },
+      },
+      round: { phase: 'live' },
+      allplayers: {
+        '76561198000000001': {
+          name: 'CT_Player',
+          team: 'CT',
+          observer_slot: 1,
+          state: { health: 88, armor: 100, money: 150, equip_value: 850 },
+          match_stats: { kills: 2, deaths: 0, assists: 0, mvps: 0, score: 4 },
+        },
+        '76561198000000002': {
+          name: 'T_Player',
+          team: 'T',
+          observer_slot: 6,
+          state: { health: 100, armor: 100, money: 150, equip_value: 850 },
+          match_stats: { kills: 0, deaths: 0, assists: 0, mvps: 0, score: 0 },
+        },
+        '76561198000009999': {
+          name: 'GOTV_Observer',
+          observer_slot: 0,
+          state: { health: 0, armor: 0, money: 0, equip_value: 0 },
+        },
+      },
+    },
+    baseTelemetry,
+    18100,
+  );
+
+  // Round 1 ongoing 0-0 tick must NOT wipe active planted bomb or Round 1 stats
+  assert.equal(parsed.round.bombState, 'planted');
+  const ctPlayer = parsed.players.find((p) => p.steamId64 === '76561198000000001');
+  assert.ok(ctPlayer);
+  assert.equal(ctPlayer.roundKills, 2);
+  assert.equal(ctPlayer.roundDamage, 165);
+
+  // GOTV spectator with no CT/T team must NOT be dumped onto CT sidebar
+  assert.equal(
+    parsed.players.some((p) => p.steamId64 === '76561198000009999'),
+    false,
+  );
+  assert.equal(parsed.players.length, 2);
+});
+
+

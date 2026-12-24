@@ -1724,13 +1724,14 @@ export function PlayerSidebars({ replayMinimalMode = false }: PlayerSidebarsProp
       live.map.phase !== 'warmup' &&
       live.map.phase !== 'gameover';
 
+  const isLeftTeamA = normalizedHud.leftTeam === normalizedHud.teamA;
   const demoRoster = useMemo(() => {
     if (!isDemoModeActive) return null;
     return buildDemoHudRoster({
-      teamASide: normalizedHud.teamA.side,
-      teamBSide: normalizedHud.teamB.side,
-      teamAId: matchConfig.teamAId || undefined,
-      teamBId: matchConfig.teamBId || undefined,
+      teamASide: normalizedHud.leftTeam.side,
+      teamBSide: normalizedHud.rightTeam.side,
+      teamAId: (isLeftTeamA ? matchConfig.teamAId : matchConfig.teamBId) || undefined,
+      teamBId: (isLeftTeamA ? matchConfig.teamBId : matchConfig.teamAId) || undefined,
       configuredPlayers: players,
       focusedDemoSteamId: demoFocusedSteamId,
       demoFlashValue,
@@ -1739,8 +1740,9 @@ export function PlayerSidebars({ replayMinimalMode = false }: PlayerSidebarsProp
     });
   }, [
     isDemoModeActive,
-    normalizedHud.teamA.side,
-    normalizedHud.teamB.side,
+    isLeftTeamA,
+    normalizedHud.leftTeam.side,
+    normalizedHud.rightTeam.side,
     normalizedHud.normalizedMapName,
     matchConfig.teamAId,
     matchConfig.teamBId,
@@ -1846,14 +1848,13 @@ export function PlayerSidebars({ replayMinimalMode = false }: PlayerSidebarsProp
     return undefined;
   }, [effectiveRoundPhase, showPlayerCards]);
 
-  // Lock Left Rail strictly to Active Team A (Slots 1..5) & Right Rail strictly to Active Team B (Slots 6..0)
-  // Halftime side swaps ONLY flip side/colors/utility, NEVER team screen sides.
+  // Screen-left and screen-right rails follow Match tab HUD Team Order (Team A Left, CT Left, or T Left).
   const leftTeamView = demoRoster
-    ? { ...normalizedHud.teamA, players: demoRoster.teamAPlayers }
-    : normalizedHud.teamA;
+    ? { ...normalizedHud.leftTeam, players: demoRoster.teamAPlayers }
+    : normalizedHud.leftTeam;
   const rightTeamView = demoRoster
-    ? { ...normalizedHud.teamB, players: demoRoster.teamBPlayers }
-    : normalizedHud.teamB;
+    ? { ...normalizedHud.rightTeam, players: demoRoster.teamBPlayers }
+    : normalizedHud.rightTeam;
 
   const effectiveBombState =
     normalizedHud.c4.state ??

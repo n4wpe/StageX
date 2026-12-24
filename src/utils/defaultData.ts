@@ -834,6 +834,7 @@ export const DEFAULT_MATCH_CONFIG: MatchConfig = {
   teamAId: '',
   teamBId: '',
   teamASide: 'CT',
+  hudTeamOrder: 'TEAM_A_LEFT',
   seriesFormat: 'BO3',
   teamASeriesScore: 0,
   teamBSeriesScore: 0,

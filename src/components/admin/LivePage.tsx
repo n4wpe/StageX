@@ -81,7 +81,7 @@ export function LivePage() {
   } = useStageX();
   const { config: smartObserverConfig, decision: smartObserverDecision, specPlayer } =
     useSmartObserver();
-  const { ui } = useUiTranslation();
+  const { ui, tr } = useUiTranslation();
 
   const [activeDeck, setActiveDeck] = usePersistedSubTab<LiveDeckId>(
     'live',
@@ -119,7 +119,7 @@ export function LivePage() {
   const lastPacketAgeSec =
     gsiLastPacketMs !== null ? Math.max(0, Math.floor((nowMs - gsiLastPacketMs) / 1000)) : null;
   const lastPacketFormatted =
-    gsiLastPacketMs !== null ? new Date(gsiLastPacketMs).toLocaleTimeString() : 'Never';
+    gsiLastPacketMs !== null ? new Date(gsiLastPacketMs).toLocaleTimeString() : tr('Never', '从未');
   const displayRound = computeDisplayRoundNumber(live.map.round, live.round.phase);
   const normalizedLiveMapKey = normalizeMapKey(live.map.name);
   const displayMapName =
@@ -224,29 +224,37 @@ export function LivePage() {
   const handleAddSingleToDb = (lp: LivePlayerState) => {
     const record = buildRealDbRecord(lp);
     upsertPlayer(record);
-    setToastMessage(`Registered ${lp.name} to Player Database`);
+    setToastMessage(tr(`Registered ${lp.name} to Player Database`, `已将 ${lp.name} 登记至选手库`));
   };
 
   const handleImportAllUnregistered = () => {
     if (unregisteredPlayers.length === 0) return;
     const batch = unregisteredPlayers.map((lp) => buildRealDbRecord(lp));
     upsertPlayersBatch(batch);
-    setToastMessage(`Imported ${batch.length} new player(s) to Database`);
+    setToastMessage(
+      tr(`Imported ${batch.length} new player(s) to Database`, `已导入 ${batch.length} 名新选手至数据库`),
+    );
   };
 
   const handleCommitMatchStats = () => {
     const updatedCount = commitLiveStatsToDb();
     setToastMessage(
       updatedCount > 0
-        ? `Committed live stats for ${updatedCount} registered player(s) to Database`
-        : 'No registered players matched current live SteamID64 feed',
+        ? tr(
+            `Committed live stats for ${updatedCount} registered player(s) to Database`,
+            `已将 ${updatedCount} 名已登记选手的实时数据提交至数据库`,
+          )
+        : tr(
+            'No registered players matched current live SteamID64 feed',
+            '当前实时 SteamID64 数据流中未匹配到已登记选手',
+          ),
     );
   };
 
   const handleConfirmResetLedger = () => {
     resetLiveLedger();
     setConfirmReset(false);
-    setToastMessage('Live match stat counter reset to 0');
+    setToastMessage(tr('Live match stat counter reset to 0', '实时比赛数据计数器已归零'));
   };
 
   const phaseLabel =
@@ -283,7 +291,7 @@ export function LivePage() {
                 </h2>
               </div>
               <p className="text-[11px] font-mono-tabular text-[#475569] tabular-nums">
-                {sidePlayers.filter((p) => p.isAlive).length} Alive · {sidePlayers.length} Connected
+                {sidePlayers.filter((p) => p.isAlive).length} {tr('Alive', '存活')} · {sidePlayers.length} {tr('Connected', '已连接')}
               </p>
             </div>
           </div>
@@ -297,8 +305,8 @@ export function LivePage() {
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="border-b border-slate-200 bg-[#F1F5F9] text-[10px] font-mono-tabular text-[#475569] uppercase">
-                <th className="py-2.5 px-3">Slot</th>
-                <th className="py-2.5 px-3">Player</th>
+                <th className="py-2.5 px-3">{tr('Slot', '槽位')}</th>
+                <th className="py-2.5 px-3">{tr('Player', '选手')}</th>
                 <th className="py-2.5 px-3">SteamID64</th>
                 <th className="py-2.5 px-2.5 text-right">K / D / A</th>
                 <th className="py-2.5 px-2.5 text-right">K/D</th>
@@ -306,19 +314,19 @@ export function LivePage() {
                 <th className="py-2.5 px-2.5 text-right">HS%</th>
                 <th className="py-2.5 px-2.5 text-right">KAST</th>
                 <th className="py-2.5 px-2.5 text-right">SX 2.0</th>
-                <th className="py-2.5 px-2.5 text-center">2K–5K</th>
-                <th className="py-2.5 px-2.5 text-center">Open</th>
-                <th className="py-2.5 px-2.5 text-center">1vX</th>
-                <th className="py-2.5 px-2.5 text-right">Cash</th>
-                <th className="py-2.5 px-2.5 text-right">Equip</th>
-                <th className="py-2.5 px-3 text-right">Database</th>
+                <th className="py-2.5 px-2.5 text-center">{tr('2K–5K', '多杀')}</th>
+                <th className="py-2.5 px-2.5 text-center">{tr('Open', '首杀')}</th>
+                <th className="py-2.5 px-2.5 text-center">{tr('1vX', '残局')}</th>
+                <th className="py-2.5 px-2.5 text-right">{tr('Cash', '经济')}</th>
+                <th className="py-2.5 px-2.5 text-right">{tr('Equip', '装备')}</th>
+                <th className="py-2.5 px-3 text-right">{tr('Database', '选手库')}</th>
               </tr>
             </thead>
             <tbody>
               {sidePlayers.length === 0 ? (
                 <tr>
                   <td colSpan={15} className="py-8 text-center text-xs text-slate-500">
-                    No {side} players connected yet.
+                    {tr(`No ${side} players connected yet.`, `暂无 ${side} 阵营选手连接。`)}
                   </td>
                 </tr>
               ) : (
@@ -391,12 +399,12 @@ export function LivePage() {
                               void specPlayer(specSlot, label, p.steamId64).then((res) => {
                                 setToastMessage(
                                   res.ok
-                                    ? `Switched POV to ${label} (slot ${specSlot})`
-                                    : res.error || `Failed to switch POV to ${label} (slot ${specSlot})`,
+                                    ? tr(`Switched POV to ${label} (slot ${specSlot})`, `已切换视角至 ${label}（槽位 ${specSlot}）`)
+                                    : res.error || tr(`Failed to switch POV to ${label} (slot ${specSlot})`, `无法切换视角至 ${label}（槽位 ${specSlot}）`),
                                 );
                               });
                             }}
-                            title={`Spectate ${dbPlayer?.alias || p.name} (spec_player ${specSlot})`}
+                            title={tr(`Spectate ${dbPlayer?.alias || p.name} (spec_player ${specSlot})`, `观战 ${dbPlayer?.alias || p.name} (spec_player ${specSlot})`)}
                             className={`w-6 h-6 rounded border flex items-center justify-center font-bold transition-colors cursor-pointer ${
                               isSmartRec
                                 ? 'bg-[#0284C7] border-[#0284C7] text-white'
@@ -406,7 +414,7 @@ export function LivePage() {
                             {slotLabel}
                           </button>
                           <span
-                            title={p.isAlive ? `Alive (${p.hp} HP)` : 'Eliminated'}
+                            title={p.isAlive ? tr(`Alive (${p.hp} HP)`, `存活 (${p.hp} HP)`) : tr('Eliminated', '已阵亡')}
                             className={`w-2 h-2 rounded-full ${
                               p.isAlive ? 'bg-emerald-400' : 'bg-slate-600'
                             }`}
@@ -510,7 +518,7 @@ export function LivePage() {
                             className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-50 border border-emerald-300 text-[10px] font-mono-tabular font-bold text-emerald-700 uppercase whitespace-nowrap"
                           >
                             <UserCheck className="w-3 h-3" />
-                            <span>IN DATABASE</span>
+                            <span>{tr('IN DATABASE', '已入库')}</span>
                           </span>
                         ) : (
                           <div className="inline-flex items-center gap-1.5">
@@ -518,10 +526,10 @@ export function LivePage() {
                               data-testid={`live-db-status-${p.steamId64}`}
                               className="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-300 text-[10px] font-mono-tabular font-bold text-[#B45309] uppercase"
                             >
-                              UNREGISTERED
+                              {tr('UNREGISTERED', '未登记')}
                             </span>
                             <select
-                              aria-label={`Assign team for ${p.name}`}
+                              aria-label={tr(`Assign team for ${p.name}`, `为 ${p.name} 分配战队`)}
                               value={selectedTeamId}
                               onChange={(e) =>
                                 setTeamOverrides((prev) => ({
@@ -531,7 +539,7 @@ export function LivePage() {
                               }
                               className="px-2 py-1 bg-[#F8FAFC] border border-slate-300 rounded text-[11px] text-[#0F172A]"
                             >
-                              <option value="">No Team</option>
+                              <option value="">{tr('No Team', '无战队')}</option>
                               {teams.map((t) => (
                                 <option key={t.id} value={t.id}>
                                   {t.shortName}
@@ -545,7 +553,7 @@ export function LivePage() {
                               className="inline-flex items-center gap-1 px-2 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold whitespace-nowrap"
                             >
                               <UserPlus className="w-3 h-3" />
-                              <span>+ Add to DB</span>
+                              <span>{tr('+ Add to DB', '+ 加入选手库')}</span>
                             </button>
                           </div>
                         )}
@@ -699,7 +707,7 @@ export function LivePage() {
                   {hydratedTeamA.meta.name}
                 </div>
                 <div className="text-[11px] font-mono-tabular text-[#475569]">
-                  {hydratedTeamA.meta.shortName} · Side {hydratedTeamA.side} · Series {hydratedTeamA.seriesScore}
+                  {hydratedTeamA.meta.shortName} · {tr('Side', '阵营')} {hydratedTeamA.side} · {tr('Series', '大分')} {hydratedTeamA.seriesScore}
                 </div>
               </div>
             </div>
@@ -720,7 +728,7 @@ export function LivePage() {
                     : 'bg-slate-100 border-slate-200 text-slate-700'
                 }`}
               >
-                {gsiLastPacketMs ? gsiLabel : 'STANDBY (AWAITING GSI)'}
+                {gsiLastPacketMs ? gsiLabel : tr('STANDBY (AWAITING GSI)', '待机（等待 GSI 数据）')}
               </span>
               <span className="px-2.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-[11px] font-mono-tabular font-bold text-[#B45309] uppercase">
                 {phaseLabel}
@@ -730,7 +738,7 @@ export function LivePage() {
             <div className="flex items-center gap-3 font-mono-tabular text-sm text-[#0F172A] tabular-nums">
               <span className="font-bold uppercase tracking-wider">{displayMapName}</span>
               <span className="text-slate-600">·</span>
-              <span>Round {displayRound}</span>
+              <span>{tr(`Round ${displayRound}`, `第 ${displayRound} 回合`)}</span>
               <span className="text-slate-600">·</span>
               <span className="text-[#0284C7] font-bold">
                 {formatCountdown(live.round.phaseEndsInSec)}
@@ -740,7 +748,10 @@ export function LivePage() {
             <div className="flex items-center gap-1.5 text-[11px] text-[#475569]">
               <Database className="w-3 h-3 text-slate-500" />
               <span>
-                {players.length} DB Profiles · {unregisteredPlayers.length} Unregistered Live
+                {tr(
+                  `${players.length} DB Profiles · ${unregisteredPlayers.length} Unregistered Live`,
+                  `选手库 ${players.length} 人 · 场内未登记 ${unregisteredPlayers.length} 人`,
+                )}
               </span>
             </div>
           </div>
@@ -756,7 +767,7 @@ export function LivePage() {
                   {hydratedTeamB.meta.name}
                 </div>
                 <div className="text-[11px] font-mono-tabular text-[#475569]">
-                  Series {hydratedTeamB.seriesScore} · Side {hydratedTeamB.side} · {hydratedTeamB.meta.shortName}
+                  {tr('Series', '大分')} {hydratedTeamB.seriesScore} · {tr('Side', '阵营')} {hydratedTeamB.side} · {hydratedTeamB.meta.shortName}
                 </div>
               </div>
               <TeamLogo team={hydratedTeamB.meta} size={36} />
@@ -776,7 +787,7 @@ export function LivePage() {
           className="bg-white border border-slate-200 rounded-xl px-5 py-3 group"
         >
           <summary className="cursor-pointer list-none flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-[#0F172A] select-none">
-            <span className="uppercase tracking-wider">SX Rating 2.0 Formula &amp; Weights</span>
+            <span className="uppercase tracking-wider">{tr('SX Rating 2.0 Formula & Weights', 'SX Rating 2.0 评分公式与权重')}</span>
             <span className="font-mono-tabular text-[11px] text-[#0284C7]">
               SX 2.0 = 0.0072·SXK + 0.35·KPR − 0.52·DPR + 0.24·SXI+ + SXE + SXP + 0.14
             </span>
@@ -784,42 +795,54 @@ export function LivePage() {
 
           <div className="mt-3 pt-3 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
             <div className="p-3 rounded-lg bg-[#F8FAFC] border border-slate-200 space-y-1">
-              <div className="font-bold text-[#0284C7]">SXI+ · StageX Impact</div>
+              <div className="font-bold text-[#0284C7]">{tr('SXI+ · StageX Impact', 'SXI+ · 影响力评分')}</div>
               <div className="font-mono-tabular text-[11px] text-[#0F172A]">
                 1.60·KPR + 0.40·APR + 0.35·(FK−FD)/R + 0.50·CL/R + 0.25·MKw/R − 0.25
               </div>
               <p className="text-[11px] text-[#475569]">
-                Rewards opening picks, 1vN clutches, and multi-kill rounds (2K/3K/4K/5K).
+                {tr(
+                  'Rewards opening picks, 1vN clutches, and multi-kill rounds (2K/3K/4K/5K).',
+                  '奖励首杀、1vN 残局获胜及多杀回合（2K/3K/4K/5K）。',
+                )}
               </p>
             </div>
 
             <div className="p-3 rounded-lg bg-[#F8FAFC] border border-slate-200 space-y-1">
-              <div className="font-bold text-[#B45309]">SXK · Combat Involvement %</div>
+              <div className="font-bold text-[#B45309]">{tr('SXK · Combat Involvement %', 'SXK · 参与度 (KAST%)')}</div>
               <div className="font-mono-tabular text-[11px] text-[#0F172A]">
-                % rounds with Kill, Assist, Survival, or 5s Trade (0–100)
+                {tr('% rounds with Kill, Assist, Survival, or 5s Trade (0–100)', '含击杀、助攻、存活或 5 秒补枪的回合占比（0–100）')}
               </div>
               <p className="text-[11px] text-[#475569]">
-                Detects teammate revenge kills within 5,000ms of elimination directly via GSI diffs.
+                {tr(
+                  'Detects teammate revenge kills within 5,000ms of elimination directly via GSI diffs.',
+                  '直接通过 GSI 帧差分检测阵亡后 5,000 毫秒内的队友补枪。',
+                )}
               </p>
             </div>
 
             <div className="p-3 rounded-lg bg-[#F8FAFC] border border-slate-200 space-y-1">
-              <div className="font-bold text-emerald-700]">SXE · Eco &amp; Damage Efficiency</div>
+              <div className="font-bold text-emerald-700">{tr('SXE · Eco & Damage Efficiency', 'SXE · 经济与伤害效率')}</div>
               <div className="font-mono-tabular text-[11px] text-[#0F172A]">
                 0.0032·ADR + 0.04·(Eco Kills / R)
               </div>
               <p className="text-[11px] text-[#475569]">
-                Scales ADR alongside kills secured against sub-$2,000 equipment opponents.
+                {tr(
+                  'Scales ADR alongside kills secured against sub-$2,000 equipment opponents.',
+                  '综合场均伤害 (ADR) 以及面对装备低于 $2,000 对手时的击杀权重。',
+                )}
               </p>
             </div>
 
             <div className="p-3 rounded-lg bg-[#F8FAFC] border border-slate-200 space-y-1">
-              <div className="font-bold text-[#0F172A]">SXP · Precision &amp; MVPs</div>
+              <div className="font-bold text-[#0F172A]">{tr('SXP · Precision & MVPs', 'SXP · 精准度与 MVP')}</div>
               <div className="font-mono-tabular text-[11px] text-[#0F172A]">
                 0.08·min(1, HS/K) + 0.15·(MVPs / R)
               </div>
               <p className="text-[11px] text-[#475569]">
-                Credits headshot precision and official CS2 round MVP stars.
+                {tr(
+                  'Credits headshot precision and official CS2 round MVP stars.',
+                  '计入爆头精准度与 CS2 官方回合 MVP 星数。',
+                )}
               </p>
             </div>
           </div>
@@ -845,7 +868,7 @@ export function LivePage() {
               <Terminal className="w-4 h-4 text-emerald-700" />
               <div>
                 <h2 className="text-sm font-bold text-[#0F172A] uppercase tracking-wide">
-                  GSI Packet Debug Log (
+                  {tr('GSI Packet Debug Log', 'GSI 数据包调试日志')} (
                   {showCs2Ui && showCsgoUi
                     ? 'CS2 & CS:GO Legacy'
                     : showCsgoUi
@@ -854,8 +877,8 @@ export function LivePage() {
                   )
                 </h2>
                 <p className="text-[11px] font-mono-tabular text-[#475569]">
-                  Endpoints: <span className="text-[#B45309]">{socketUrl}/gsi</span> &amp;{' '}
-                  <span className="text-slate-700">http://localhost:3001/gsi</span> · Idle timeout: 10s
+                  {tr('Endpoints', '接收端点')}: <span className="text-[#B45309]">{socketUrl}/gsi</span> &amp;{' '}
+                  <span className="text-slate-700">http://localhost:3001/gsi</span> · {tr('Idle timeout: 10s', '空闲超时：10 秒')}
                 </p>
               </div>
             </div>
@@ -866,7 +889,7 @@ export function LivePage() {
                 className="flex items-center gap-2 px-3 py-1.5 rounded-[10px] bg-white shadow-sm border border-slate-200 text-xs font-mono-tabular tabular-nums"
               >
                 <Clock className="w-3.5 h-3.5 text-[#0284C7]" />
-                <span className="text-[#475569]">Last Packet:</span>
+                <span className="text-[#475569]">{tr('Last Packet:', '最新数据包：')}</span>
                 <span className="font-bold text-[#0F172A]">{lastPacketFormatted}</span>
                 {lastPacketAgeSec !== null && (
                   <span
@@ -876,7 +899,7 @@ export function LivePage() {
                         : 'bg-amber-100 text-[#B45309]'
                     }`}
                   >
-                    {lastPacketAgeSec}s ago
+                    {tr(`${lastPacketAgeSec}s ago`, `${lastPacketAgeSec} 秒前`)}
                   </span>
                 )}
               </div>
@@ -889,7 +912,7 @@ export function LivePage() {
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-[10px] bg-slate-100 hover:bg-slate-200 disabled:opacity-40 border border-slate-200 text-xs font-semibold text-[#0F172A] transition-colors"
               >
                 <Trash2 className="w-3.5 h-3.5 text-rose-600" />
-                <span>Clear Log</span>
+                <span>{tr('Clear Log', '清空日志')}</span>
               </button>
             </div>
           </div>
@@ -899,13 +922,14 @@ export function LivePage() {
               <div className="py-6 text-center text-xs font-mono-tabular text-[#475569] flex flex-col items-center gap-1.5">
                 <Radio className="w-5 h-5 text-slate-500" />
                 <span>
-                  No GSI POST packets received yet. Launch{' '}
-                  {showCs2Ui && showCsgoUi
-                    ? 'CS2 or CS:GO'
-                    : showCsgoUi
-                    ? 'CS:GO'
-                    : 'CS2'}{' '}
-                  with gamestate_integration_stagex.cfg installed.
+                  {tr(
+                    `No GSI POST packets received yet. Launch ${
+                      showCs2Ui && showCsgoUi ? 'CS2 or CS:GO' : showCsgoUi ? 'CS:GO' : 'CS2'
+                    } with gamestate_integration_stagex.cfg installed.`,
+                    `尚未收到任何 GSI POST 数据包。请安装 gamestate_integration_stagex.cfg 后启动 ${
+                      showCs2Ui && showCsgoUi ? 'CS2 或 CS:GO' : showCsgoUi ? 'CS:GO' : 'CS2'
+                    }。`,
+                  )}
                 </span>
               </div>
             ) : (
@@ -936,7 +960,7 @@ export function LivePage() {
                         <span className="text-slate-500">:{entry.port}</span>
                       )}
                       <span className="text-[#0F172A] font-semibold truncate">
-                        {entry.mapName || 'menu/lobby'}
+                        {entry.mapName || tr('menu/lobby', '主菜单/大厅')}
                       </span>
                       {entry.roundPhase && (
                         <span className="text-emerald-700 uppercase">[{entry.roundPhase}]</span>
@@ -947,7 +971,7 @@ export function LivePage() {
                     </div>
 
                     <div className="flex items-center gap-3 text-[#475569] shrink-0">
-                      <span>{entry.playerCount} player(s)</span>
+                      <span>{tr(`${entry.playerCount} player(s)`, `${entry.playerCount} 名选手`)}</span>
                       <span className="text-slate-500 truncate max-w-[260px]">
                         keys: {entry.payloadKeys.join(', ') || 'none'}
                       </span>
@@ -964,17 +988,18 @@ export function LivePage() {
           <div className="flex items-center gap-2">
             <Shield className="w-4 h-4 text-[#0284C7]" />
             <span>
-              Observer slots normalize automatically for{' '}
-              {showCs2Ui && showCsgoUi
-                ? 'CS2 and CS:GO Legacy'
-                : showCsgoUi
-                ? 'CS:GO Legacy'
-                : 'CS2'}{' '}
-              (Slots 1–5 left sidebar, Slots 6–0 right sidebar).
+              {tr(
+                `Observer slots normalize automatically for ${
+                  showCs2Ui && showCsgoUi ? 'CS2 and CS:GO Legacy' : showCsgoUi ? 'CS:GO Legacy' : 'CS2'
+                } (Slots 1–5 left sidebar, Slots 6–0 right sidebar).`,
+                `观战槽位已自动适配 ${
+                  showCs2Ui && showCsgoUi ? 'CS2 与 CS:GO 旧版' : showCsgoUi ? 'CS:GO 旧版' : 'CS2'
+                }（1–5 号位左侧，6–0 号位右侧）。`,
+              )}
             </span>
           </div>
           <span className="font-mono-tabular text-[11px] text-slate-500 tabular-nums">
-            Total Connected: {live.players.length} Players
+            {tr(`Total Connected: ${live.players.length} Players`, `当前连接总计：${live.players.length} 名选手`)}
           </span>
         </section>
         </div>

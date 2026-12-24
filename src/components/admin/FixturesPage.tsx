@@ -102,7 +102,7 @@ export function FixturesPage({
     activeScene,
     setActiveScene,
   } = useStageX();
-  const { ui } = useUiTranslation();
+  const { ui, tr } = useUiTranslation();
 
   const stageGroupOptions = useMemo(() => {
     const groupNames = tournament.groups.map((g) => g.name);
@@ -177,15 +177,25 @@ export function FixturesPage({
   const handleSaveFixture = (e: React.FormEvent) => {
     e.preventDefault();
     if (!teamAId || !teamBId) {
-      setFormError('Please select both Team A and Team B (or choose TBD — TO BE DECIDED).');
+      setFormError(
+        tr(
+          'Please select both Team A and Team B (or choose TBD — TO BE DECIDED).',
+          '请选择 A 队和 B 队（或选择 TBD 待定）。',
+        ),
+      );
       return;
     }
     if (teamAId === teamBId && teamAId !== TBD_TEAM_ID) {
-      setFormError('Team A and Team B must be different teams (unless both are TBD).');
+      setFormError(
+        tr(
+          'Team A and Team B must be different teams (unless both are TBD).',
+          'A 队和 B 队不能为同一支战队（除非双方均为待定）。',
+        ),
+      );
       return;
     }
     if (!scheduledAt) {
-      setFormError('Match Date & Time is required.');
+      setFormError(tr('Match Date & Time is required.', '必须填写比赛日期和时间。'));
       return;
     }
 
@@ -359,7 +369,10 @@ export function FixturesPage({
               {ui.tournament.fixturesPageTitle}
             </h1>
             <p className="text-xs text-slate-500 mt-0.5">
-              Create and schedule matches here, then click <strong>Use for HUD</strong> to send a match live to the Match tab and broadcast HUD.
+              {tr(
+                'Create and schedule matches here, then click Use for HUD to send a match live to the Match tab and broadcast HUD.',
+                '在此创建并排期赛程，然后点击“应用到 HUD”将比赛同步至“比赛”页与转播 HUD。',
+              )}
             </p>
           </div>
           <div className="flex items-center gap-2.5 shrink-0">
@@ -389,7 +402,7 @@ export function FixturesPage({
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-semibold text-[#0F172A]">{ui.tournament.scheduleTitle}</h2>
               <span className="text-xs font-mono-tabular text-[#475569]">
-                Today&apos;s date: {getLocalDateKey()}
+                {tr("Today's date:", '今日日期：')} {getLocalDateKey()}
               </span>
             </div>
 
@@ -400,10 +413,16 @@ export function FixturesPage({
               >
                 <Calendar className="w-8 h-8 text-slate-500 mx-auto" />
                 <p className="text-sm font-medium text-slate-700">
-                  No fixtures scheduled yet — click Add Fixture above to create your first match.
+                  {tr(
+                    'No fixtures scheduled yet — click Add Fixture above to create your first match.',
+                    '暂无已排期的赛程 — 点击上方“添加赛程”创建第一场比赛。',
+                  )}
                 </p>
                 <p className="text-xs text-slate-500">
-                  Fixtures scheduled for today automatically appear in the Starting Soon schedule sidebar.
+                  {tr(
+                    'Fixtures scheduled for today automatically appear in the Starting Soon schedule sidebar.',
+                    '今日赛程会自动显示在“即将开始”场景的右侧赛程栏中。',
+                  )}
                 </p>
               </div>
             ) : (
@@ -493,7 +512,7 @@ export function FixturesPage({
 
                           {fixture.broadcastHeadline && (
                             <div className="text-xs text-[#475569]">
-                              Headline:{' '}
+                              {tr('Headline:', '标题：')}{' '}
                               <span className="text-[#0F172A] font-medium uppercase">
                                 {fixture.broadcastHeadline}
                               </span>
@@ -510,7 +529,7 @@ export function FixturesPage({
                                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-100 border border-emerald-300 text-xs font-bold text-emerald-700 uppercase"
                               >
                                 <CheckCircle2 className="w-3.5 h-3.5" />
-                                <span>ON HUD</span>
+                                <span>{tr('ON HUD', '当前 HUD')}</span>
                               </span>
                               {onNavigate && (
                                 <button
@@ -519,7 +538,7 @@ export function FixturesPage({
                                   onClick={() => onNavigate('/match')}
                                   className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
                                 >
-                                  <span>Live Match</span>
+                                  <span>{tr('Live Match', '前往比赛页')}</span>
                                 </button>
                               )}
                             </div>
@@ -531,7 +550,7 @@ export function FixturesPage({
                               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#D97706] hover:bg-[#B45309] text-white text-xs font-bold transition-colors whitespace-nowrap"
                             >
                               <Radio className="w-3.5 h-3.5" />
-                              <span>Use for HUD</span>
+                              <span>{tr('Use for HUD', '应用到 HUD')}</span>
                             </button>
                           )}
 
@@ -566,7 +585,7 @@ export function FixturesPage({
         {activeDeck === 'editor' && (
           <section data-testid="fixtures-deck-editor" className="max-w-3xl bg-white shadow-sm border border-slate-200 rounded-xl p-6 space-y-5">
             <h2 className="text-lg font-semibold text-[#0F172A]">
-              {editingFixtureId ? 'Edit Match Fixture' : 'Create Match Fixture'}
+              {editingFixtureId ? tr('Edit Match Fixture', '编辑比赛赛程') : tr('Create Match Fixture', '创建比赛赛程')}
             </h2>
 
             <form onSubmit={handleSaveFixture} autoComplete="off" className="space-y-4">
@@ -579,7 +598,7 @@ export function FixturesPage({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label htmlFor="fixture-team-a" className="block text-xs font-medium text-[#475569] mb-1">
-                    Team A
+                    {tr('Team A', 'A 队')}
                   </label>
                   <select
                     id="fixture-team-a"
@@ -587,7 +606,7 @@ export function FixturesPage({
                     onChange={(e) => setTeamAId(e.target.value)}
                     className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm text-[#0F172A] focus:outline-none focus:border-[#0284C7]"
                   >
-                    <option value={TBD_TEAM_ID}>TBD — TO BE DECIDED</option>
+                    <option value={TBD_TEAM_ID}>{tr('TBD — TO BE DECIDED', 'TBD — 待定')}</option>
                     {teams.map((t) => (
                       <option key={t.id} value={t.id}>
                         {t.name} ({t.shortName})
@@ -598,7 +617,7 @@ export function FixturesPage({
 
                 <div>
                   <label htmlFor="fixture-team-b" className="block text-xs font-medium text-[#475569] mb-1">
-                    Team B
+                    {tr('Team B', 'B 队')}
                   </label>
                   <select
                     id="fixture-team-b"
@@ -606,7 +625,7 @@ export function FixturesPage({
                     onChange={(e) => setTeamBId(e.target.value)}
                     className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm text-[#0F172A] focus:outline-none focus:border-[#0284C7]"
                   >
-                    <option value={TBD_TEAM_ID}>TBD — TO BE DECIDED</option>
+                    <option value={TBD_TEAM_ID}>{tr('TBD — TO BE DECIDED', 'TBD — 待定')}</option>
                     {teams.map((t) => (
                       <option key={t.id} value={t.id}>
                         {t.name} ({t.shortName})
@@ -619,7 +638,7 @@ export function FixturesPage({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label htmlFor="fixture-datetime" className="block text-xs font-medium text-[#475569] mb-1">
-                    Match Date &amp; Time
+                    {tr('Match Date & Time', '比赛日期与时间')}
                   </label>
                   <input
                     id="fixture-datetime"
@@ -635,7 +654,7 @@ export function FixturesPage({
                 </div>
 
                 <div>
-                  <span className="block text-xs font-medium text-[#475569] mb-1">Series Format</span>
+                  <span className="block text-xs font-medium text-[#475569] mb-1">{tr('Series Format', '赛制')}</span>
                   <div className="grid grid-cols-4 gap-1.5 p-1 bg-[#F8FAFC] border border-slate-300 rounded-lg">
                     {(['BO1', 'BO2', 'BO3', 'BO5'] as SeriesFormat[]).map((fmt) => (
                       <button
@@ -658,7 +677,7 @@ export function FixturesPage({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label htmlFor="fixture-stage-group" className="block text-xs font-medium text-[#475569] mb-1">
-                    Stage / Group
+                    {tr('Stage / Group', '阶段 / 分组')}
                   </label>
                   <select
                     id="fixture-stage-group"
@@ -676,12 +695,12 @@ export function FixturesPage({
 
                 <div>
                   <label htmlFor="fixture-stage-subtitle" className="block text-xs font-medium text-[#475569] mb-1">
-                    Match Title / Stage Subtitle
+                    {tr('Match Title / Stage Subtitle', '比赛标题 / 阶段副标题')}
                   </label>
                   <DraftInput
                     id="fixture-stage-subtitle"
                     type="text"
-                    placeholder="e.g. UPPER QUARTERFINAL"
+                    placeholder={tr('e.g. UPPER QUARTERFINAL', '例如：胜者组四分之一决赛')}
                     value={stageSubtitle}
                     onValueChange={setStageSubtitle}
                     className="w-full px-3.5 py-2 bg-white border border-slate-300 rounded-lg text-sm text-[#0F172A] focus:outline-none focus:border-[#0284C7]"
@@ -691,7 +710,7 @@ export function FixturesPage({
 
               <div>
                 <label htmlFor="fixture-headline" className="block text-xs font-medium text-[#475569] mb-1">
-                  Broadcast Headline (for Starting Soon)
+                  {tr('Broadcast Headline (for Starting Soon)', '转播大标题（用于“即将开始”画面）')}
                 </label>
                 <DraftInput
                   id="fixture-headline"
@@ -706,7 +725,7 @@ export function FixturesPage({
               <div className="grid grid-cols-3 gap-3">
                 <div>
                   <label htmlFor="fixture-status" className="block text-xs font-medium text-[#475569] mb-1">
-                    Status
+                    {tr('Status', '状态')}
                   </label>
                   <select
                     id="fixture-status"
@@ -714,15 +733,15 @@ export function FixturesPage({
                     onChange={(e) => setStatus(e.target.value as FixtureStatus)}
                     className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm text-[#0F172A] focus:outline-none focus:border-[#0284C7]"
                   >
-                    <option value="SCHEDULED">SCHEDULED</option>
-                    <option value="LIVE">LIVE</option>
-                    <option value="COMPLETED">COMPLETED</option>
+                    <option value="SCHEDULED">{tr('SCHEDULED', '已排期')}</option>
+                    <option value="LIVE">{tr('LIVE', '进行中')}</option>
+                    <option value="COMPLETED">{tr('COMPLETED', '已完赛')}</option>
                   </select>
                 </div>
 
                 <div>
                   <label htmlFor="fixture-score-a" className="block text-xs font-medium text-[#475569] mb-1">
-                    Map Score A
+                    {tr('Map Score A', 'A 队大分')}
                   </label>
                   <input
                     id="fixture-score-a"
@@ -741,7 +760,7 @@ export function FixturesPage({
 
                 <div>
                   <label htmlFor="fixture-score-b" className="block text-xs font-medium text-[#475569] mb-1">
-                    Map Score B
+                    {tr('Map Score B', 'B 队大分')}
                   </label>
                   <input
                     id="fixture-score-b"
@@ -762,7 +781,7 @@ export function FixturesPage({
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label htmlFor="fixture-rounds-a" className="block text-xs font-medium text-[#475569] mb-1">
-                    Total Rounds Won A (Standings +/-)
+                    {tr('Total Rounds Won A (Standings +/-)', 'A 队总胜回合数（积分榜净胜分）')}
                   </label>
                   <input
                     id="fixture-rounds-a"
@@ -772,7 +791,7 @@ export function FixturesPage({
                     autoCorrect="off"
                     autoCapitalize="off"
                     min={0}
-                    placeholder="Optional (e.g. 26)"
+                    placeholder={tr('Optional (e.g. 26)', '可选（如 26）')}
                     value={roundsA}
                     onChange={(e) => setRoundsA(e.target.value)}
                     className="w-full px-3 py-2 bg-[#F8FAFC] border border-slate-300 rounded-lg text-sm font-mono-tabular text-[#0F172A] focus:outline-none focus:border-[#0284C7]"
@@ -780,7 +799,7 @@ export function FixturesPage({
                 </div>
                 <div>
                   <label htmlFor="fixture-rounds-b" className="block text-xs font-medium text-[#475569] mb-1">
-                    Total Rounds Won B (Standings +/-)
+                    {tr('Total Rounds Won B (Standings +/-)', 'B 队总胜回合数（积分榜净胜分）')}
                   </label>
                   <input
                     id="fixture-rounds-b"
@@ -790,7 +809,7 @@ export function FixturesPage({
                     autoCorrect="off"
                     autoCapitalize="off"
                     min={0}
-                    placeholder="Optional (e.g. 19)"
+                    placeholder={tr('Optional (e.g. 19)', '可选（如 19）')}
                     value={roundsB}
                     onChange={(e) => setRoundsB(e.target.value)}
                     className="w-full px-3 py-2 bg-[#F8FAFC] border border-slate-300 rounded-lg text-sm font-mono-tabular text-[#0F172A] focus:outline-none focus:border-[#0284C7]"
@@ -804,7 +823,7 @@ export function FixturesPage({
                   className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#D97706] hover:bg-[#B45309] text-white text-xs font-bold transition-colors"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>{editingFixtureId ? 'Save Fixture Changes' : '+ Add Fixture'}</span>
+                  <span>{editingFixtureId ? tr('Save Fixture Changes', '保存赛程更改') : tr('+ Add Fixture', '+ 添加赛程')}</span>
                 </button>
                 {editingFixtureId && (
                   <button
@@ -812,7 +831,7 @@ export function FixturesPage({
                     onClick={resetForm}
                     className="px-4 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-[#0F172A] transition-colors"
                   >
-                    Cancel
+                    {ui.common.cancel}
                   </button>
                 )}
               </div>
@@ -828,10 +847,13 @@ export function FixturesPage({
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 className="text-lg font-semibold text-[#0F172A]">
-                    Broadcast Matchups Scene Labels (MATCHUPS)
+                    {tr('Broadcast Matchups Scene Labels (MATCHUPS)', '转播对阵表场景标签 (MATCHUPS)')}
                   </h2>
                   <p className="text-xs text-[#475569]">
-                    Left-rail title, yellow stream subtitle badge, stage heading, and default timezone synced live to /hud.
+                    {tr(
+                      'Left-rail title, yellow stream subtitle badge, stage heading, and default timezone synced live to /hud.',
+                      '左侧栏标题、黄色流副标题徽章、阶段标题及默认时区将实时同步至 /hud。',
+                    )}
                   </p>
                 </div>
                 <button
@@ -846,7 +868,7 @@ export function FixturesPage({
                 >
                   <Tv className="w-4 h-4" />
                   <span>
-                    {activeScene === 'FIXTURES' ? 'Live on Broadcast HUD' : 'Push Matchups Scene Live'}
+                    {activeScene === 'FIXTURES' ? tr('Live on Broadcast HUD', '正在 HUD 播出') : tr('Push Matchups Scene Live', '切入对阵表场景')}
                   </span>
                 </button>
               </div>
@@ -857,7 +879,7 @@ export function FixturesPage({
                     htmlFor="matchups-stream-subtitle"
                     className="block text-xs font-medium text-[#475569] mb-1"
                   >
-                    Stream Subtitle (Yellow Badge)
+                    {tr('Stream Subtitle (Yellow Badge)', '流副标题（黄色徽章）')}
                   </label>
                   <DraftInput
                     id="matchups-stream-subtitle"
@@ -875,7 +897,7 @@ export function FixturesPage({
                     htmlFor="matchups-scene-title"
                     className="block text-xs font-medium text-[#475569] mb-1"
                   >
-                    Left-Rail Scene Title
+                    {tr('Left-Rail Scene Title', '左侧栏场景标题')}
                   </label>
                   <DraftInput
                     id="matchups-scene-title"
@@ -893,7 +915,7 @@ export function FixturesPage({
                     htmlFor="matchups-stage-heading"
                     className="block text-xs font-medium text-[#475569] mb-1"
                   >
-                    Stage Heading (Top Center)
+                    {tr('Stage Heading (Top Center)', '阶段标题（顶部居中）')}
                   </label>
                   <DraftInput
                     id="matchups-stage-heading"
@@ -911,7 +933,7 @@ export function FixturesPage({
                     htmlFor="matchups-default-timezone"
                     className="block text-xs font-medium text-[#475569] mb-1"
                   >
-                    Default Timezone Label
+                    {tr('Default Timezone Label', '默认时区标签')}
                   </label>
                   <DraftInput
                     id="matchups-default-timezone"
@@ -931,10 +953,16 @@ export function FixturesPage({
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h3 className="text-base font-semibold text-[#0F172A]">
-                    Matchup Rows ({fixturesScene.rows.length} configured · top 6 shown on HUD)
+                    {tr(
+                      `Matchup Rows (${fixturesScene.rows.length} configured · top 6 shown on HUD)`,
+                      `对阵行列表（已配置 ${fixturesScene.rows.length} 场 · HUD 最多显示前 6 场）`,
+                    )}
                   </h3>
                   <p className="text-xs text-[#475569]">
-                    Choose any registered team or the permanent TBD — TO BE DECIDED preset (solid #000000 black tile).
+                    {tr(
+                      'Choose any registered team or the permanent TBD — TO BE DECIDED preset (solid #000000 black tile).',
+                      '可选择任意已登记战队或永久“TBD — 待定”预设（纯黑 #000000 徽标底块）。',
+                    )}
                   </p>
                 </div>
 
@@ -946,7 +974,7 @@ export function FixturesPage({
                     className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#D97706] hover:bg-[#B45309] text-white text-xs font-bold transition-colors cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5" />
-                    <span>Add Matchup</span>
+                    <span>{tr('Add Matchup', '添加对阵')}</span>
                   </button>
 
                   <button
@@ -956,7 +984,7 @@ export function FixturesPage({
                     className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-bold transition-colors cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5" />
-                    <span>+ TBD Elimination</span>
+                    <span>{tr('+ TBD Elimination', '+ 待定淘汰赛')}</span>
                   </button>
 
                   {fixtures.length > 0 && (
@@ -967,7 +995,7 @@ export function FixturesPage({
                       className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-sky-50 hover:bg-sky-100 border border-sky-200 text-[#0284C7] text-xs font-bold transition-colors cursor-pointer"
                     >
                       <Download className="w-3.5 h-3.5" />
-                      <span>Import Schedule ({fixtures.length})</span>
+                      <span>{tr(`Import Schedule (${fixtures.length})`, `从赛程导入 (${fixtures.length})`)}</span>
                     </button>
                   )}
 
@@ -978,7 +1006,7 @@ export function FixturesPage({
                       onClick={handleSeedTbdDefaults}
                       className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-[#0F172A] text-xs font-semibold transition-colors cursor-pointer"
                     >
-                      <span>Seed Default TBD Rows</span>
+                      <span>{tr('Seed Default TBD Rows', '填充默认待定场次')}</span>
                     </button>
                   )}
                 </div>
@@ -987,10 +1015,13 @@ export function FixturesPage({
               {fixturesScene.rows.length === 0 ? (
                 <div className="py-10 px-4 rounded-lg bg-[#F8FAFC] border border-dashed border-slate-300 text-center space-y-2">
                   <p className="text-sm font-medium text-slate-700">
-                    No matchup rows configured for the broadcast scene.
+                    {tr('No matchup rows configured for the broadcast scene.', '暂未为转播场景配置对阵行。')}
                   </p>
                   <p className="text-xs text-slate-500">
-                    Click &ldquo;Add Matchup&rdquo;, &ldquo;+ TBD Elimination&rdquo;, or import from Scheduled Fixtures above.
+                    {tr(
+                      'Click "Add Matchup", "+ TBD Elimination", or import from Scheduled Fixtures above.',
+                      '请点击上方“添加对阵”、“+ 待定淘汰赛”或从已排期赛程导入。',
+                    )}
                   </p>
                 </div>
               ) : (
@@ -1063,7 +1094,7 @@ export function FixturesPage({
 
                             {index >= 6 && (
                               <span className="text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded">
-                                Hidden on HUD (max 6 visible)
+                                {tr('Hidden on HUD (max 6 visible)', 'HUD 中隐藏（最多显示 6 场）')}
                               </span>
                             )}
                           </div>
@@ -1103,7 +1134,7 @@ export function FixturesPage({
                           {/* Team A Picker + Display Name */}
                           <div className="md:col-span-4 space-y-1.5">
                             <label className="block text-[11px] font-semibold text-[#475569] uppercase">
-                              Team A (Left)
+                              {tr('Team A (Left)', 'A 队（左侧）')}
                             </label>
                             <select
                               data-testid={`matchup-row-${index}-team-a-select`}
@@ -1113,9 +1144,9 @@ export function FixturesPage({
                               }
                               className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs text-[#0F172A] focus:outline-none focus:border-[#0284C7]"
                             >
-                              <option value={TBD_TEAM_ID}>TBD — TO BE DECIDED</option>
+                              <option value={TBD_TEAM_ID}>{tr('TBD — TO BE DECIDED', 'TBD — 待定')}</option>
                               {!selectValueA && row.teamAName && (
-                                <option value="">Custom: {row.teamAName}</option>
+                                <option value="">{tr('Custom:', '自定义：')} {row.teamAName}</option>
                               )}
                               {teams.map((t) => (
                                 <option key={t.id} value={t.id}>
@@ -1139,7 +1170,7 @@ export function FixturesPage({
                           <div className="md:col-span-4 grid grid-cols-2 gap-2">
                             <div>
                               <label className="block text-[11px] font-semibold text-[#475569] uppercase mb-1">
-                                Time (HH:MM)
+                                {tr('Time (HH:MM)', '时间 (HH:MM)')}
                               </label>
                               <DraftInput
                                 type="text"
@@ -1154,7 +1185,7 @@ export function FixturesPage({
                             </div>
                             <div>
                               <label className="block text-[11px] font-semibold text-[#475569] uppercase mb-1">
-                                Timezone
+                                {tr('Timezone', '时区')}
                               </label>
                               <DraftInput
                                 type="text"
@@ -1178,9 +1209,9 @@ export function FixturesPage({
                                 }
                                 className="flex-1 px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs text-[#0F172A] focus:outline-none focus:border-[#0284C7]"
                               >
-                                <option value="SCHEDULED">SCHEDULED (Show Time)</option>
-                                <option value="LIVE">LIVE</option>
-                                <option value="COMPLETED">COMPLETED (Score if set)</option>
+                                <option value="SCHEDULED">{tr('SCHEDULED (Show Time)', '已排期（显示时间）')}</option>
+                                <option value="LIVE">{tr('LIVE', '进行中')}</option>
+                                <option value="COMPLETED">{tr('COMPLETED (Score if set)', '已完赛（显示比分）')}</option>
                               </select>
 
                               {(row.status === 'LIVE' || row.status === 'COMPLETED') && (
@@ -1226,7 +1257,7 @@ export function FixturesPage({
                           {/* Team B Picker + Display Name */}
                           <div className="md:col-span-4 space-y-1.5">
                             <label className="block text-[11px] font-semibold text-[#475569] uppercase">
-                              Team B (Right)
+                              {tr('Team B (Right)', 'B 队（右侧）')}
                             </label>
                             <select
                               data-testid={`matchup-row-${index}-team-b-select`}
@@ -1236,9 +1267,9 @@ export function FixturesPage({
                               }
                               className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs text-[#0F172A] focus:outline-none focus:border-[#0284C7]"
                             >
-                              <option value={TBD_TEAM_ID}>TBD — TO BE DECIDED</option>
+                              <option value={TBD_TEAM_ID}>{tr('TBD — TO BE DECIDED', 'TBD — 待定')}</option>
                               {!selectValueB && row.teamBName && (
-                                <option value="">Custom: {row.teamBName}</option>
+                                <option value="">{tr('Custom:', '自定义：')} {row.teamBName}</option>
                               )}
                               {teams.map((t) => (
                                 <option key={t.id} value={t.id}>

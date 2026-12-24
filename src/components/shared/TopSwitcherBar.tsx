@@ -54,6 +54,7 @@ export type StageXRoute =
   | '/teams'
   | '/players'
   | '/minimap'
+  | '/copilot'
   | '/settings';
 
 interface TopSwitcherBarProps {

@@ -117,7 +117,7 @@ export function DemoPage({ embedded = false }: { embedded?: boolean }) {
     directorTimeline,
     queueCamAngleCut,
   } = useSmartObserver();
-  const { ui } = useUiTranslation();
+  const { ui, tr } = useUiTranslation();
 
   const [activeTab, setActiveTab] = useState<DemoSectionTab>('overview');
   const [report, setReport] = useState<ParsedDemoMatchReport | null>(null);
@@ -558,7 +558,7 @@ export function DemoPage({ embedded = false }: { embedded?: boolean }) {
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-[#0F172A] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Upload className="w-3.5 h-3.5 text-slate-500" />
-            Upload .dem
+            {tr('Upload .dem', '上传 .dem 文件')}
           </button>
 
           <button
@@ -569,7 +569,7 @@ export function DemoPage({ embedded = false }: { embedded?: boolean }) {
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-[#0F172A] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <FolderOpen className="w-3.5 h-3.5 text-slate-500" />
-            {isPickingFile ? 'Opening...' : 'Browse Local'}
+            {isPickingFile ? tr('Opening...', '正在打开...') : tr('Browse Local', '浏览本地文件')}
           </button>
 
           <div className="flex-1 min-w-[240px]">
@@ -587,8 +587,14 @@ export function DemoPage({ embedded = false }: { embedded?: boolean }) {
               }}
               placeholder={
                 selectedFile
-                  ? `Selected file: ${selectedFile.name} (${(selectedFile.size / (1024 * 1024)).toFixed(1)} MB)`
-                  : 'Paste local .dem path (e.g. C:\\Program Files (x86)\\Steam\\...\\match.dem)'
+                  ? tr(
+                      `Selected file: ${selectedFile.name} (${(selectedFile.size / (1024 * 1024)).toFixed(1)} MB)`,
+                      `已选文件：${selectedFile.name} (${(selectedFile.size / (1024 * 1024)).toFixed(1)} MB)`,
+                    )
+                  : tr(
+                      'Paste local .dem path (e.g. C:\\Program Files (x86)\\Steam\\...\\match.dem)',
+                      '粘贴本地 .dem 文件路径（例如 C:\\Program Files (x86)\\Steam\\...\\match.dem）',
+                    )
               }
               className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:border-[#0284C7] focus:outline-none text-xs font-mono-tabular text-[#0F172A]"
             />
@@ -602,7 +608,7 @@ export function DemoPage({ embedded = false }: { embedded?: boolean }) {
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0F172A] hover:bg-slate-800 text-xs font-semibold text-white disabled:opacity-40 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <FileCode2 className="w-3.5 h-3.5" />
-            {isParsing ? 'Parsing...' : 'Parse Demo'}
+            {isParsing ? tr('Parsing...', '解析中...') : tr('Parse Demo', '解析 Demo')}
           </button>
         </div>
 
@@ -615,21 +621,21 @@ export function DemoPage({ embedded = false }: { embedded?: boolean }) {
                 onChange={(e) => setIncludeTelemetry(e.target.checked)}
                 className="rounded border-slate-300 text-[#0284C7] focus:ring-[#0284C7]"
               />
-              <span>Extract per-tick player telemetry</span>
+              <span>{tr('Extract per-tick player telemetry', '提取逐帧选手遥测数据')}</span>
             </label>
 
             {includeTelemetry && (
               <div className="inline-flex items-center gap-2">
-                <span className="text-slate-500">Sampling step:</span>
+                <span className="text-slate-500">{tr('Sampling step:', '采样间隔：')}</span>
                 <select
                   value={telemetryStep}
                   onChange={(e) => setTelemetryStep(Number(e.target.value))}
                   className="px-2 py-1 rounded border border-slate-200 bg-white text-xs font-mono-tabular text-[#0F172A]"
                 >
-                  <option value={1}>Every 1 tick</option>
-                  <option value={8}>Every 8 ticks</option>
-                  <option value={16}>Every 16 ticks</option>
-                  <option value={64}>Every 64 ticks (1 Hz)</option>
+                  <option value={1}>{tr('Every 1 tick', '每 1 tick')}</option>
+                  <option value={8}>{tr('Every 8 ticks', '每 8 ticks')}</option>
+                  <option value={16}>{tr('Every 16 ticks', '每 16 ticks')}</option>
+                  <option value={64}>{tr('Every 64 ticks (1 Hz)', '每 64 ticks (1 Hz)')}</option>
                 </select>
               </div>
             )}
@@ -641,13 +647,17 @@ export function DemoPage({ embedded = false }: { embedded?: boolean }) {
                 onChange={(e) => setSyncSmartObserver(e.target.checked)}
                 className="rounded border-slate-300 text-[#0284C7] focus:ring-[#0284C7]"
               />
-              <span>Sync Smart Observer director timeline</span>
+              <span>{tr('Sync Smart Observer director timeline', '同步智能 OB 导播时间轴')}</span>
             </label>
           </div>
 
           {isParsing && (
             <div className="flex items-center gap-2 font-mono-tabular tabular-nums text-[#0284C7] font-medium">
-              <span>{uploadPct > 0 && uploadPct < 100 ? `Uploading ${uploadPct}%` : 'Decoding bitstream...'}</span>
+              <span>
+                {uploadPct > 0 && uploadPct < 100
+                  ? tr(`Uploading ${uploadPct}%`, `正在上传 ${uploadPct}%`)
+                  : tr('Decoding bitstream...', '正在解码 Demo 数据流...')}
+              </span>
             </div>
           )}
           {!isParsing && statusMessage && (
@@ -698,16 +708,19 @@ export function DemoPage({ embedded = false }: { embedded?: boolean }) {
         <DemoPreAnalyserCard />
       ) : isLoadingReport ? (
         <div className="bg-white border border-slate-200 rounded-xl p-10 text-center text-xs text-slate-500">
-          Loading saved demo report...
+          {tr('Loading saved demo report...', '正在加载已保存的 Demo 报告...')}
         </div>
       ) : !report ? (
         <section className="bg-white border border-slate-200 rounded-xl p-10 text-center space-y-4">
           <div className="space-y-1.5 max-w-lg mx-auto">
-            <h2 className="text-base font-semibold text-[#0F172A]">No demo parsed yet</h2>
+            <h2 className="text-base font-semibold text-[#0F172A]">
+              {tr('No demo parsed yet', '尚未解析 Demo')}
+            </h2>
             <p className="text-xs text-slate-500 leading-relaxed">
-              Upload or select a CS:GO (`HL2DEMO`) or CS2 (`PBDEMS2`) `.dem` replay above to decode
-              bitstreams, protobuf packets, string tables, entity updates, sub-tick offsets, KAST /
-              ADR statistics, and automatically sync Smart Observer cuts.
+              {tr(
+                'Upload or select a CS:GO (`HL2DEMO`) or CS2 (`PBDEMS2`) `.dem` replay above to decode bitstreams, protobuf packets, string tables, entity updates, sub-tick offsets, KAST / ADR statistics, and automatically sync Smart Observer cuts.',
+                '请在上方上传或选择 CS:GO (HL2DEMO) 或 CS2 (PBDEMS2) 的 .dem 录像，以解析回合经济、击杀与道具事件、KAST / ADR 数据并自动同步智能 OB 切镜。',
+              )}
             </p>
           </div>
           <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-slate-50 border border-slate-200 text-xs font-mono-tabular text-slate-700">
@@ -726,7 +739,7 @@ export function DemoPage({ embedded = false }: { embedded?: boolean }) {
                 <div className="flex items-center gap-2 text-xs">
                   <Camera className="w-4 h-4 text-teal-600 shrink-0" />
                   <span className="font-semibold text-[#0F172A]">
-                    Queue Camera Angle to Smart Observer
+                    {tr('Queue Camera Angle to Smart Observer', '向智能 OB 排队机位')}
                   </span>
                   <span className="text-slate-400">·</span>
                   <span className="font-mono-tabular text-slate-600">
@@ -900,25 +913,25 @@ export function DemoPage({ embedded = false }: { embedded?: boolean }) {
 
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-6 font-mono-tabular tabular-nums">
                   <div>
-                    <div className="text-xs text-slate-500">Duration</div>
+                    <div className="text-xs text-slate-500">{tr('Duration', '比赛时长')}</div>
                     <div className="text-lg font-semibold text-[#0F172A] mt-0.5">
                       {formatDuration(report.matchMetadata.durationSec)}
                     </div>
                   </div>
                   <div>
-                    <div className="text-xs text-slate-500">Total Ticks</div>
+                    <div className="text-xs text-slate-500">{tr('Total Ticks', '总 Tick 数')}</div>
                     <div className="text-lg font-semibold text-[#0F172A] mt-0.5">
                       {report.matchMetadata.totalTicks.toLocaleString()}
                     </div>
                   </div>
                   <div>
-                    <div className="text-xs text-slate-500">Rounds / Players</div>
+                    <div className="text-xs text-slate-500">{tr('Rounds / Players', '回合数 / 选手数')}</div>
                     <div className="text-lg font-semibold text-[#0F172A] mt-0.5">
                       {liveRoundsCount} / {report.players.length}
                     </div>
                   </div>
                   <div>
-                    <div className="text-xs text-slate-500">Combat / Utility Events</div>
+                    <div className="text-xs text-slate-500">{tr('Combat / Utility Events', '交火 / 道具事件')}</div>
                     <div className="text-lg font-semibold text-[#0F172A] mt-0.5">
                       {report.combatEvents.length.toLocaleString()} /{' '}
                       {report.utilityAndBombEvents.length.toLocaleString()}
@@ -936,43 +949,43 @@ export function DemoPage({ embedded = false }: { embedded?: boolean }) {
               <section className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
                   <h3 className="text-sm font-semibold text-[#0F172A]">
-                    Bitstream, Protobuf &amp; Entity Pipeline Diagnostics
+                    {tr('Bitstream, Protobuf & Entity Pipeline Diagnostics', '比特流、Protobuf 与实体解析诊断')}
                   </h3>
                   <span className="text-xs font-mono-tabular text-slate-500">
-                    Backend: {report.diagnostics.nativeBackendUsed}
+                    {tr('Backend:', '解析后端：')} {report.diagnostics.nativeBackendUsed}
                   </span>
                 </div>
 
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-y-4 gap-x-6 text-xs font-mono-tabular tabular-nums">
                   <div>
-                    <div className="text-slate-500">Frames Decoded</div>
+                    <div className="text-slate-500">{tr('Frames Decoded', '已解码帧数')}</div>
                     <div className="text-sm font-semibold text-[#0F172A] mt-0.5">
                       {report.diagnostics.framesDecoded.toLocaleString()}
                     </div>
                   </div>
                   <div>
-                    <div className="text-slate-500">Packets / Snappy</div>
+                    <div className="text-slate-500">{tr('Packets / Snappy', '数据包 / 压缩包')}</div>
                     <div className="text-sm font-semibold text-[#0F172A] mt-0.5">
                       {report.diagnostics.packetsDecoded.toLocaleString()} /{' '}
                       {report.diagnostics.compressedPackets.toLocaleString()}
                     </div>
                   </div>
                   <div>
-                    <div className="text-slate-500">UserInfo / Baselines</div>
+                    <div className="text-slate-500">{tr('UserInfo / Baselines', '用户信息 / 基线')}</div>
                     <div className="text-sm font-semibold text-[#0F172A] mt-0.5">
                       {report.diagnostics.userInfoCount} /{' '}
                       {report.diagnostics.instanceBaselineCount}
                     </div>
                   </div>
                   <div>
-                    <div className="text-slate-500">SendTables / Serializers</div>
+                    <div className="text-slate-500">{tr('SendTables / Serializers', '发送表 / 序列化器')}</div>
                     <div className="text-sm font-semibold text-[#0F172A] mt-0.5">
                       {report.diagnostics.sendTablesCount} /{' '}
                       {report.diagnostics.flattenedSerializersCount}
                     </div>
                   </div>
                   <div>
-                    <div className="text-slate-500">FieldPath Ops / Sub-ticks</div>
+                    <div className="text-slate-500">{tr('FieldPath Ops / Sub-ticks', '字段路径 / Sub-tick')}</div>
                     <div className="text-sm font-semibold text-[#0F172A] mt-0.5">
                       {report.diagnostics.fieldPathOpsDecoded.toLocaleString()} /{' '}
                       {report.diagnostics.subtickSamplesExtracted.toLocaleString()}
@@ -982,7 +995,7 @@ export function DemoPage({ embedded = false }: { embedded?: boolean }) {
 
                 <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
                   <div>
-                    String tables:{' '}
+                    {tr('String tables:', '字符串表：')}{' '}
                     <span className="font-mono-tabular text-slate-700">
                       {report.diagnostics.stringTablesFound.length > 0
                         ? report.diagnostics.stringTablesFound.join(', ')
@@ -1000,9 +1013,11 @@ export function DemoPage({ embedded = false }: { embedded?: boolean }) {
           {activeTab === 'players' && (
             <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
               <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 border-b border-slate-100">
-                <h2 className="text-sm font-semibold text-[#0F172A]">Player Match Statistics</h2>
+                <h2 className="text-sm font-semibold text-[#0F172A]">
+                  {tr('Player Match Statistics', '选手单场数据统计')}
+                </h2>
                 <div className="flex items-center gap-2 text-xs">
-                  <span className="text-slate-500">Sort by:</span>
+                  <span className="text-slate-500">{tr('Sort by:', '排序方式：')}</span>
                   <select
                     value={playerSortKey}
                     onChange={(e) =>
@@ -1010,11 +1025,11 @@ export function DemoPage({ embedded = false }: { embedded?: boolean }) {
                     }
                     className="px-2.5 py-1 rounded border border-slate-200 bg-white text-xs text-[#0F172A]"
                   >
-                    <option value="kills">Kills</option>
+                    <option value="kills">{tr('Kills', '击杀数')}</option>
                     <option value="adr">ADR</option>
                     <option value="kastPercent">KAST %</option>
-                    <option value="hsPercent">HS %</option>
-                    <option value="utilityDamage">Utility Damage</option>
+                    <option value="hsPercent">{tr('HS %', '爆头率')}</option>
+                    <option value="utilityDamage">{tr('Utility Damage', '道具伤害')}</option>
                   </select>
                 </div>
               </div>
@@ -1023,8 +1038,8 @@ export function DemoPage({ embedded = false }: { embedded?: boolean }) {
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
                     <tr className="border-b border-slate-200 bg-slate-50 text-slate-500 font-semibold">
-                      <th className="py-2.5 px-4">Player</th>
-                      <th className="py-2.5 px-3">Team</th>
+                      <th className="py-2.5 px-4">{tr('Player', '选手')}</th>
+                      <th className="py-2.5 px-3">{tr('Team', '阵营')}</th>
                       <th className="py-2.5 px-3 text-right">K</th>
                       <th className="py-2.5 px-3 text-right">D</th>
                       <th className="py-2.5 px-3 text-right">A</th>
@@ -1033,7 +1048,7 @@ export function DemoPage({ embedded = false }: { embedded?: boolean }) {
                       <th className="py-2.5 px-3 text-right">KAST</th>
                       <th className="py-2.5 px-3 text-right">HS%</th>
                       <th className="py-2.5 px-3 text-right">FK / FD</th>
-                      <th className="py-2.5 px-4 text-right">Util DMG</th>
+                      <th className="py-2.5 px-4 text-right">{tr('Util DMG', '道具伤害')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 font-mono-tabular tabular-nums">
@@ -1100,21 +1115,21 @@ export function DemoPage({ embedded = false }: { embedded?: boolean }) {
             <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
               <div className="px-5 py-3.5 border-b border-slate-100">
                 <h2 className="text-sm font-semibold text-[#0F172A]">
-                  Round Summaries &amp; Team Economy
+                  {tr('Round Summaries & Team Economy', '回合概览与战队经济')}
                 </h2>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
                     <tr className="border-b border-slate-200 bg-slate-50 text-slate-500 font-semibold">
-                      <th className="py-2.5 px-4">Round</th>
-                      <th className="py-2.5 px-3">Winner</th>
-                      <th className="py-2.5 px-3">Win Reason</th>
-                      <th className="py-2.5 px-3 text-right">Score</th>
-                      <th className="py-2.5 px-3 text-right">Start → End Tick</th>
-                      <th className="py-2.5 px-3 text-right">Duration</th>
-                      <th className="py-2.5 px-3 text-right">CT Equip / Spent</th>
-                      <th className="py-2.5 px-4 text-right">T Equip / Spent</th>
+                      <th className="py-2.5 px-4">{tr('Round', '回合')}</th>
+                      <th className="py-2.5 px-3">{tr('Winner', '胜方')}</th>
+                      <th className="py-2.5 px-3">{tr('Win Reason', '获胜方式')}</th>
+                      <th className="py-2.5 px-3 text-right">{tr('Score', '比分')}</th>
+                      <th className="py-2.5 px-3 text-right">{tr('Start → End Tick', '起止 Tick')}</th>
+                      <th className="py-2.5 px-3 text-right">{tr('Duration', '耗时')}</th>
+                      <th className="py-2.5 px-3 text-right">{tr('CT Equip / Spent', 'CT 装备 / 花费')}</th>
+                      <th className="py-2.5 px-4 text-right">{tr('T Equip / Spent', 'T 装备 / 花费')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 font-mono-tabular tabular-nums">
@@ -1188,12 +1203,12 @@ export function DemoPage({ embedded = false }: { embedded?: boolean }) {
                       }`}
                     >
                       {f === 'kill'
-                        ? 'Kills'
+                        ? tr('Kills', '击杀')
                         : f === 'damage'
-                        ? 'Damage'
+                        ? tr('Damage', '伤害')
                         : f === 'weapon_fire'
-                        ? 'Shots'
-                        : 'All'}
+                        ? tr('Shots', '开火')
+                        : tr('All', '全部')}
                     </button>
                   ))}
                 </div>
@@ -1204,7 +1219,7 @@ export function DemoPage({ embedded = false }: { embedded?: boolean }) {
                     type="text"
                     value={combatSearch}
                     onChange={(e) => setCombatSearch(e.target.value)}
-                    placeholder="Filter player, weapon, hitgroup..."
+                    placeholder={tr('Filter player, weapon, hitgroup...', '筛选选手、武器、命中部位...')}
                     className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-slate-200 text-xs focus:border-[#0284C7] focus:outline-none"
                   />
                 </div>
@@ -1215,15 +1230,15 @@ export function DemoPage({ embedded = false }: { embedded?: boolean }) {
                   <thead>
                     <tr className="border-b border-slate-200 bg-slate-50 text-slate-500 font-semibold">
                       <th className="py-2.5 px-4">Tick (+Sub-tick)</th>
-                      <th className="py-2.5 px-3">Rd</th>
-                      <th className="py-2.5 px-3">Type</th>
-                      <th className="py-2.5 px-3">Attacker</th>
-                      <th className="py-2.5 px-3">Victim (Assister)</th>
-                      <th className="py-2.5 px-3">Weapon</th>
-                      <th className="py-2.5 px-3 text-right">DMG</th>
-                      <th className="py-2.5 px-3">Hitgroup</th>
-                      <th className="py-2.5 px-3">Modifiers</th>
-                      <th className="py-2.5 px-4 text-right">Observer</th>
+                      <th className="py-2.5 px-3">{tr('Rd', '回合')}</th>
+                      <th className="py-2.5 px-3">{tr('Type', '类型')}</th>
+                      <th className="py-2.5 px-3">{tr('Attacker', '攻击者')}</th>
+                      <th className="py-2.5 px-3">{tr('Victim (Assister)', '受击者 (助攻)')}</th>
+                      <th className="py-2.5 px-3">{tr('Weapon', '武器')}</th>
+                      <th className="py-2.5 px-3 text-right">{tr('DMG', '伤害')}</th>
+                      <th className="py-2.5 px-3">{tr('Hitgroup', '部位')}</th>
+                      <th className="py-2.5 px-3">{tr('Modifiers', '状态')}</th>
+                      <th className="py-2.5 px-4 text-right">{tr('Observer', '导播机位')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 font-mono-tabular tabular-nums">
@@ -1294,7 +1309,9 @@ export function DemoPage({ embedded = false }: { embedded?: boolean }) {
           {activeTab === 'utility' && (
             <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
               <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 border-b border-slate-100">
-                <h2 className="text-sm font-semibold text-[#0F172A]">Utility &amp; Bomb Events</h2>
+                <h2 className="text-sm font-semibold text-[#0F172A]">
+                  {tr('Utility & Bomb Events', '道具与 C4 事件')}
+                </h2>
                 <div className="flex items-center gap-1 p-0.5 bg-slate-100 rounded-lg">
                   {(['all', 'smoke', 'flash', 'he', 'molotov', 'blind', 'bomb'] as UtilityFilter[]).map(
                     (f) => (
@@ -1308,7 +1325,19 @@ export function DemoPage({ embedded = false }: { embedded?: boolean }) {
                             : 'text-slate-600 hover:text-[#0F172A]'
                         }`}
                       >
-                        {f}
+                        {f === 'all'
+                          ? tr('all', '全部')
+                          : f === 'smoke'
+                          ? tr('smoke', '烟雾')
+                          : f === 'flash'
+                          ? tr('flash', '闪光')
+                          : f === 'he'
+                          ? tr('he', '手雷')
+                          : f === 'molotov'
+                          ? tr('molotov', '燃烧瓶')
+                          : f === 'blind'
+                          ? tr('blind', '致盲')
+                          : tr('bomb', 'C4')}
                       </button>
                     ),
                   )}
@@ -1320,12 +1349,12 @@ export function DemoPage({ embedded = false }: { embedded?: boolean }) {
                   <thead>
                     <tr className="border-b border-slate-200 bg-slate-50 text-slate-500 font-semibold">
                       <th className="py-2.5 px-4">Tick</th>
-                      <th className="py-2.5 px-3">Rd</th>
-                      <th className="py-2.5 px-3">Event</th>
-                      <th className="py-2.5 px-3">Actor</th>
-                      <th className="py-2.5 px-3">Details</th>
-                      <th className="py-2.5 px-3 text-right">Coordinates (X, Y, Z)</th>
-                      <th className="py-2.5 px-4 text-right">Observer</th>
+                      <th className="py-2.5 px-3">{tr('Rd', '回合')}</th>
+                      <th className="py-2.5 px-3">{tr('Event', '事件')}</th>
+                      <th className="py-2.5 px-3">{tr('Actor', '执行者')}</th>
+                      <th className="py-2.5 px-3">{tr('Details', '详情')}</th>
+                      <th className="py-2.5 px-3 text-right">{tr('Coordinates (X, Y, Z)', '坐标 (X, Y, Z)')}</th>
+                      <th className="py-2.5 px-4 text-right">{tr('Observer', '导播机位')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 font-mono-tabular tabular-nums">
@@ -1393,12 +1422,13 @@ export function DemoPage({ embedded = false }: { embedded?: boolean }) {
               <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 border-b border-slate-100">
                 <div>
                   <h2 className="text-sm font-semibold text-[#0F172A]">
-                    Per-Tick Player Telemetry Inspector
+                    {tr('Per-Tick Player Telemetry Inspector', '逐帧选手遥测检查器')}
                   </h2>
                   <p className="text-xs text-slate-500">
-                    Showing first {filteredTelemetry.length.toLocaleString()} of{' '}
-                    {report.playerTelemetry.length.toLocaleString()} sampled frames (full dataset
-                    included in JSON export).
+                    {tr(
+                      `Showing first ${filteredTelemetry.length.toLocaleString()} of ${report.playerTelemetry.length.toLocaleString()} sampled frames (full dataset included in JSON export).`,
+                      `显示前 ${filteredTelemetry.length.toLocaleString()} / ${report.playerTelemetry.length.toLocaleString()} 个采样帧（完整数据可在导出 JSON 中查看）。`,
+                    )}
                   </p>
                 </div>
                 <select
@@ -1406,7 +1436,7 @@ export function DemoPage({ embedded = false }: { embedded?: boolean }) {
                   onChange={(e) => setTelemetryPlayerFilter(e.target.value)}
                   className="px-2.5 py-1.5 rounded border border-slate-200 bg-white text-xs text-[#0F172A]"
                 >
-                  <option value="ALL">All Players</option>
+                  <option value="ALL">{tr('All Players', '全部选手')}</option>
                   {report.players.map((p) => (
                     <option key={p.steamId64} value={p.steamId64}>
                       {p.name} ({p.team})
@@ -1420,13 +1450,13 @@ export function DemoPage({ embedded = false }: { embedded?: boolean }) {
                   <thead>
                     <tr className="border-b border-slate-200 bg-slate-50 text-slate-500 font-semibold">
                       <th className="py-2.5 px-4">Tick</th>
-                      <th className="py-2.5 px-3">Player</th>
-                      <th className="py-2.5 px-3 text-right">Position (X, Y, Z)</th>
-                      <th className="py-2.5 px-3 text-right">Pitch / Yaw</th>
-                      <th className="py-2.5 px-3 text-right">HP / Armor</th>
-                      <th className="py-2.5 px-3">Weapon</th>
-                      <th className="py-2.5 px-3">States</th>
-                      <th className="py-2.5 px-4 text-right">Observer</th>
+                      <th className="py-2.5 px-3">{tr('Player', '选手')}</th>
+                      <th className="py-2.5 px-3 text-right">{tr('Position (X, Y, Z)', '位置 (X, Y, Z)')}</th>
+                      <th className="py-2.5 px-3 text-right">{tr('Pitch / Yaw', '俯仰 / 偏航')}</th>
+                      <th className="py-2.5 px-3 text-right">{tr('HP / Armor', '血量 / 护甲')}</th>
+                      <th className="py-2.5 px-3">{tr('Weapon', '武器')}</th>
+                      <th className="py-2.5 px-3">{tr('States', '状态')}</th>
+                      <th className="py-2.5 px-4 text-right">{tr('Observer', '导播机位')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 font-mono-tabular tabular-nums">

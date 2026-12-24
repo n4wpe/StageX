@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Keyboard, RotateCcw, Trash2 } from 'lucide-react';
 import { useStageX } from '../../context/StageXContext';
+import { useUiTranslation } from '../../context/LanguageContext';
 import {
   DEFAULT_HOTKEYS,
   HOTKEY_ACTION_DEFS,
@@ -14,14 +15,74 @@ import {
   type HotkeyCategory,
 } from '../../utils/hotkeys';
 
-const CATEGORY_ORDER: ReadonlyArray<{ id: HotkeyCategory; label: string }> = [
-  { id: 'MATCH', label: 'Match Controls' },
-  { id: 'BROADCAST', label: 'Broadcast & Desktop' },
-  { id: 'HUD_VISIBILITY', label: 'HUD Visibility' },
+const CATEGORY_ORDER: ReadonlyArray<{ id: HotkeyCategory; label: string; labelZh: string }> = [
+  { id: 'MATCH', label: 'Match Controls', labelZh: '比赛控制' },
+  { id: 'BROADCAST', label: 'Broadcast & Desktop', labelZh: '直播与桌面' },
+  { id: 'HUD_VISIBILITY', label: 'HUD Visibility', labelZh: 'HUD 显示开关' },
 ];
+
+const HOTKEY_ACTION_ZH: Record<HotkeyActionId, { label: string; description: string }> = {
+  swapSides: {
+    label: '互换阵营（CT / T）',
+    description: '在不交换左右屏幕位置的前提下，立即互换 A 队与 B 队的 CT/T 阵营。',
+  },
+  toggleHudOverlay: {
+    label: '切换游戏内 HUD 悬浮层',
+    description: '在 CS2 画面上方开启或关闭透明鼠标穿透桌面 HUD 悬浮层。',
+  },
+  cutToAir: {
+    label: '将预览场景切入直播',
+    description: '将导播台当前待命的预览场景立即推送至直播画面。',
+  },
+  forceSyncObs: {
+    label: '强制同步 OBS / HUD',
+    description: '向所有已连接的 OBS 浏览器源与悬浮覆盖层推送完整状态刷新。',
+  },
+  retriggerAllHud: {
+    label: '重播 HUD 入场动画',
+    description: '重新触发当前所有可见直播 HUD 模块的入场动画。',
+  },
+  toggleScoreboard: {
+    label: '显示 / 隐藏顶部记分板',
+    description: '切换 HUD 顶部中央比赛记分板横幅的显示状态。',
+  },
+  togglePlayerCards: {
+    label: '显示 / 隐藏选手侧边栏',
+    description: '切换左右两侧 5 人选手血量与装备侧边栏的显示状态。',
+  },
+  toggleRadar: {
+    label: '显示 / 隐藏小地图雷达',
+    description: '切换左上角战术小地图雷达面板的显示状态。',
+  },
+  toggleKillfeed: {
+    label: '显示 / 隐藏自定义击杀提示',
+    description: '切换直播画面中自定义击杀信息栏的显示状态。',
+  },
+  toggleLowerThird: {
+    label: '显示 / 隐藏底部字幕条',
+    description: '切换底部播报字幕条的显示状态。',
+  },
+  toggleAuto1v1: {
+    label: '切换自动 1v1 决胜面板',
+    description: '开启或关闭残局 1v1 自动焦点决胜对阵面板。',
+  },
+  obsMarkHighlight: {
+    label: 'OBS 回放：打点高光起点',
+    description: '在精彩交火开始前打点记录当前回合与视角上下文，配合保存回放使用。',
+  },
+  obsSaveReplay: {
+    label: 'OBS 回放：保存精彩片段',
+    description: '立即触发 OBS 回放缓冲（SaveReplayBuffer）保存当前精彩片段。',
+  },
+  obsPlayLastReplay: {
+    label: 'OBS 回放：播放最新片段',
+    description: '将刚保存的回放视频载入 OBS 媒体源并切换至回放场景。',
+  },
+};
 
 export const HotkeysSettingsPanel: React.FC = () => {
   const { sharedPreferences, updateSharedPreferences } = useStageX();
+  const { isZh, tr } = useUiTranslation();
   const [recordingId, setRecordingId] = useState<HotkeyActionId | null>(null);
   const [recordError, setRecordError] = useState<string | null>(null);
 
@@ -125,13 +186,24 @@ export const HotkeysSettingsPanel: React.FC = () => {
         <div className="space-y-1">
           <div className="flex items-center gap-2">
             <Keyboard className="w-4 h-4 text-[#0284C7]" />
-            <h2 className="text-sm font-semibold text-[#0F172A]">Keyboard Hotkeys</h2>
+            <h2 className="text-sm font-semibold text-[#0F172A]">
+              {tr('Keyboard Hotkeys', '键盘快捷键')}
+            </h2>
           </div>
           <p className="text-xs text-slate-500">
-            Click any keybind and press a new shortcut. Changes apply immediately and sync across windows.
+            {tr(
+              'Click any keybind and press a new shortcut. Changes apply immediately and sync across windows.',
+              '点击任意键位并按下新的组合键即可修改，更改会立即生效并同步到所有窗口。',
+            )}
             {isDesktop
-              ? ' Actions marked Global work even while CS2 is focused.'
-              : ' On the desktop app, Global actions also work while CS2 is focused.'}
+              ? tr(
+                  ' Actions marked Global work even while CS2 is focused.',
+                  ' 带有“全局”标记的操作在 CS2 游戏窗口处于前台时同样有效。',
+                )
+              : tr(
+                  ' On the desktop app, Global actions also work while CS2 is focused.',
+                  ' 在桌面客户端中，带有“全局”标记的操作在 CS2 处于前台时同样有效。',
+                )}
           </p>
         </div>
 
@@ -146,7 +218,9 @@ export const HotkeysSettingsPanel: React.FC = () => {
                 : 'bg-slate-50 border-slate-300 text-slate-600 hover:bg-slate-100'
             }`}
           >
-            {hotkeysEnabled ? 'Hotkeys: ON' : 'Hotkeys: OFF'}
+            {hotkeysEnabled
+              ? tr('Hotkeys: ON', '快捷键：开启')
+              : tr('Hotkeys: OFF', '快捷键：关闭')}
           </button>
 
           <button
@@ -160,7 +234,9 @@ export const HotkeysSettingsPanel: React.FC = () => {
                 : 'bg-slate-50 border-slate-300 text-slate-600 hover:bg-slate-100'
             }`}
           >
-            {globalHotkeysEnabled ? 'Global (In-Game): ON' : 'Global (In-Game): OFF'}
+            {globalHotkeysEnabled
+              ? tr('Global (In-Game): ON', '全局（游戏内生效）：开启')
+              : tr('Global (In-Game): OFF', '全局（游戏内生效）：关闭')}
           </button>
 
           <button
@@ -170,7 +246,7 @@ export const HotkeysSettingsPanel: React.FC = () => {
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-200 text-xs font-semibold text-[#0F172A] transition-colors cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            <span>Reset Defaults</span>
+            <span>{tr('Reset Defaults', '恢复默认')}</span>
           </button>
         </div>
       </div>
@@ -182,8 +258,17 @@ export const HotkeysSettingsPanel: React.FC = () => {
       )}
 
       <div className="rounded-lg border border-sky-200 bg-sky-50/70 px-3.5 py-2.5 text-xs text-sky-900">
-        Tip for CS2: <strong>Alt+S</strong> can conflict with CS2&apos;s in-game nicknames/equipment overlay.
-        Swap Sides now defaults to <strong>Alt+Y</strong> (and you can rebind it to <strong>Alt+F</strong>, <strong>F8</strong>, or any combo below).
+        {isZh ? (
+          <>
+            CS2 提示：<strong>Alt+S</strong> 会与 CS2 内置的昵称/装备显示键位冲突。
+            互换阵营现已默认绑定为 <strong>Alt+Y</strong>（你也可以在下方重新绑定为 <strong>Alt+F</strong>、<strong>F8</strong> 或任意组合键）。
+          </>
+        ) : (
+          <>
+            Tip for CS2: <strong>Alt+S</strong> can conflict with CS2&apos;s in-game nicknames/equipment overlay.
+            Swap Sides now defaults to <strong>Alt+Y</strong> (and you can rebind it to <strong>Alt+F</strong>, <strong>F8</strong>, or any combo below).
+          </>
+        )}
       </div>
 
       <div className="space-y-5">
@@ -192,7 +277,7 @@ export const HotkeysSettingsPanel: React.FC = () => {
           return (
             <div key={category.id} className="space-y-2.5">
               <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                {category.label}
+                {isZh ? category.labelZh : category.label}
               </div>
               <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 overflow-hidden">
                 {items.map((def) => {
@@ -202,6 +287,15 @@ export const HotkeysSettingsPanel: React.FC = () => {
                   const cs2Warning = getCs2HotkeyWarning(combo);
                   const bareKeyWarning = hasSingleKeyWithoutModifier(combo);
                   const isModified = combo !== def.defaultCombo;
+                  const zhCopy = HOTKEY_ACTION_ZH[def.id];
+                  const displayLabel = isZh && zhCopy ? zhCopy.label : def.label;
+                  const displayDesc = isZh && zhCopy ? zhCopy.description : def.description;
+                  const displayCs2Warning =
+                    cs2Warning && isZh
+                      ? combo.toUpperCase() === 'ALT+S'
+                        ? 'Alt+S 可能与 CS2 游戏内昵称/装备快捷键冲突，建议改用 Alt+Y 或 Alt+F。'
+                        : '该组合键可能与 CS2 内置观战快捷键冲突，建议更换组合键。'
+                      : cs2Warning;
 
                   return (
                     <div
@@ -213,30 +307,37 @@ export const HotkeysSettingsPanel: React.FC = () => {
                     >
                       <div className="min-w-0 flex-1 space-y-0.5">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-xs font-semibold text-[#0F172A]">{def.label}</span>
+                          <span className="text-xs font-semibold text-[#0F172A]">{displayLabel}</span>
                           {def.supportsGlobalDesktop && (
                             <span className="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-[10px] font-bold uppercase tracking-wide text-emerald-700">
-                              Global
+                              {tr('Global', '全局')}
                             </span>
                           )}
                         </div>
-                        <p className="text-[11px] text-slate-500">{def.description}</p>
+                        <p className="text-[11px] text-slate-500">{displayDesc}</p>
                         {isConflict && (
                           <div className="inline-flex items-center gap-1 text-[11px] font-medium text-rose-600 pt-0.5">
                             <AlertTriangle className="w-3 h-3 shrink-0" />
-                            <span>Duplicate shortcut assigned to another action.</span>
+                            <span>
+                              {tr('Duplicate shortcut assigned to another action.', '该快捷键已分配给其他操作，存在冲突。')}
+                            </span>
                           </div>
                         )}
-                        {!isConflict && cs2Warning && (
+                        {!isConflict && displayCs2Warning && (
                           <div className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-700 pt-0.5">
                             <AlertTriangle className="w-3 h-3 shrink-0" />
-                            <span>{cs2Warning}</span>
+                            <span>{displayCs2Warning}</span>
                           </div>
                         )}
-                        {!isConflict && !cs2Warning && bareKeyWarning && (
+                        {!isConflict && !displayCs2Warning && bareKeyWarning && (
                           <div className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-700 pt-0.5">
                             <AlertTriangle className="w-3 h-3 shrink-0" />
-                            <span>Consider adding Alt/Ctrl/Shift so this does not conflict with typing or CS2 binds.</span>
+                            <span>
+                              {tr(
+                                'Consider adding Alt/Ctrl/Shift so this does not conflict with typing or CS2 binds.',
+                                '建议配合 Alt/Ctrl/Shift 使用，避免与打字或 CS2 游戏按键冲突。',
+                              )}
+                            </span>
                           </div>
                         )}
                       </div>
@@ -259,13 +360,17 @@ export const HotkeysSettingsPanel: React.FC = () => {
                                 : 'bg-white border-dashed border-slate-300 text-slate-400 hover:border-slate-400'
                           }`}
                         >
-                          {isRecording ? 'Press keys…' : formatHotkeyDisplay(combo)}
+                          {isRecording
+                            ? tr('Press keys…', '请按下组合键…')
+                            : combo
+                              ? formatHotkeyDisplay(combo)
+                              : tr('Unbound', '未绑定')}
                         </button>
 
                         <button
                           type="button"
                           data-testid={`hotkey-clear-${def.id}`}
-                          title="Clear hotkey"
+                          title={tr('Clear hotkey', '清除快捷键')}
                           disabled={!combo && !isRecording}
                           onClick={() => handleClear(def.id)}
                           className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:text-rose-600 hover:border-rose-200 hover:bg-rose-50 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
@@ -276,7 +381,7 @@ export const HotkeysSettingsPanel: React.FC = () => {
                         <button
                           type="button"
                           data-testid={`hotkey-reset-${def.id}`}
-                          title={`Reset to ${def.defaultCombo}`}
+                          title={isZh ? `恢复默认（${def.defaultCombo}）` : `Reset to ${def.defaultCombo}`}
                           disabled={!isModified}
                           onClick={() => handleResetOne(def)}
                           className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:text-[#0F172A] hover:bg-slate-100 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
@@ -295,9 +400,18 @@ export const HotkeysSettingsPanel: React.FC = () => {
 
       {recordingId && (
         <div className="text-[11px] text-slate-500">
-          Recording shortcut — press <strong>Esc</strong> to cancel or <strong>Backspace</strong> to unbind.
+          {isZh ? (
+            <>
+              正在录制快捷键 — 按 <strong>Esc</strong> 取消，按 <strong>Backspace</strong> 清除绑定。
+            </>
+          ) : (
+            <>
+              Recording shortcut — press <strong>Esc</strong> to cancel or <strong>Backspace</strong> to unbind.
+            </>
+          )}
         </div>
       )}
     </section>
   );
 };
+

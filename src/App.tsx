@@ -30,6 +30,7 @@ import {
 import { LanguageProvider, useUiTranslation } from './context/LanguageContext';
 import { StageXProvider, useStageX } from './context/StageXContext';
 import { SmartObserverProvider } from './context/SmartObserverContext';
+import { MobileCopilotPage } from './pages/MobileCopilotPage';
 import { WebVetoPage } from './pages/WebVetoPage';
 import type { BroadcastScene, HudPreviewBackdrop } from './types/stagex';
 import {
@@ -40,6 +41,7 @@ import {
 } from './utils/hudFonts';
 
 function resolveRoute(pathname: string): StageXRoute {
+  if (pathname.startsWith('/copilot')) return '/copilot';
   if (pathname.startsWith('/caster')) return '/caster';
   if (pathname.startsWith('/minimap')) return '/minimap';
   if (pathname.startsWith('/live')) return '/live';
@@ -180,6 +182,14 @@ function StageXShell() {
       return;
     }
 
+    if (route === '/copilot') {
+      document.documentElement.style.background = '#070B14';
+      document.body.style.background = '#070B14';
+      document.body.style.overflowX = 'hidden';
+      document.body.style.overflowY = 'auto';
+      return;
+    }
+
     const isDarkViewportRoute = route === '/hud' || isCasterRoute;
     const bgColor = isDarkViewportRoute ? '#07090E' : '#FAFAFA';
     document.documentElement.style.background = bgColor;
@@ -246,6 +256,16 @@ function StageXShell() {
       <>
         <HudFontsStyleSync />
         <HudCanvas key={`obs-hud-${forceRefreshNonce}`} isObsMode sceneOverride={sceneQuery} />
+      </>
+    );
+  }
+
+  if (route === '/copilot') {
+    return (
+      <>
+        <HudFontsStyleSync />
+        <GlobalHotkeyManager />
+        <MobileCopilotPage onNavigateDesktop={() => navigate('/director')} />
       </>
     );
   }

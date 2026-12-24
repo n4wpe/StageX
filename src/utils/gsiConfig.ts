@@ -47,8 +47,8 @@ export function buildGsiCfgContent(
 {
   "uri" "${gsiUri}"
   "timeout" "5.0"
-  "buffer"  "0.0"
-  "throttle" "0.0"
+  "buffer"  "0.05"
+  "throttle" "0.05"
   "heartbeat" "5.0"
   "data"
   {

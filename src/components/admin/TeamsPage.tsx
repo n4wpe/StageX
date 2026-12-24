@@ -31,7 +31,7 @@ import {
 
 export function TeamsPage() {
   const { teams, players, matchConfig, upsertTeam, deleteTeam, clearAllTeams } = useStageX();
-  const { ui } = useUiTranslation();
+  const { ui, isZh, tr } = useUiTranslation();
 
   const [editingTeamId, setEditingTeamId] = useState<string | null>(null);
   const [editingOriginalRef, setEditingOriginalRef] = useState<TeamUpsertPreviousRef | null>(null);
@@ -130,7 +130,12 @@ export function TeamsPage() {
     const trimmedName = teamName.trim();
     const trimmedShort = teamShort.trim();
     if (!trimmedName || !trimmedShort) {
-      setTeamError('Team Name and Short Tag (3–4 letters) are required.');
+      setTeamError(
+        tr(
+          'Team Name and Short Tag (3–4 letters) are required.',
+          '请填写战队名称与简称标签（3–4 个字符）。',
+        ),
+      );
       return;
     }
 
@@ -209,8 +214,14 @@ export function TeamsPage() {
       showSaveNotice(
         wasEditing
           ? nextTeam
-            ? `Saved "${trimmedName}" · Now editing "${nextTeam.name}".`
+            ? isZh
+              ? `已保存“${trimmedName}” · 正在编辑“${nextTeam.name}”。`
+              : `Saved "${trimmedName}" · Now editing "${nextTeam.name}".`
+            : isZh
+            ? `已保存“${trimmedName}”的修改并实时同步至 HUD。`
             : `Saved "${trimmedName}" changes & synced live to HUD.`
+          : isZh
+          ? `已将“${trimmedName}”添加到已注册战队列表。`
           : `Added "${trimmedName}" to Registered Teams.`,
       );
     } finally {
@@ -233,8 +244,13 @@ export function TeamsPage() {
       if (res.ok && data?.ok) {
         showSaveNotice(
           data.linkedTeamsCount && data.linkedTeamsCount > 0
-            ? `Linked ${data.linkedTeamsCount} team logo${data.linkedTeamsCount === 1 ? '' : 's'} from uploads/images/.`
-            : 'No new matching team logos found in uploads/images/ (e.g. NAVI.png).',
+            ? isZh
+              ? `已从 uploads/images/ 自动关联 ${data.linkedTeamsCount} 个战队 Logo。`
+              : `Linked ${data.linkedTeamsCount} team logo${data.linkedTeamsCount === 1 ? '' : 's'} from uploads/images/.`
+            : tr(
+                'No new matching team logos found in uploads/images/ (e.g. NAVI.png).',
+                '在 uploads/images/ 中未找到新的匹配战队 Logo（例如 NAVI.png）。',
+              ),
           4000,
         );
       }
@@ -267,7 +283,7 @@ export function TeamsPage() {
               </span>
             )}
             <span data-testid="teams-count-badge" className="font-mono-tabular text-xs text-[#475569]">
-              {teams.length} Registered Teams
+              {isZh ? `共 ${teams.length} 支已注册战队` : `${teams.length} Registered Teams`}
             </span>
             {teams.length > 0 && !confirmClearAll && (
               <button
@@ -277,7 +293,7 @@ export function TeamsPage() {
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-xs font-semibold text-rose-700 transition-colors"
               >
                 <Trash2 className="w-3.5 h-3.5" />
-                <span>Clear All Teams</span>
+                <span>{tr('Clear All Teams', '清空全部战队')}</span>
               </button>
             )}
             {confirmClearAll && (
@@ -292,14 +308,14 @@ export function TeamsPage() {
                   }}
                   className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-xs font-bold text-white transition-colors"
                 >
-                  Confirm Clear All
+                  {tr('Confirm Clear All', '确认清空全部')}
                 </button>
                 <button
                   type="button"
                   onClick={() => setConfirmClearAll(false)}
                   className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-[#0F172A] transition-colors"
                 >
-                  Cancel
+                  {ui.common.cancel}
                 </button>
               </div>
             )}
@@ -325,7 +341,7 @@ export function TeamsPage() {
                   </button>
                 )}
                 <span className="text-xs font-mono-tabular text-[#475569]">
-                  Synced to DB &amp; Browser
+                  {tr('Synced to DB & Browser', '已同步至数据库与浏览器')}
                 </span>
               </div>
             </div>
@@ -394,7 +410,10 @@ export function TeamsPage() {
                             </span>
                             {(isTeamA || isTeamB) && (
                               <span className="text-[11px] font-mono-tabular font-semibold text-[#D97706]">
-                                · {isTeamA ? 'Active Team A' : 'Active Team B'}
+                                ·{' '}
+                                {isTeamA
+                                  ? tr('Active Team A', '当前对阵 A 队')
+                                  : tr('Active Team B', '当前对阵 B 队')}
                               </span>
                             )}
                           </div>
@@ -418,7 +437,7 @@ export function TeamsPage() {
                               {team.primaryColor.toUpperCase()}
                             </span>
                             <span aria-hidden="true">·</span>
-                            <span>{rosterCount} Players</span>
+                            <span>{isZh ? `${rosterCount} 名选手` : `${rosterCount} Players`}</span>
                           </div>
                         </div>
                       </div>
@@ -431,7 +450,7 @@ export function TeamsPage() {
                           className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-medium text-[#0F172A] transition-colors"
                         >
                           <Pencil className="w-3.5 h-3.5" />
-                          <span>Edit</span>
+                          <span>{ui.common.edit}</span>
                         </button>
                         <button
                           type="button"
@@ -446,7 +465,7 @@ export function TeamsPage() {
                           className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-rose-100 text-xs font-medium text-slate-700 hover:text-rose-700 transition-colors"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
-                          <span>Delete</span>
+                          <span>{ui.common.delete}</span>
                         </button>
                       </div>
                     </div>
@@ -501,7 +520,7 @@ export function TeamsPage() {
                     id="team-name"
                     data-testid="team-full-name-input"
                     type="text"
-                    placeholder="Enter team full name"
+                    placeholder={tr('Enter team full name', '输入战队全称')}
                     value={teamName}
                     onValueChange={handleTeamNameChange}
                     className="w-full px-3.5 py-2 bg-[#F8FAFC] border border-slate-300 rounded-lg text-sm text-[#0F172A] focus:outline-none focus:border-[#0284C7]"
@@ -520,7 +539,7 @@ export function TeamsPage() {
                     data-testid="team-short-name-input"
                     type="text"
                     maxLength={14}
-                    placeholder="Enter short broadcast name"
+                    placeholder={tr('Enter short broadcast name', '输入直播短名称')}
                     value={teamDisplayShortName}
                     transformValue={(raw) => raw.toUpperCase()}
                     onValueChange={handleDisplayShortNameChange}
@@ -539,7 +558,7 @@ export function TeamsPage() {
                     data-testid="team-code-tag-input"
                     type="text"
                     maxLength={4}
-                    placeholder="e.g. TAG"
+                    placeholder={tr('e.g. TAG', '例如 NAVI')}
                     value={teamShort}
                     transformValue={(raw) => raw.toUpperCase()}
                     onValueChange={setTeamShort}
@@ -549,21 +568,21 @@ export function TeamsPage() {
 
                 <div>
                   <label htmlFor="team-country" className="block text-xs font-medium text-[#475569] mb-1">
-                    Country Code
+                    {tr('Country Code', '国家 / 地区代码')}
                   </label>
                   <CountrySelectorDropdown
                     id="team-country"
                     value={teamCountry}
                     onChange={setTeamCountry}
                     testIdPrefix="team-country-selector"
-                    placeholder="Select country (e.g. eu, dk, vn)"
+                    placeholder={tr('Select country (e.g. eu, dk, vn)', '选择国家或地区（如 cn, eu, dk）')}
                   />
                 </div>
               </div>
 
               <div>
                 <label htmlFor="team-hex" className="block text-xs font-medium text-[#475569] mb-1">
-                  Hex Accent Colour
+                  {tr('Hex Accent Colour', '主题强调色（HEX）')}
                 </label>
                 <div className="flex items-center gap-2">
                   <input
@@ -590,7 +609,7 @@ export function TeamsPage() {
                     htmlFor="team-logo-bg-hex"
                     className="block text-xs font-medium text-[#475569] mb-1"
                   >
-                    Logo Accent Background Tile
+                    {tr('Logo Accent Background Tile', 'Logo 衬底背景色')}
                   </label>
                   <div className="flex items-center gap-2">
                     <input
@@ -613,11 +632,19 @@ export function TeamsPage() {
 
                 <div>
                   <label className="block text-xs font-medium text-[#475569] mb-1">
-                    Logo Tint Mode
+                    {tr('Logo Tint Mode', 'Logo 着色模式')}
                   </label>
                   <div className="grid grid-cols-3 gap-1.5">
                     {LOGO_COLOR_MODE_OPTIONS.map((opt) => {
                       const active = teamLogoColorMode === opt.value;
+                      const optLabel =
+                        opt.value === 'ORIGINAL'
+                          ? ui.hudDisplay.logoOriginal
+                          : opt.value === 'MONO_WHITE'
+                          ? ui.hudDisplay.logoWhite
+                          : opt.value === 'MONO_BLACK'
+                          ? ui.hudDisplay.logoBlack
+                          : opt.shortLabel;
                       return (
                         <button
                           key={opt.value}
@@ -630,7 +657,7 @@ export function TeamsPage() {
                               : 'bg-[#F8FAFC] text-slate-700 hover:bg-slate-200 border border-slate-300'
                           }`}
                         >
-                          {opt.shortLabel}
+                          {optLabel}
                         </button>
                       );
                     })}
@@ -646,7 +673,10 @@ export function TeamsPage() {
                   setTeamLogoUrl(nextUrl);
                 }}
                 linkedName={teamShort.trim() || teamDisplayShortName.trim() || teamName.trim()}
-                helperText="Uploads & pasted SVGs are automatically converted to PNG and linked by Team Tag (e.g. NAVI.png) in uploads/images/."
+                helperText={tr(
+                  'Uploads & pasted SVGs are automatically converted to PNG and linked by Team Tag (e.g. NAVI.png) in uploads/images/.',
+                  '上传或粘贴的 SVG 会自动转换为 PNG，并按战队标签（例如 NAVI.png）关联保存到 uploads/images/。',
+                )}
                 testIdPrefix="team-logo-uploader"
                 externalWarning={teamLogoWarning}
                 onClearExternalWarning={() => setTeamLogoWarning(null)}

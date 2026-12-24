@@ -1198,10 +1198,13 @@ export interface OverlayFlags {
   hudLanguage?: string;
 }
 
+export type HudTeamOrderMode = 'TEAM_A_LEFT' | 'CT_LEFT' | 'T_LEFT';
+
 export interface MatchConfig {
   teamAId: string;
   teamBId: string;
   teamASide: TeamSide;
+  hudTeamOrder?: HudTeamOrderMode;
   seriesFormat: SeriesFormat;
   teamASeriesScore: number;
   teamBSeriesScore: number;

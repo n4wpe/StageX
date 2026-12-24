@@ -1138,7 +1138,7 @@ export function SettingsPage({
 
   const navItems: ReadonlyArray<AdminSubNavItem<SettingsSectionId>> = [
     { id: 'general', label: ui.settings.tabs.general, icon: SlidersHorizontal },
-    { id: 'hotkeys', label: 'Hotkeys', icon: Keyboard },
+    { id: 'hotkeys', label: uiLanguage === 'zh' ? '快捷键' : 'Hotkeys', icon: Keyboard },
     { id: 'observer', label: ui.settings.tabs.observer, icon: Crosshair },
     { id: 'bridge', label: ui.settings.tabs.bridge, icon: Terminal },
     { id: 'killfeed', label: ui.settings.tabs.killfeed, icon: Radio },

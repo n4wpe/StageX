@@ -141,7 +141,7 @@ export function HlaePage() {
     bridgeStatus,
     testNetconConnection,
   } = useSmartObserver();
-  const { ui } = useUiTranslation();
+  const { ui, tr } = useUiTranslation();
 
   const [activeSection, setActiveSection] = usePersistedSubTab<HlaeSectionId>(
     'hlae_v1',
@@ -1050,7 +1050,7 @@ export function HlaePage() {
       {
         id: 'setup',
         label: ui.hlae.tabs.setup,
-        badge: status?.resolved.exeExists ? 'OK' : 'Setup',
+        badge: status?.resolved.exeExists ? tr('OK', '就绪') : tr('Setup', '待配置'),
       },
       { id: 'xray', label: ui.hlae.tabs.xray, badge: xrayDraft.mode },
       {
@@ -1176,7 +1176,7 @@ export function HlaePage() {
           </h1>
           <div className="flex flex-wrap items-center gap-2 text-xs font-mono-tabular tabular-nums text-slate-500">
             <span className={status?.resolved.exeExists ? 'text-emerald-700 font-medium' : 'text-amber-700 font-medium'}>
-              {status?.resolved.exeExists ? 'HLAE Found' : 'HLAE Missing'}
+              {status?.resolved.exeExists ? tr('HLAE Found', '已检测到 HLAE') : tr('HLAE Missing', '未找到 HLAE')}
             </span>
             <span aria-hidden="true">·</span>
             <button
@@ -1195,16 +1195,16 @@ export function HlaePage() {
                   })
                   .finally(() => setIsTestingNetcon(false));
               }}
-              title="Click to test NetCon connection"
+              title={tr('Click to test NetCon connection', '点击测试 NetCon 连接')}
               className={`hover:underline cursor-pointer disabled:opacity-60 ${
                 bridgeStatus?.netconConnected ? 'text-sky-700 font-medium' : 'text-slate-500'
               }`}
             >
               {isTestingNetcon
-                ? 'Testing NetCon...'
+                ? tr('Testing NetCon...', '正在测试 NetCon...')
                 : bridgeStatus?.netconConnected
-                ? `NetCon :${bridgeStatus.netconPort ?? 2121} Live`
-                : 'NetCon Offline (Test)'}
+                ? tr(`NetCon :${bridgeStatus.netconPort ?? 2121} Live`, `NetCon :${bridgeStatus.netconPort ?? 2121} 已连接`)
+                : tr('NetCon Offline (Test)', 'NetCon 未连接（点击测试）')}
             </button>
             <span aria-hidden="true">·</span>
             <span
@@ -1218,21 +1218,21 @@ export function HlaePage() {
               }
             >
               {detectedGame === 'CSGO_LEGACY' && showCsgoUi
-                ? 'CS:GO Legacy Detected'
+                ? tr('CS:GO Legacy Detected', '已检测到 CS:GO Legacy')
                 : detectedGame === 'CS2' && showCs2Ui
-                ? 'CS2 Detected'
+                ? tr('CS2 Detected', '已检测到 CS2')
                 : !showCs2Ui
-                ? 'Game: Waiting (CS:GO Legacy)'
+                ? tr('Game: Waiting (CS:GO Legacy)', '游戏：等待连接（CS:GO Legacy）')
                 : !showCsgoUi
-                ? 'Game: Waiting (CS2)'
-                : 'Game: Waiting (Auto -> CS2)'}
+                ? tr('Game: Waiting (CS2)', '游戏：等待连接（CS2）')
+                : tr('Game: Waiting (Auto -> CS2)', '游戏：等待连接（自动 -> CS2）')}
             </span>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <label className="inline-flex items-center gap-1.5 text-xs text-slate-600">
-            <span className="font-medium whitespace-nowrap">Commands Target:</span>
+            <span className="font-medium whitespace-nowrap">{tr('Commands Target:', '指令目标：')}</span>
             <select
               data-testid="hlae-target-game-select"
               value={
@@ -1246,7 +1246,7 @@ export function HlaePage() {
               className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-[#0F172A] cursor-pointer"
             >
               <option value="AUTO">
-                Auto ({isCsgoEffective ? 'CS:GO Legacy' : 'CS2'})
+                {tr('Auto', '自动')} ({isCsgoEffective ? 'CS:GO Legacy' : 'CS2'})
               </option>
               {showCs2Ui && <option value="CS2">CS2 (AfxHookSource2)</option>}
               {showCsgoUi && <option value="CSGO_LEGACY">CS:GO Legacy (AfxHookSource)</option>}
@@ -1259,7 +1259,7 @@ export function HlaePage() {
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-[#0F172A] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Download className="w-3.5 h-3.5 text-slate-500" />
-            Export .cfg ({isCsgoEffective ? 'CS:GO' : 'CS2'})
+            {tr('Export .cfg', '导出 .cfg')} ({isCsgoEffective ? 'CS:GO' : 'CS2'})
           </button>
           <button
             type="button"
@@ -1269,7 +1269,7 @@ export function HlaePage() {
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-[#0F172A] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <RefreshCw className={`w-3.5 h-3.5 text-slate-500 ${isScanning ? 'animate-spin' : ''}`} />
-            {isScanning ? 'Scanning...' : 'Detect Paths'}
+            {isScanning ? tr('Scanning...', '扫描中...') : tr('Detect Paths', '自动检测路径')}
           </button>
           <button
             type="button"
@@ -1326,14 +1326,14 @@ export function HlaePage() {
                   data-testid="hlae-installed-version-badge"
                   className="px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-mono-tabular font-semibold"
                 >
-                  Installed: {status.resolved.installedVersion}
+                  {tr('Installed', '已安装')}: {status.resolved.installedVersion}
                 </span>
               )}
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
               <label className="inline-flex items-center gap-1.5 text-xs text-slate-600">
-                <span className="font-medium whitespace-nowrap">HLAE Version:</span>
+                <span className="font-medium whitespace-nowrap">{tr('HLAE Version:', 'HLAE 版本：')}</span>
                 <select
                   data-testid="hlae-release-select"
                   value={customTagMode ? '__CUSTOM__' : selectedReleaseTagDraft}
@@ -1341,7 +1341,7 @@ export function HlaePage() {
                   className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-mono-tabular font-semibold text-[#0F172A] cursor-pointer max-w-[260px]"
                 >
                   <option value="">
-                    Latest Official{status?.latestRelease ? ` (${status.latestRelease.tagName})` : ''}
+                    {tr('Latest Official', '最新官方版')}{status?.latestRelease ? ` (${status.latestRelease.tagName})` : ''}
                   </option>
                   {releaseOptions.map((rel) => (
                     <option key={rel.tagName} value={rel.tagName}>
@@ -1349,7 +1349,7 @@ export function HlaePage() {
                       {rel.eraLabel ? ` · ${rel.eraLabel}` : ''}
                     </option>
                   ))}
-                  <option value="__CUSTOM__">Custom GitHub Tag...</option>
+                  <option value="__CUSTOM__">{tr('Custom GitHub Tag...', '自定义 GitHub 标签...')}</option>
                 </select>
               </label>
 
@@ -1359,7 +1359,7 @@ export function HlaePage() {
                   data-testid="hlae-custom-release-tag-input"
                   value={customReleaseTagInput}
                   onChange={(e) => setCustomReleaseTagInput(e.target.value)}
-                  placeholder="e.g. v2.45.2"
+                  placeholder={tr('e.g. v2.45.2', '例如 v2.45.2')}
                   className="w-28 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-slate-50 focus:bg-white focus:border-[#0284C7] focus:outline-none text-xs font-mono-tabular"
                 />
               )}
@@ -1372,7 +1372,7 @@ export function HlaePage() {
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-[#0F172A] disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Search className="w-3.5 h-3.5 text-slate-500" />
-                {isCheckingRelease ? 'Loading...' : 'Load Releases'}
+                {isCheckingRelease ? tr('Loading...', '加载中...') : tr('Load Releases', '获取版本列表')}
               </button>
               <button
                 type="button"
@@ -1383,10 +1383,10 @@ export function HlaePage() {
               >
                 <Download className="w-3.5 h-3.5" />
                 {isInstalling
-                  ? 'Installing...'
+                  ? tr('Installing...', '安装中...')
                   : activeReleaseTagToInstall
-                  ? `Install ${activeReleaseTagToInstall}`
-                  : 'Install Latest HLAE'}
+                  ? `${tr('Install', '安装')} ${activeReleaseTagToInstall}`
+                  : tr('Install Latest HLAE', '安装最新版 HLAE')}
               </button>
             </div>
           </div>
@@ -1395,7 +1395,7 @@ export function HlaePage() {
             <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-lg bg-amber-50/70 border border-amber-200 text-xs">
               <div>
                 <span className="font-semibold text-amber-950">
-                  Target Release:{' '}
+                  {tr('Target Release:', '目标版本：')}{' '}
                   {activeReleaseTagToInstall || status.latestRelease.tagName}
                 </span>
                 <span className="text-amber-800 ml-2 font-mono-tabular">
@@ -1411,7 +1411,10 @@ export function HlaePage() {
                 </span>
               </div>
               <span className="text-[11px] text-amber-800">
-                Source: github.com/advancedfx/advancedfx ({releaseOptions.length} releases indexed)
+                {tr(
+                  `Source: github.com/advancedfx/advancedfx (${releaseOptions.length} releases indexed)`,
+                  `来源：github.com/advancedfx/advancedfx（已索引 ${releaseOptions.length} 个版本）`,
+                )}
               </span>
             </div>
           )}
@@ -1423,7 +1426,7 @@ export function HlaePage() {
             ).length > 0 && (
             <div className="space-y-1.5">
               <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                Detected Locations
+                {tr('Detected Locations', '已检测到的路径')}
               </div>
               <div className="flex flex-wrap gap-2">
                 {status.detectedInstallations
@@ -1472,17 +1475,17 @@ export function HlaePage() {
                 htmlFor="hlae-dir-input"
                 className="flex items-center justify-between text-xs font-semibold text-[#0F172A]"
               >
-                <span>HLAE Installation Folder / HLAE.exe</span>
+                <span>{tr('HLAE Installation Folder / HLAE.exe', 'HLAE 安装目录 / HLAE.exe')}</span>
                 <span className="font-mono-tabular text-[11px] font-normal text-slate-500">
                   {localVerifications.hlae?.hlaeExeFound || status?.resolved.exeExists
-                    ? 'HLAE.exe OK'
-                    : 'HLAE.exe not checked'}{' '}
+                    ? tr('HLAE.exe OK', 'HLAE.exe 就绪')
+                    : tr('HLAE.exe not checked', '未验证 HLAE.exe')}{' '}
                   ·{' '}
                   {showCs2Ui && (localVerifications.hlae?.hookSource2Found || status?.resolved.hookSource2Exists)
-                    ? 'AfxHookSource2.dll OK'
+                    ? tr('AfxHookSource2.dll OK', 'AfxHookSource2.dll 就绪')
                     : showCsgoUi && (localVerifications.hlae?.hookSource1Found || status?.resolved.hookSource1Exists)
-                    ? 'AfxHookSource.dll OK'
-                    : 'Pick PC folder'}
+                    ? tr('AfxHookSource.dll OK', 'AfxHookSource.dll 就绪')
+                    : tr('Pick PC folder', '请选择本机目录')}
                 </span>
               </label>
               <div className="flex items-center gap-2">
@@ -1502,7 +1505,7 @@ export function HlaePage() {
                   className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-[#0F172A] shrink-0 cursor-pointer"
                 >
                   <FolderOpen className="w-3.5 h-3.5 text-slate-500" />
-                  Browse
+                  {tr('Browse', '浏览')}
                 </button>
               </div>
             </div>
@@ -1513,13 +1516,13 @@ export function HlaePage() {
                   htmlFor="hlae-cs2-exe-input"
                   className="flex items-center justify-between text-xs font-semibold text-[#0F172A]"
                 >
-                  <span>CS2 Executable Path (cs2.exe)</span>
+                  <span>{tr('CS2 Executable Path (cs2.exe)', 'CS2 主程序路径（cs2.exe）')}</span>
                   <span className="font-mono-tabular text-[11px] font-normal text-slate-500">
                     {localVerifications.cs2?.cs2ExeFound
-                      ? 'cs2.exe OK (Your PC)'
+                      ? tr('cs2.exe OK (Your PC)', 'cs2.exe 就绪（本机）')
                       : status?.resolved.cs2ExeExists
-                      ? 'cs2.exe OK'
-                      : 'Browse PC folder'}
+                      ? tr('cs2.exe OK', 'cs2.exe 就绪')
+                      : tr('Browse PC folder', '浏览本机目录')}
                   </span>
                 </label>
                 <div className="flex items-center gap-2">
@@ -1539,7 +1542,7 @@ export function HlaePage() {
                     className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-[#0F172A] shrink-0 cursor-pointer"
                   >
                     <FolderOpen className="w-3.5 h-3.5 text-slate-500" />
-                    Browse
+                    {tr('Browse', '浏览')}
                   </button>
                 </div>
               </div>
@@ -1553,15 +1556,15 @@ export function HlaePage() {
                       htmlFor="hlae-csgo-exe-input"
                       className="flex items-center justify-between text-xs font-semibold text-[#0F172A]"
                     >
-                      <span>CS:GO Executable Path (csgo.exe)</span>
+                      <span>{tr('CS:GO Executable Path (csgo.exe)', 'CS:GO 主程序路径（csgo.exe）')}</span>
                       <span className="font-mono-tabular text-[11px] font-normal text-slate-500">
                         {localVerifications.csgo?.csgoExeFound
-                          ? 'csgo.exe OK (Your PC)'
+                          ? tr('csgo.exe OK (Your PC)', 'csgo.exe 就绪（本机）')
                           : status?.resolved.csgoExeExists
-                          ? 'csgo.exe OK'
-                          : 'Browse PC folder'}
+                          ? tr('csgo.exe OK', 'csgo.exe 就绪')
+                          : tr('Browse PC folder', '浏览本机目录')}
                         {localVerifications.hlae?.hookSource1Found || status?.resolved.hookSource1Exists
-                          ? ' · AfxHookSource.dll OK'
+                          ? tr(' · AfxHookSource.dll OK', ' · AfxHookSource.dll 就绪')
                           : ''}
                       </span>
                     </label>
@@ -1582,7 +1585,7 @@ export function HlaePage() {
                         className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-[#0F172A] shrink-0 cursor-pointer"
                       >
                         <FolderOpen className="w-3.5 h-3.5 text-slate-500" />
-                        Browse
+                        {tr('Browse', '浏览')}
                       </button>
                     </div>
                   </div>
@@ -1592,7 +1595,7 @@ export function HlaePage() {
                       htmlFor="hlae-csgo-build-select"
                       className="flex items-center justify-between text-xs font-semibold text-[#0F172A]"
                     >
-                      <span>CS:GO Build Era</span>
+                      <span>{tr('CS:GO Build Era', 'CS:GO 版本年代')}</span>
                       <span className="font-mono-tabular text-[11px] font-normal text-slate-500">
                         {csgoUsesCustomLoader ? '-customLoader' : '-csgoLauncher'}
                       </span>
@@ -1629,7 +1632,7 @@ export function HlaePage() {
                     onClick={() => void handleSelectReleaseTag(activeCsgoBuildProfile.recommendedHlaeTag)}
                     className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 font-semibold font-mono-tabular shrink-0 cursor-pointer"
                   >
-                    Select Recommended HLAE ({activeCsgoBuildProfile.recommendedHlaeTag})
+                    {tr('Select Recommended HLAE', '选择推荐 HLAE 版本')} ({activeCsgoBuildProfile.recommendedHlaeTag})
                   </button>
                 </div>
               </div>
@@ -1894,7 +1897,10 @@ export function HlaePage() {
               </label>
               <label
                 className="inline-flex items-center gap-1.5 cursor-pointer"
-                title="Required so Steamworks ISteamHTTP initializes and sends GSI telemetry"
+                title={tr(
+                  'Required so Steamworks ISteamHTTP initializes and sends GSI telemetry',
+                  '必须启用，用于初始化 Steamworks ISteamHTTP 并发送 GSI 遥测数据',
+                )}
               >
                 <input
                   type="checkbox"
@@ -1904,7 +1910,7 @@ export function HlaePage() {
                     setLaunchArgsDraft((prev) => ({ ...prev, steam: e.target.checked }))
                   }
                 />
-                <span className="font-medium text-[#0F172A]">-steam (Required for GSI)</span>
+                <span className="font-medium text-[#0F172A]">{tr('-steam (Required for GSI)', '-steam（GSI 必需）')}</span>
               </label>
               {showCs2Ui && (
                 <label className="inline-flex items-center gap-1.5 cursor-pointer">
@@ -1928,7 +1934,7 @@ export function HlaePage() {
                       setLaunchArgsDraft((prev) => ({ ...prev, insecure: e.target.checked }))
                     }
                   />
-                  <span>-insecure (CS:GO Demos / LAN)</span>
+                  <span>{tr('-insecure (CS:GO Demos / LAN)', '-insecure（CS:GO Demo / 局域网）')}</span>
                 </label>
               )}
               <label className="inline-flex items-center gap-1.5 cursor-pointer">
@@ -1952,7 +1958,7 @@ export function HlaePage() {
                 <span>-noGui</span>
               </label>
               <div className="inline-flex items-center gap-1.5">
-                <span className="text-slate-500">NetCon Port:</span>
+                <span className="text-slate-500">{tr('NetCon Port:', 'NetCon 端口：')}</span>
                 <input
                   type="number"
                   min={1}
@@ -1975,10 +1981,10 @@ export function HlaePage() {
                 }
                 placeholder={
                   showCs2Ui && showCsgoUi
-                    ? 'Extra CS2 / CS:GO flags (e.g. -novid -w 1920 -h 1080)'
+                    ? tr('Extra CS2 / CS:GO flags (e.g. -novid -w 1920 -h 1080)', '附加 CS2 / CS:GO 启动项（如 -novid -w 1920 -h 1080）')
                     : showCsgoUi
-                    ? 'Extra CS:GO flags (e.g. -novid -w 1920 -h 1080)'
-                    : 'Extra CS2 flags (e.g. -novid -w 1920 -h 1080)'
+                    ? tr('Extra CS:GO flags (e.g. -novid -w 1920 -h 1080)', '附加 CS:GO 启动项（如 -novid -w 1920 -h 1080）')
+                    : tr('Extra CS2 flags (e.g. -novid -w 1920 -h 1080)', '附加 CS2 启动项（如 -novid -w 1920 -h 1080）')
                 }
                 className="flex-1 min-w-[220px] px-2.5 py-1 rounded border border-slate-200 bg-slate-50 text-xs font-mono-tabular"
               />
@@ -1995,7 +2001,7 @@ export function HlaePage() {
                   hookLabel: 'AfxHookSource2.dll',
                   gsiCfg: status?.gsiConfig,
                   preview: status?.launchCommandPreview,
-                  launchLabel: 'Launch CS2 + HLAE',
+                  launchLabel: tr('Launch CS2 + HLAE', '启动 CS2 + HLAE'),
                   launchTestId: 'hlae-launch-btn',
                   syncTestId: 'hlae-sync-gsi-btn',
                   statusTestId: 'hlae-gsi-config-status',
@@ -2009,7 +2015,7 @@ export function HlaePage() {
                     : `-csgoLauncher (${activeCsgoBuildProfile.shortLabel})`,
                   gsiCfg: status?.csgoGsiConfig,
                   preview: status?.csgoLaunchCommandPreview,
-                  launchLabel: 'Launch CS:GO + HLAE',
+                  launchLabel: tr('Launch CS:GO + HLAE', '启动 CS:GO + HLAE'),
                   launchTestId: 'hlae-launch-csgo-btn',
                   syncTestId: 'hlae-sync-csgo-gsi-btn',
                   statusTestId: 'hlae-csgo-gsi-config-status',
@@ -2042,7 +2048,7 @@ export function HlaePage() {
                           className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg ${target.btnClass} text-[11px] font-semibold text-white shrink-0 disabled:opacity-50 cursor-pointer`}
                         >
                           <Rocket className="w-3.5 h-3.5" />
-                          {isThisLaunching ? 'Launching...' : target.launchLabel}
+                          {isThisLaunching ? tr('Launching...', '启动中...') : target.launchLabel}
                         </button>
                       </div>
 
@@ -2058,17 +2064,17 @@ export function HlaePage() {
                           <div className="min-w-0 flex-1 space-y-0.5">
                             <div className="font-semibold text-[11px]">
                               {!target.gsiCfg.needsSync
-                                ? 'GSI Config Ready'
+                                ? tr('GSI Config Ready', 'GSI 配置已就绪')
                                 : !target.gsiCfg.installed
-                                ? 'GSI Config Missing (gamestate_integration_stagex.cfg)'
+                                ? tr('GSI Config Missing (gamestate_integration_stagex.cfg)', '缺少 GSI 配置（gamestate_integration_stagex.cfg）')
                                 : !target.gsiCfg.uriMatchesLocal
-                                ? 'GSI Config Points to Different URI'
-                                : 'GSI Config Needs Refresh (5s Heartbeat)'}
+                                ? tr('GSI Config Points to Different URI', 'GSI 配置指向了其他地址')
+                                : tr('GSI Config Needs Refresh (5s Heartbeat)', 'GSI 配置需要更新（5 秒心跳）')}
                             </div>
                             <div className="text-[10px] font-mono-tabular opacity-85 break-all">
                               {target.gsiCfg.installed
-                                ? `URI: ${target.gsiCfg.configuredUri ?? 'unknown'} · Expected: ${target.gsiCfg.expectedUri}`
-                                : `Target: ${target.gsiCfg.expectedUri}${target.gsiCfg.cfgDir ? ` in ${target.gsiCfg.cfgDir}` : ` (set ${target.game === 'CSGO_LEGACY' ? 'csgo.exe' : 'cs2.exe'} path first)`}`}
+                                ? `URI: ${target.gsiCfg.configuredUri ?? 'unknown'} · ${tr('Expected', '目标')}: ${target.gsiCfg.expectedUri}`
+                                : `${tr('Target', '目标')}: ${target.gsiCfg.expectedUri}${target.gsiCfg.cfgDir ? ` (${target.gsiCfg.cfgDir})` : tr(` (set ${target.game === 'CSGO_LEGACY' ? 'csgo.exe' : 'cs2.exe'} path first)`, `（请先设置 ${target.game === 'CSGO_LEGACY' ? 'csgo.exe' : 'cs2.exe'} 路径）`)}`}
                             </div>
                           </div>
                           <button
@@ -2088,10 +2094,10 @@ export function HlaePage() {
                           >
                             <RefreshCw className={`w-3 h-3 ${isThisSyncing ? 'animate-spin' : ''}`} />
                             {isThisSyncing
-                              ? 'Syncing...'
+                              ? tr('Syncing...', '同步中...')
                               : target.gsiCfg.installed
-                              ? 'Sync GSI'
-                              : 'Install GSI'}
+                              ? tr('Sync GSI', '同步 GSI')
+                              : tr('Install GSI', '安装 GSI')}
                           </button>
                         </div>
                       )}
@@ -2100,7 +2106,7 @@ export function HlaePage() {
                     <div className="flex items-start gap-2 bg-slate-900 text-slate-100 rounded-lg p-2.5">
                       <Terminal className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
                       <code className="flex-1 min-w-0 text-[10px] leading-relaxed font-mono-tabular break-all">
-                        {target.preview || 'Configure HLAE & executable paths above to preview launch string'}
+                        {target.preview || tr('Configure HLAE & executable paths above to preview launch string', '请先在上方配置 HLAE 与游戏主程序路径以预览启动命令')}
                       </code>
                       <div className="flex items-center gap-1.5 shrink-0">
                         <button
@@ -2118,7 +2124,10 @@ export function HlaePage() {
                             );
                             setFeedback({
                               kind: 'ok',
-                              text: `Downloaded ${filename} — double-click it on your Windows PC to launch.`,
+                              text: tr(
+                                `Downloaded ${filename} — double-click it on your Windows PC to launch.`,
+                                `已下载 ${filename} — 在 Windows 电脑上双击即可启动。`,
+                              ),
                             });
                           }}
                           className="inline-flex items-center gap-1 px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[10px] font-semibold shrink-0 cursor-pointer"
@@ -2141,7 +2150,7 @@ export function HlaePage() {
                           ) : (
                             <Copy className="w-3 h-3" />
                           )}
-                          {isThisCopied ? 'Copied' : 'Copy'}
+                          {isThisCopied ? tr('Copied', '已复制') : tr('Copy', '复制')}
                         </button>
                       </div>
                     </div>
@@ -2162,7 +2171,7 @@ export function HlaePage() {
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-2.5">
             <h2 className="text-sm font-semibold text-[#0F172A] flex items-center gap-2">
               <Eye className="w-4 h-4 text-[#0284C7]" />
-              CT / T X-Ray Control
+              {tr('CT / T X-Ray Control', 'CT / T 透视轮廓控制')}
             </h2>
 
             <button
@@ -2173,7 +2182,7 @@ export function HlaePage() {
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#0F172A] hover:bg-slate-800 text-xs font-semibold text-white disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-              {isApplyingXray ? 'Applying...' : 'Apply X-Ray'}
+              {isApplyingXray ? tr('Applying...', '应用中...') : tr('Apply X-Ray', '应用透视设置')}
             </button>
           </div>
 
@@ -2182,9 +2191,10 @@ export function HlaePage() {
               data-testid="hlae-csgo-glow-notice"
               className="rounded-lg border border-amber-200 bg-amber-50/80 px-3.5 py-2 text-xs text-amber-900"
             >
-              <strong>CS:GO Legacy Mode (AfxHookSource):</strong> Dispatches{' '}
-              <code>spec_show_xray</code>, <code>spec_glow_silent_factor</code>, and{' '}
-              <code>mirv_fix selectedPlayerGlow</code>.
+              <strong>{tr('CS:GO Legacy Mode (AfxHookSource):', 'CS:GO Legacy 模式（AfxHookSource）：')}</strong>{' '}
+              {tr('Dispatches', '发送')}{' '}
+              <code>spec_show_xray</code>、<code>spec_glow_silent_factor</code> {tr('and', '以及')}{' '}
+              <code>mirv_fix selectedPlayerGlow</code>。
             </div>
           )}
 
@@ -2193,10 +2203,10 @@ export function HlaePage() {
           >
             {(
               [
-                { id: 'BOTH', title: 'Both Teams', sub: 'CT & T X-Ray visible', accent: 'border-sky-300 bg-sky-50/70', cs2Only: false },
-                { id: 'CT_ONLY', title: 'CT Only', sub: 'Hide Terrorist glow', accent: 'border-sky-400 bg-sky-50', cs2Only: true },
-                { id: 'T_ONLY', title: 'T Only', sub: 'Hide CT glow', accent: 'border-amber-400 bg-amber-50', cs2Only: true },
-                { id: 'OFF', title: 'X-Ray Off', sub: 'spec_show_xray 0', accent: 'border-slate-300 bg-slate-100', cs2Only: false },
+                { id: 'BOTH', title: tr('Both Teams', '双方透视'), sub: tr('CT & T X-Ray visible', '显示 CT 与 T 透视轮廓'), accent: 'border-sky-300 bg-sky-50/70', cs2Only: false },
+                { id: 'CT_ONLY', title: tr('CT Only', '仅显示 CT'), sub: tr('Hide Terrorist glow', '隐藏 T 方透视轮廓'), accent: 'border-sky-400 bg-sky-50', cs2Only: true },
+                { id: 'T_ONLY', title: tr('T Only', '仅显示 T'), sub: tr('Hide CT glow', '隐藏 CT 方透视轮廓'), accent: 'border-amber-400 bg-amber-50', cs2Only: true },
+                { id: 'OFF', title: tr('X-Ray Off', '关闭透视'), sub: 'spec_show_xray 0', accent: 'border-slate-300 bg-slate-100', cs2Only: false },
               ] as const
             )
               .filter((opt) => showCs2Ui || !opt.cs2Only)
@@ -2220,7 +2230,7 @@ export function HlaePage() {
                 >
                   <div className="text-xs font-bold text-[#0F172A]">{opt.title}</div>
                   <div className="text-[11px] text-slate-500 mt-0.5">
-                    {disabled ? 'CS2 only (mirv_colors glow)' : opt.sub}
+                    {disabled ? tr('CS2 only (mirv_colors glow)', '仅限 CS2（mirv_colors glow）') : opt.sub}
                   </div>
                 </button>
               );
@@ -2252,14 +2262,14 @@ export function HlaePage() {
                   }
                 />
                 <span>
-                  Override CT / T X-Ray Glow RGBA Colors (`mirv_colors glow`
-                  {isCsgoEffective ? ' — CS2 only' : ''})
+                  {tr('Override CT / T X-Ray Glow RGBA Colors', '自定义 CT / T 透视轮廓 RGBA 颜色')} (`mirv_colors glow`
+                  {isCsgoEffective ? tr(' — CS2 only', ' — 仅限 CS2') : ''})
                 </span>
               </label>
 
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1.5">
-                  <div className="text-[11px] font-semibold text-sky-700">CT Glow Color</div>
+                  <div className="text-[11px] font-semibold text-sky-700">{tr('CT Glow Color', 'CT 轮廓颜色')}</div>
                   <div className="flex items-center gap-2">
                     <input
                       type="color"
@@ -2275,7 +2285,7 @@ export function HlaePage() {
                     />
                     <div className="flex-1">
                       <div className="flex justify-between text-[10px] font-mono-tabular text-slate-500">
-                        <span>Alpha</span>
+                        <span>{tr('Alpha', '透明度')}</span>
                         <span>{xrayDraft.ctColor.a}</span>
                       </div>
                       <input
@@ -2297,7 +2307,7 @@ export function HlaePage() {
                 </div>
 
                 <div className="space-y-1.5">
-                  <div className="text-[11px] font-semibold text-amber-700">T Glow Color</div>
+                  <div className="text-[11px] font-semibold text-amber-700">{tr('T Glow Color', 'T 轮廓颜色')}</div>
                   <div className="flex items-center gap-2">
                     <input
                       type="color"
@@ -2313,7 +2323,7 @@ export function HlaePage() {
                     />
                     <div className="flex-1">
                       <div className="flex justify-between text-[10px] font-mono-tabular text-slate-500">
-                        <span>Alpha</span>
+                        <span>{tr('Alpha', '透明度')}</span>
                         <span>{xrayDraft.tColor.a}</span>
                       </div>
                       <input
@@ -2341,7 +2351,7 @@ export function HlaePage() {
             <div className="border border-slate-200 rounded-lg p-4 space-y-3">
               <div className="space-y-1">
                 <label className="text-xs font-semibold text-[#0F172A] block">
-                  Spectated Player Glow (`mirv_fix selectedPlayerGlow`)
+                  {tr('Spectated Player Glow', '当前观战选手发光')} (`mirv_fix selectedPlayerGlow`)
                 </label>
                 <select
                   value={xrayDraft.selectedPlayerGlow}
@@ -2353,16 +2363,16 @@ export function HlaePage() {
                   }
                   className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs text-[#0F172A]"
                 >
-                  <option value={0}>0 — Default {effectiveGameLabel} behavior</option>
-                  <option value={1}>1 — Hide glow on currently spectated player</option>
-                  <option value={2}>2 — Force glow on currently spectated player</option>
+                  <option value={0}>{tr(`0 — Default ${effectiveGameLabel} behavior`, `0 — 默认 ${effectiveGameLabel} 行为`)}</option>
+                  <option value={1}>{tr('1 — Hide glow on currently spectated player', '1 — 隐藏当前观战选手的发光轮廓')}</option>
+                  <option value={2}>{tr('2 — Force glow on currently spectated player', '2 — 强制显示当前观战选手的发光轮廓')}</option>
                 </select>
               </div>
 
               <div className="space-y-1">
                 <div className="flex justify-between text-xs">
                   <span className="font-semibold text-[#0F172A]">
-                    Silent Player Glow Factor (`spec_glow_silent_factor`)
+                    {tr('Silent Player Glow Factor', '静步选手轮廓亮度')} (`spec_glow_silent_factor`)
                   </span>
                   <span className="font-mono-tabular font-semibold text-slate-600">
                     {xrayDraft.silentFactor.toFixed(2)}
@@ -2400,7 +2410,7 @@ export function HlaePage() {
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-200 bg-white hover:bg-slate-100 text-[11px] font-semibold shrink-0 cursor-pointer"
             >
               {copiedXray ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-              {copiedXray ? 'Copied' : 'Copy'}
+              {copiedXray ? tr('Copied', '已复制') : tr('Copy', '复制')}
             </button>
           </div>
         </section>
@@ -2415,7 +2425,7 @@ export function HlaePage() {
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-2.5">
             <h2 className="text-sm font-semibold text-[#0F172A] flex items-center gap-2">
               <UserCheck className="w-4 h-4 text-emerald-600" />
-              Player Name Overrides
+              {tr('Player Name Overrides', '游戏内选手名称替换')}
             </h2>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -2426,7 +2436,7 @@ export function HlaePage() {
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-[#0F172A] cursor-pointer"
               >
                 <Users className="w-3.5 h-3.5 text-slate-500" />
-                Sync Roster Aliases
+                {tr('Sync Roster Aliases', '同步名单别名')}
               </button>
               <button
                 type="button"
@@ -2435,7 +2445,7 @@ export function HlaePage() {
                 onClick={() => void handleResetGameNames()}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-rose-50 hover:text-rose-700 text-xs font-semibold text-slate-600 cursor-pointer"
               >
-                Clear In-Game
+                {tr('Clear In-Game', '清除游戏内替换')}
               </button>
               <button
                 type="button"
@@ -2445,7 +2455,7 @@ export function HlaePage() {
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#0F172A] hover:bg-slate-800 text-xs font-semibold text-white disabled:opacity-50 cursor-pointer"
               >
                 <Play className="w-3.5 h-3.5" />
-                {isApplyingNames ? 'Applying...' : 'Apply Name Overrides'}
+                {isApplyingNames ? tr('Applying...', '应用中...') : tr('Apply Name Overrides', '应用名称替换')}
               </button>
             </div>
           </div>
@@ -2469,14 +2479,14 @@ export function HlaePage() {
               data-testid="hlae-name-id-input"
               value={newOverrideId}
               onChange={(e) => setNewOverrideId(e.target.value)}
-              placeholder={newOverrideMatchBy === 'xuid' ? '76561198...' : 'User ID (e.g. 2)'}
+              placeholder={newOverrideMatchBy === 'xuid' ? '76561198...' : tr('User ID (e.g. 2)', '用户 ID（如 2）')}
               className="md:col-span-3 px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 text-xs font-mono-tabular"
             />
             <input
               type="text"
               value={newOverrideOrigName}
               onChange={(e) => setNewOverrideOrigName(e.target.value)}
-              placeholder="Original name (note)"
+              placeholder={tr('Original name (note)', '原游戏名（备注）')}
               className="md:col-span-3 px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 text-xs"
             />
             <input
@@ -2484,7 +2494,7 @@ export function HlaePage() {
               data-testid="hlae-name-override-input"
               value={newOverrideNewName}
               onChange={(e) => setNewOverrideNewName(e.target.value)}
-              placeholder="New broadcast name"
+              placeholder={tr('New broadcast name', '直播显示新名称')}
               className="md:col-span-3 px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 text-xs"
             />
             <button
@@ -2494,26 +2504,28 @@ export function HlaePage() {
               className="md:col-span-1 inline-flex items-center justify-center gap-1 px-3 py-2 rounded-lg bg-[#D97706] hover:bg-amber-600 text-xs font-semibold text-white cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
-              Add
+              {tr('Add', '添加')}
             </button>
           </div>
 
           {nameOverrides.length === 0 ? (
             <div className="rounded-lg border border-dashed border-slate-200 p-6 text-center text-xs text-slate-500">
-              No player name overrides yet. Click <strong>Sync Roster Aliases</strong> to pull
-              SteamID64s from the live match or add a player above.
+              {tr(
+                'No player name overrides yet. Click Sync Roster Aliases to pull SteamID64s from the live match or add a player above.',
+                '暂无名称替换规则。点击「同步名单别名」从当前比赛拉取 SteamID64，或在上方手动添加。',
+              )}
             </div>
           ) : (
             <div className="overflow-x-auto border border-slate-200 rounded-lg">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 font-semibold">
-                    <th className="py-2 px-3 w-10">On</th>
-                    <th className="py-2 px-3">Match</th>
-                    <th className="py-2 px-3">Identifier</th>
-                    <th className="py-2 px-3">In-Game / Note</th>
-                    <th className="py-2 px-3">Override Name</th>
-                    <th className="py-2 px-3 w-12 text-right">Del</th>
+                    <th className="py-2 px-3 w-10">{tr('On', '启用')}</th>
+                    <th className="py-2 px-3">{tr('Match', '匹配方式')}</th>
+                    <th className="py-2 px-3">{tr('Identifier', '标识符')}</th>
+                    <th className="py-2 px-3">{tr('In-Game / Note', '游戏名 / 备注')}</th>
+                    <th className="py-2 px-3">{tr('Override Name', '替换名称')}</th>
+                    <th className="py-2 px-3 w-12 text-right">{tr('Del', '删除')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -2596,14 +2608,14 @@ export function HlaePage() {
                     const idx = nextCopyNameIndex % previewNameCommands.length;
                     const cmd = previewNameCommands[idx];
                     await navigator.clipboard.writeText(cmd);
-                    setLastCopiedStepLabel(`Copied ${idx + 1}/${previewNameCommands.length}`);
+                    setLastCopiedStepLabel(`${tr('Copied', '已复制')} ${idx + 1}/${previewNameCommands.length}`);
                     setNextCopyNameIndex((idx + 1) % previewNameCommands.length);
                     setTimeout(() => setLastCopiedStepLabel(null), 1800);
                   }}
                   className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-amber-300 bg-amber-50 hover:bg-amber-100 text-[#92400E] text-[11px] font-semibold cursor-pointer tabular-nums"
                 >
                   {lastCopiedStepLabel ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-                  {lastCopiedStepLabel || `Copy 1-by-1 (${(nextCopyNameIndex % previewNameCommands.length) + 1}/${previewNameCommands.length})`}
+                  {lastCopiedStepLabel || `${tr('Copy 1-by-1', '逐条复制')} (${(nextCopyNameIndex % previewNameCommands.length) + 1}/${previewNameCommands.length})`}
                 </button>
               )}
               <button
@@ -2616,7 +2628,7 @@ export function HlaePage() {
                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-200 bg-white hover:bg-slate-100 text-[11px] font-semibold shrink-0 cursor-pointer"
               >
                 {copiedNames ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-                {copiedNames ? 'Copied' : 'Copy Lines'}
+                {copiedNames ? tr('Copied', '已复制') : tr('Copy Lines', '复制全部')}
               </button>
             </div>
           </div>
@@ -2632,7 +2644,7 @@ export function HlaePage() {
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-2.5">
             <h2 className="text-sm font-semibold text-[#0F172A] flex items-center gap-2">
               <Camera className="w-4 h-4 text-teal-600" />
-              Campath Studio
+              {tr('Campath Studio', '运镜路径工作室（Campath）')}
             </h2>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -2649,7 +2661,7 @@ export function HlaePage() {
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-xs font-semibold text-white cursor-pointer"
               >
                 <Camera className="w-3.5 h-3.5" />
-                Capture Live Cam (`add`)
+                {tr('Capture Live Cam (`add`)', '采集当前镜头（add）')}
               </button>
               <button
                 type="button"
@@ -2662,7 +2674,7 @@ export function HlaePage() {
                 }
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-rose-50 hover:text-rose-700 text-xs font-semibold text-slate-600 cursor-pointer"
               >
-                Clear {effectiveGameLabel} Path
+                {tr(`Clear ${effectiveGameLabel} Path`, `清空 ${effectiveGameLabel} 路径`)}
               </button>
               <button
                 type="button"
@@ -2672,7 +2684,7 @@ export function HlaePage() {
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#0F172A] hover:bg-slate-800 text-xs font-semibold text-white disabled:opacity-40 cursor-pointer"
               >
                 <Play className="w-3.5 h-3.5" />
-                Save &amp; Load in {effectiveGameLabel}
+                {tr(`Save & Load in ${effectiveGameLabel}`, `保存并加载到 ${effectiveGameLabel}`)}
               </button>
             </div>
           </div>
@@ -2693,7 +2705,7 @@ export function HlaePage() {
                     );
                   }}
                 />
-                <span>Playback Enabled (`mirv_campath enabled`)</span>
+                <span>{tr('Playback Enabled (`mirv_campath enabled`)', '启用路径播放（mirv_campath enabled）')}</span>
               </label>
               <label className="inline-flex items-center gap-2 cursor-pointer">
                 <input
@@ -2708,7 +2720,7 @@ export function HlaePage() {
                     );
                   }}
                 />
-                <span>Draw Path (`draw enabled`)</span>
+                <span>{tr('Draw Path (`draw enabled`)', '绘制路径线（draw enabled）')}</span>
               </label>
               <label className="inline-flex items-center gap-2 cursor-pointer">
                 <input
@@ -2723,7 +2735,7 @@ export function HlaePage() {
                     );
                   }}
                 />
-                <span>Draw Keyframes</span>
+                <span>{tr('Draw Keyframes', '绘制关键帧')}</span>
               </label>
             </div>
 
@@ -2743,7 +2755,7 @@ export function HlaePage() {
                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-200 bg-white hover:bg-slate-100 text-xs font-semibold cursor-pointer"
               >
                 <Upload className="w-3.5 h-3.5 text-slate-500" />
-                Import XML
+                {tr('Import XML', '导入 XML')}
               </button>
               <button
                 type="button"
@@ -2752,7 +2764,7 @@ export function HlaePage() {
                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-200 bg-white hover:bg-slate-100 text-xs font-semibold disabled:opacity-40 cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5 text-slate-500" />
-                Export XML
+                {tr('Export XML', '导出 XML')}
               </button>
             </div>
           </div>
@@ -2775,14 +2787,14 @@ export function HlaePage() {
               />
               <div className="flex items-center justify-between gap-2 text-xs">
                 <span className="font-semibold text-[#0F172A]">
-                  Paste or Upload HLAE Campath XML
+                  {tr('Paste or Upload HLAE Campath XML', '粘贴或上传 HLAE Campath XML')}
                 </span>
                 <button
                   type="button"
                   onClick={() => xmlFileInputRef.current?.click()}
                   className="px-2.5 py-1 rounded border border-slate-200 bg-white hover:bg-slate-50 font-semibold cursor-pointer"
                 >
-                  Choose .xml File
+                  {tr('Choose .xml File', '选择 .xml 文件')}
                 </button>
               </div>
               <textarea
@@ -2798,14 +2810,14 @@ export function HlaePage() {
                   onClick={() => setXmlImportOpen(false)}
                   className="px-3 py-1.5 rounded border border-slate-200 bg-white text-xs cursor-pointer"
                 >
-                  Cancel
+                  {tr('Cancel', '取消')}
                 </button>
                 <button
                   type="button"
                   onClick={() => void handleImportXmlSubmit(xmlImportText)}
                   className="px-3 py-1.5 rounded bg-[#0F172A] text-white text-xs font-semibold cursor-pointer"
                 >
-                  Parse &amp; Load Keyframes
+                  {tr('Parse & Load Keyframes', '解析并加载关键帧')}
                 </button>
               </div>
             </div>
@@ -2817,7 +2829,10 @@ export function HlaePage() {
               type="text"
               value={quickCoordsInput}
               onChange={(e) => setQuickCoordsInput(e.target.value)}
-              placeholder='Optional CS2 `getpos` or "x y z pitch yaw" to seed keyframe (leave empty to duplicate/increment)'
+              placeholder={tr(
+                'Optional CS2 `getpos` or "x y z pitch yaw" to seed keyframe (leave empty to duplicate/increment)',
+                '可选：粘贴 CS2 `getpos` 或 "x y z pitch yaw" 坐标（留空则复制上一帧并递增）',
+              )}
               className="flex-1 min-w-[260px] px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 text-xs font-mono-tabular"
             />
             <button
@@ -2827,14 +2842,16 @@ export function HlaePage() {
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#D97706] hover:bg-amber-600 text-xs font-semibold text-white cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
-              Add Keyframe
+              {tr('Add Keyframe', '添加关键帧')}
             </button>
           </div>
 
           {campathDraft.keyframes.length === 0 ? (
             <div className="rounded-lg border border-dashed border-slate-200 p-6 text-center text-xs text-slate-500">
-              No keyframes in XML builder yet. Click <strong>Add Keyframe</strong>, paste a CS2{' '}
-              <code>getpos</code> string, or import an existing <code>campath.xml</code>.
+              {tr(
+                'No keyframes in XML builder yet. Click Add Keyframe, paste a CS2 getpos string, or import an existing campath.xml.',
+                '暂无关键帧。点击「添加关键帧」、粘贴 CS2 getpos 坐标，或导入现有的 campath.xml。',
+              )}
             </div>
           ) : (
             <div className="overflow-x-auto border border-slate-200 rounded-lg">
@@ -2842,15 +2859,15 @@ export function HlaePage() {
                 <thead>
                   <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 font-semibold">
                     <th className="py-2 px-2.5">#</th>
-                    <th className="py-2 px-2.5">Time (s)</th>
+                    <th className="py-2 px-2.5">{tr('Time (s)', '时间 (秒)')}</th>
                     <th className="py-2 px-2.5">X</th>
                     <th className="py-2 px-2.5">Y</th>
                     <th className="py-2 px-2.5">Z</th>
-                    <th className="py-2 px-2.5">Pitch (rx)</th>
-                    <th className="py-2 px-2.5">Yaw (ry)</th>
-                    <th className="py-2 px-2.5">Roll (rz)</th>
+                    <th className="py-2 px-2.5">{tr('Pitch (rx)', '俯仰 (rx)')}</th>
+                    <th className="py-2 px-2.5">{tr('Yaw (ry)', '偏航 (ry)')}</th>
+                    <th className="py-2 px-2.5">{tr('Roll (rz)', '翻滚 (rz)')}</th>
                     <th className="py-2 px-2.5">FOV</th>
-                    <th className="py-2 px-2.5 text-right">Actions</th>
+                    <th className="py-2 px-2.5 text-right">{tr('Actions', '操作')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 font-mono-tabular tabular-nums">
@@ -2890,10 +2907,10 @@ export function HlaePage() {
                                 `Previewing keyframe #${idx + 1} in ${effectiveGameLabel}.`,
                               )
                             }
-                            title={`Jump ${effectiveGameLabel} camera to this keyframe`}
+                            title={tr(`Jump ${effectiveGameLabel} camera to this keyframe`, `将 ${effectiveGameLabel} 镜头跳转到此关键帧`)}
                             className="px-2 py-1 mr-1 rounded border border-slate-200 bg-white hover:bg-slate-100 text-[11px] font-sans font-semibold cursor-pointer"
                           >
-                            Preview
+                            {tr('Preview', '预览')}
                           </button>
                           <button
                             type="button"
