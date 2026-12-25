@@ -10,18 +10,18 @@
   !include "nsDialogs.nsh"
   !include "WinMessages.nsh"
 
-  !macro customHeader
-    Var StageX_ExistingInstall
-    Var StageX_ExistingDir
-    Var StageX_ExistingVersion
-    Var StageX_ExistingScope
-    Var StageX_IsZh
-    Var StageX_UpdateDialog
-    Var StageX_UpdateHeader
-    Var StageX_UpdateInfo
-    Var StageX_UpdateNote
-    Var StageX_VersionLine
-  !macroend
+  ; Declare globals at top level (before installer.nsi includes assistedInstaller.nsh,
+  ; which expands customWelcomePage and customInstallMode before customHeader runs).
+  Var StageX_ExistingInstall
+  Var StageX_ExistingDir
+  Var StageX_ExistingVersion
+  Var StageX_ExistingScope
+  Var StageX_IsZh
+  Var StageX_UpdateDialog
+  Var StageX_UpdateHeader
+  Var StageX_UpdateInfo
+  Var StageX_UpdateNote
+  Var StageX_VersionLine
 
   !macro STAGEX_CHECK_EXISTING_DIR _DIR _REG_ROOT
     ${If} $StageX_ExistingInstall != "1"
