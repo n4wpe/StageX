@@ -826,7 +826,7 @@ export class StageXDatabase {
           additionalIds.length > 0 ? JSON.stringify(additionalIds) : null,
           p.alias,
           p.realName,
-          p.teamId,
+          p.teamId ?? '',
           persistedCountry,
           p.avatarUrl && !/^blob:/i.test(p.avatarUrl.trim()) ? p.avatarUrl.trim() : '',
           'auto',

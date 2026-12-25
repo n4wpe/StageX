@@ -40,7 +40,8 @@ export const FOCUSED_AVATAR_HEIGHT_PX = 185;
 export const FOCUSED_AVATAR_BORDER_PX = 5;
 export const FOCUSED_CARD_BOTTOM_MARGIN_PX = 11;
 
-const HP_GHOST_TRANSITION = `transform 320ms ${HUD_CUBIC_OUT} 450ms`;
+const HP_GHOST_HOLD_MS = 1000;
+const HP_GHOST_TRANSITION = `transform 320ms ${HUD_CUBIC_OUT} ${HP_GHOST_HOLD_MS}ms`;
 
 const ZERO_METRIC_TRIM_STYLE: React.CSSProperties = {
   lineHeight: 1,

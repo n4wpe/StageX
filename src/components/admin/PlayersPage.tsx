@@ -100,7 +100,7 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
   const [altSteamIdInput, setAltSteamIdInput] = useState('');
   const [alias, setAlias] = useState('');
   const [realName, setRealName] = useState('');
-  const [playerTeamId, setPlayerTeamId] = useState(teams[0]?.id ?? '');
+  const [playerTeamId, setPlayerTeamId] = useState('');
   const [role, setRole] = useState<PlayerMetadata['role']>(DEFAULT_PLAYER_ROLE);
   const [tSubrole, setTSubrole] = useState<PlayerTSideSubrole | ''>('');
   const [ctSubrole, setCtSubrole] = useState<PlayerCtSideSubrole | ''>('');
@@ -327,7 +327,11 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
   const filteredPlayers = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return players.filter((p) => {
-      if (teamFilter !== 'ALL' && p.teamId !== teamFilter) return false;
+      if (teamFilter === 'UNASSIGNED') {
+        if (p.teamId && teamMap.has(p.teamId)) return false;
+      } else if (teamFilter !== 'ALL' && p.teamId !== teamFilter) {
+        return false;
+      }
       if (!q) return true;
       return (
         p.alias.toLowerCase().includes(q) ||
@@ -339,7 +343,7 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
         (p.ctSubrole ?? '').toLowerCase().includes(q)
       );
     });
-  }, [players, searchQuery, teamFilter]);
+  }, [players, searchQuery, teamFilter, teamMap]);
 
   const resetForm = () => {
     setEditingSteamId(null);
@@ -348,7 +352,7 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
     setAltSteamIdInput('');
     setAlias('');
     setRealName('');
-    setPlayerTeamId(teams[0]?.id ?? '');
+    setPlayerTeamId('');
     setRole(DEFAULT_PLAYER_ROLE);
     setTSubrole('');
     setCtSubrole('');
@@ -370,7 +374,7 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
     setAltSteamIdInput('');
     setAlias(player.alias);
     setRealName(player.realName);
-    setPlayerTeamId(player.teamId);
+    setPlayerTeamId(player.teamId && teamMap.has(player.teamId) ? player.teamId : '');
     setRole(normalizeRoleForEditor(player.role));
     setTSubrole(player.tSubrole ?? '');
     setCtSubrole(player.ctSubrole ?? '');
@@ -943,7 +947,7 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
             : {}),
           alias: cleanAlias,
           realName: realName.trim() || cleanAlias,
-          teamId: playerTeamId || teams[0]?.id || '',
+          teamId: playerTeamId.trim(),
           role,
           ...(tSubrole ? { tSubrole } : {}),
           ...(ctSubrole ? { ctSubrole } : {}),
@@ -1163,6 +1167,7 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
                   className="px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs text-[#0F172A]"
                 >
                   <option value="ALL">{tr('All Teams', '全部战队')}</option>
+                  <option value="UNASSIGNED">{tr('No Team', '无战队')}</option>
                   {teams.map((t) => (
                     <option key={t.id} value={t.id}>
                       {t.shortName} · {t.name}
@@ -1601,7 +1606,7 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
                       <option value="">{tr('Unassigned (No Teams Registered)', '未分配（暂无已登记战队）')}</option>
                     ) : (
                       <>
-                        <option value="">{tr('Unassigned', '未分配')}</option>
+                        <option value="">{tr('No Team', '无战队')}</option>
                         {teams.map((t) => (
                           <option key={t.id} value={t.id}>
                             {t.name} ({t.shortName})

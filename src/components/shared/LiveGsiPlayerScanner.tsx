@@ -31,7 +31,7 @@ export function LiveGsiPlayerScanner() {
     upsertPlayer,
     upsertPlayersBatch,
   } = useStageX();
-  const { ui } = useUiTranslation();
+  const { ui, tr } = useUiTranslation();
 
   const [teamOverrides, setTeamOverrides] = useState<Record<string, string>>({});
   const [copiedSteamId, setCopiedSteamId] = useState<string | null>(null);
@@ -284,7 +284,7 @@ export function LiveGsiPlayerScanner() {
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
                     <span className="text-xs text-slate-700 font-mono-tabular">
                       {registered.alias}
-                      {registeredTeam ? ` · ${registeredTeam.shortName}` : ' · Unassigned'}
+                      {registeredTeam ? ` · ${registeredTeam.shortName}` : ` · ${tr('No Team', '无战队')}`}
                     </span>
                     {matchMethod === 'NAME_MATCH' && /^\d{17}$/.test(lp.steamId64) && (
                       <button
@@ -335,7 +335,7 @@ export function LiveGsiPlayerScanner() {
                       }
                       className="px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs text-[#0F172A] focus:outline-none focus:border-[#0284C7]"
                     >
-                      <option value="">Unassigned</option>
+                      <option value="">{tr('No Team', '无战队')}</option>
                       {teams.map((t) => (
                         <option key={t.id} value={t.id}>
                           {t.shortName} · {t.name}

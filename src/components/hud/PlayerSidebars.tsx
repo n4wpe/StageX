@@ -241,7 +241,8 @@ export interface SidePlayerBarProps {
 }
 
 const DEFAULT_ELIMINATION_DURATION_MS = 480;
-const HP_GHOST_TRANSITION = `transform 320ms ${HUD_CUBIC_OUT} 450ms`;
+const HP_GHOST_HOLD_MS = 1000;
+const HP_GHOST_TRANSITION = `transform 320ms ${HUD_CUBIC_OUT} ${HP_GHOST_HOLD_MS}ms`;
 
 const ZERO_METRIC_TRIM_STYLE: React.CSSProperties = {
   lineHeight: 1,
