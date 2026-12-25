@@ -1332,10 +1332,7 @@ export function composeDynamicScene(params: {
       b.type === 'percentage_comparison' ||
       b.type === 'trophy_counter' ||
       b.type === 'metric_comparison' ||
-      b.type === 'hero_stat' ||
-      b.type === 'major_trophies' ||
-      b.type === 'events_attended' ||
-      b.type === 'accolades',
+      b.type === 'hero_stat',
   );
 
   if (!hasPrimaryGraphicBlock) {

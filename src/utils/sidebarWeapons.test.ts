@@ -170,13 +170,13 @@ test('resolveTeamUtilityHeaderTotals combines molotov and incgrenade into side-n
   ]);
 });
 
-test('buildHudBackgroundStyle returns #121722 obsidian fallback or 100% 100% custom PNG layer', () => {
+test('buildHudBackgroundStyle returns #000000 pitch black default fallback or 100% 100% custom PNG layer', () => {
   assert.deepEqual(buildHudBackgroundStyle(null), {
     backgroundColor: HUD_BG_FALLBACK_COLOR,
   });
 
   assert.deepEqual(buildHudBackgroundStyle('/bghud/focused-player-bg.png'), {
-    backgroundColor: '#121722',
+    backgroundColor: '#000000',
     backgroundImage: 'url("/bghud/focused-player-bg.png")',
     backgroundSize: '100% 100%',
     backgroundRepeat: 'no-repeat',

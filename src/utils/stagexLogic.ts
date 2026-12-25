@@ -92,6 +92,7 @@ import {
   normalizeForfeitWinner,
   normalizeMusicCategories,
   resolveEffectiveMusicCategories,
+  resolveMasterHudBgUrlWithDefaultMigration,
   resolveOnFireChromaKeyWithBuiltinUpgrade,
   sanitizeFixturesSceneConfig,
   sanitizeOverlayFlags,
@@ -3993,6 +3994,7 @@ export function mergeIncomingBranding(
   if (!shouldAcceptIncomingBrollState(prev, remote)) {
     return {
       ...remote,
+      masterHudBgUrl: resolveMasterHudBgUrlWithDefaultMigration(remote.masterHudBgUrl),
       sponsorLogoUrl: resolvedPrimaryLogo,
       sponsorLogos: cleanSponsorLogos,
       sponsorRotationIntervalMs: normalizeSponsorRotationIntervalMs(remote.sponsorRotationIntervalMs),
@@ -4139,6 +4141,7 @@ export function mergeIncomingBranding(
       ),
       true,
     ),
+    masterHudBgUrl: resolveMasterHudBgUrlWithDefaultMigration(remote.masterHudBgUrl),
     hudTheme: normalizeHudThemeConfig(remote.hudTheme),
     hudFonts: normalizeHudFontsConfig(remote.hudFonts),
   };

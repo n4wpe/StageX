@@ -53,6 +53,7 @@ export function uploadDemoFileToParser(
     telemetryStep?: number;
     includeTelemetry?: boolean;
     syncSmartObserver?: boolean;
+    persistReport?: boolean;
     onUploadProgress?: (pct: number) => void;
   },
 ): Promise<DemoParserApiResponse> {
@@ -104,6 +105,9 @@ export function uploadDemoFileToParser(
     formData.append('telemetryStep', String(options?.telemetryStep ?? 16));
     formData.append('includeTelemetry', String(options?.includeTelemetry ?? true));
     formData.append('syncSmartObserver', String(options?.syncSmartObserver ?? true));
+    if (options?.persistReport !== undefined) {
+      formData.append('persistReport', String(options.persistReport));
+    }
     xhr.send(formData);
   });
 }
@@ -116,6 +120,7 @@ export async function parseLocalDemoPath(
     telemetryStep?: number;
     includeTelemetry?: boolean;
     syncSmartObserver?: boolean;
+    persistReport?: boolean;
   },
 ): Promise<DemoParserApiResponse> {
   const origin = resolveCommandApiOrigin(options?.endpointUrl);
@@ -128,6 +133,7 @@ export async function parseLocalDemoPath(
         telemetryStep: options?.telemetryStep ?? 16,
         includeTelemetry: options?.includeTelemetry ?? true,
         syncSmartObserver: options?.syncSmartObserver ?? true,
+        ...(options?.persistReport !== undefined ? { persistReport: options.persistReport } : {}),
       }),
     });
     const data = (await res.json().catch(() => null)) as DemoParserApiResponse | null;

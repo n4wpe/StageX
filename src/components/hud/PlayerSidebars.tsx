@@ -641,19 +641,39 @@ export const SidePlayerBar = React.memo(function SidePlayerBar({
             isLeft ? 'flex-row' : 'flex-row-reverse'
           }`}
         >
-        {/* Single Constant-Opacity Dark Surface Layer (never cross-fades or dips in opacity during alive <-> dead transitions) */}
+        {/* Split Dark Surface Layer: Avatar tile stays 100% opacity; Dead card body (excluding avatar) drops to 85% opacity while all text above remains 100% opaque */}
         <div
-          data-testid={`player-${player.isAlive ? 'alive' : 'dead'}-bg-${player.steamId64}`}
           aria-hidden="true"
           style={{
-            backgroundColor: hudTheme.cardSurfaceColor,
             position: 'absolute',
             inset: 0,
             zIndex: 0,
-            opacity: hudTheme.sidebarsBgOpacity / 100,
           }}
-          className="pointer-events-none z-0"
-        />
+          className={`pointer-events-none flex h-full w-full ${
+            isLeft ? 'flex-row' : 'flex-row-reverse'
+          }`}
+        >
+          <div
+            data-testid={`player-avatar-bg-${player.steamId64}`}
+            style={{
+              width: `${avatarWidthPx}px`,
+              height: '100%',
+              flexShrink: 0,
+              backgroundColor: hudTheme.cardSurfaceColor,
+              opacity: hudTheme.sidebarsBgOpacity / 100,
+            }}
+          />
+          <div
+            data-testid={`player-${player.isAlive ? 'alive' : 'dead'}-bg-${player.steamId64}`}
+            style={{
+              flex: 1,
+              height: '100%',
+              backgroundColor: hudTheme.cardSurfaceColor,
+              opacity: (player.isAlive ? 1 : 0.85) * (hudTheme.sidebarsBgOpacity / 100),
+              transition: `opacity ${eliminationCurve}`,
+            }}
+          />
+        </div>
 
         {/* Alive-Only Chroma-Keyed Fire (Molly/Incen) / Smoke Status VFX directly in front of the dark backdrop (0.6 opacity, smooth GPU entrance & exit) */}
         <SidebarStatusVfxChannel

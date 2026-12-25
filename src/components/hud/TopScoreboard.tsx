@@ -2374,7 +2374,6 @@ export const TopScoreboard: React.FC<TopScoreboardProps> = ({
   const scoreboardOpacity = hudTheme.scoreboardBgOpacity / 100;
 
   const eyebrowBg = useHudWindowBackground({
-    candidates: ['/bghud/tourney-match-bg.png'],
     fallbackColor: hudTheme.panelSurfaceColor,
     masterHudBgUrl,
     watchDeps: [isWingExpanded, effectiveHudHidden, hideEyebrowHeader],
@@ -2382,19 +2381,19 @@ export const TopScoreboard: React.FC<TopScoreboardProps> = ({
     enabled: !hideEyebrowHeader,
   });
   const defuseTimerBarBg = useHudWindowBackground({
-    fallbackColor: '#181C24',
+    fallbackColor: hudTheme.panelSurfaceColor,
     masterHudBgUrl,
     watchDeps: [isActivelyDefusing, isWingExpanded, effectiveHudHidden],
     pauseMeasure: effectiveHudHidden || !isActivelyDefusing,
   });
   const bombTimerBarBg = useHudWindowBackground({
-    fallbackColor: '#181C24',
+    fallbackColor: hudTheme.panelSurfaceColor,
     masterHudBgUrl,
     watchDeps: [isBombPlantedLive, isWingExpanded, effectiveHudHidden],
     pauseMeasure: effectiveHudHidden || !isBombPlantedLive,
   });
   const timeoutTimerBarBg = useHudWindowBackground({
-    fallbackColor: '#181C24',
+    fallbackColor: hudTheme.panelSurfaceColor,
     masterHudBgUrl,
     watchDeps: [isTimeoutTimerBarVisible, isWingExpanded, effectiveHudHidden],
     pauseMeasure: effectiveHudHidden || !isTimeoutTimerBarVisible,
@@ -2904,10 +2903,7 @@ export const TopScoreboard: React.FC<TopScoreboardProps> = ({
           const isBombOnLeft = bombBarAlignment.bombSide === 'left';
           const isDefuseOnLeft = bombBarAlignment.defuseSide === 'left';
 
-          const bombBarPanelHex =
-            hudTheme.panelSurfaceColor === DEFAULT_HUD_THEME_CONFIG.panelSurfaceColor
-              ? '#181C24'
-              : hudTheme.panelSurfaceColor;
+          const bombBarPanelHex = hudTheme.panelSurfaceColor;
 
           // Symmetric geometry derived from active scoreboardWidthPx (708px compact or 964px expanded No-Tag):
           // Keeps 22px C4 icon dead-centered at x = W/2, Bomb bar flush with far edge of 110px timer (W/2 + 55) alone,

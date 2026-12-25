@@ -114,6 +114,7 @@ import {
   normalizeForfeitWinner,
   normalizeMusicCategories,
   resolveEffectiveMusicCategories,
+  resolveMasterHudBgUrlWithDefaultMigration,
   resolveOnFireChromaKeyWithBuiltinUpgrade,
   sanitizeFixturesSceneConfig,
   sanitizeOverlayFlags,
@@ -441,6 +442,7 @@ function loadBrandingFromStorage(): TournamentBranding {
     resolveOnFireChromaKeyWithBuiltinUpgrade(merged.onFireChromaKey, merged.onFireVideoUrl),
     true,
   );
+  merged.masterHudBgUrl = resolveMasterHudBgUrlWithDefaultMigration(merged.masterHudBgUrl);
   merged.hudTheme = normalizeHudThemeConfig(merged.hudTheme);
   merged.hudFonts = normalizeHudFontsConfig(merged.hudFonts);
   return merged;

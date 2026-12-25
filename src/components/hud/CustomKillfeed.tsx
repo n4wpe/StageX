@@ -37,10 +37,12 @@ const KILLFEED_ROW_PITCH_PX = KILLFEED_ROW_HEIGHT_PX + KILLFEED_ROW_GAP_PX;
 const KILLFEED_SLIDE_DURATION_MS = 500;
 const KILLFEED_SLIDE_EASE = HUD_CUBIC_OUT;
 
+const KILLFEED_FONT_STACK =
+  "var(--stagex-killfeed-font-stack, 'Calps Sans', 'Source Han Sans SC', 'Noto Sans SC', 'HarmonyOS Sans SC', 'Microsoft YaHei', sans-serif)";
+
 const KILLFEED_TEXT_STYLE = {
-  fontFamily:
-    'var(--stagex-killfeed-font-stack, "Source Sans 3", "Source Sans Pro", "Source Han Sans SC", "Noto Sans SC", "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif)',
-  fontWeight: 500,
+  fontFamily: KILLFEED_FONT_STACK,
+  fontWeight: 400,
   fontSize: '20px',
   lineHeight: 1.15,
   height: 'auto',
@@ -259,17 +261,16 @@ const KillfeedRow: React.FC<KillfeedRowProps> = React.memo(function KillfeedRow(
             <span
               data-testid="killfeed-killer-name"
               style={{ ...KILLFEED_TEXT_STYLE, color: killerColor }}
-              className="font-killfeed max-w-[220px] overflow-hidden font-medium"
+              className="font-killfeed max-w-[220px] overflow-hidden font-normal"
             >
               <span className="truncate leading-[1.15]">
                 {killerTeamTag && (
                   <span
                     style={{
-                      fontFamily:
-                        'var(--stagex-killfeed-font-stack, "Source Sans 3", "Source Sans Pro", "Source Han Sans SC", "Noto Sans SC", "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif)',
-                      fontWeight: 700,
+                      fontFamily: KILLFEED_FONT_STACK,
+                      fontWeight: 400,
                     }}
-                    className="font-bold mr-1"
+                    className="font-normal mr-1"
                   >
                     {killerTeamTag}
                   </span>
@@ -282,7 +283,7 @@ const KillfeedRow: React.FC<KillfeedRowProps> = React.memo(function KillfeedRow(
               <>
                 <span
                   style={{ ...KILLFEED_TEXT_STYLE, color: 'rgba(255, 255, 255, 0.65)' }}
-                  className="font-killfeed font-medium"
+                  className="font-killfeed font-normal"
                 >
                   <span className="leading-[1.15]">+</span>
                 </span>
@@ -296,17 +297,16 @@ const KillfeedRow: React.FC<KillfeedRowProps> = React.memo(function KillfeedRow(
                 <span
                   data-testid="killfeed-assister-name"
                   style={{ ...KILLFEED_TEXT_STYLE, color: assisterColor }}
-                  className="font-killfeed max-w-[200px] overflow-hidden font-medium"
+                  className="font-killfeed max-w-[200px] overflow-hidden font-normal"
                 >
                   <span className="truncate leading-[1.15]">
                     {assisterTeamTag && (
                       <span
                         style={{
-                          fontFamily:
-                            'var(--stagex-killfeed-font-stack, "Source Sans 3", "Source Sans Pro", "Source Han Sans SC", "Noto Sans SC", "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif)',
-                          fontWeight: 700,
+                          fontFamily: KILLFEED_FONT_STACK,
+                          fontWeight: 400,
                         }}
-                        className="font-bold mr-1"
+                        className="font-normal mr-1"
                       >
                         {assisterTeamTag}
                       </span>
@@ -375,17 +375,16 @@ const KillfeedRow: React.FC<KillfeedRowProps> = React.memo(function KillfeedRow(
         <span
           data-testid="killfeed-victim-name"
           style={{ ...KILLFEED_TEXT_STYLE, color: victimColor }}
-          className="font-killfeed max-w-[220px] overflow-hidden font-medium"
+          className="font-killfeed max-w-[220px] overflow-hidden font-normal"
         >
           <span className="truncate leading-[1.15]">
             {victimTeamTag && (
               <span
                 style={{
-                  fontFamily:
-                    'var(--stagex-killfeed-font-stack, "Source Sans 3", "Source Sans Pro", "Source Han Sans SC", "Noto Sans SC", "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif)',
-                  fontWeight: 700,
+                  fontFamily: KILLFEED_FONT_STACK,
+                  fontWeight: 400,
                 }}
-                className="font-bold mr-1"
+                className="font-normal mr-1"
               >
                 {victimTeamTag}
               </span>

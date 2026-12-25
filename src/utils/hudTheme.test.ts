@@ -72,3 +72,40 @@ test('deriveSideGradientMiddleColor returns the midpoint and round-trips cleanly
     assert.ok(computeRelativeLuminance(tSmart.bottom) > computeRelativeLuminance(tSmart.top));
   }
 });
+
+test('default HUD master panel surfaces are pitch black (#000000) and migrate legacy untouched defaults', async () => {
+  const { DEFAULT_HUD_THEME_CONFIG, normalizeHudThemeConfig } = await import('./hudTheme');
+  const { DEFAULT_BRANDING, resolveMasterHudBgUrlWithDefaultMigration } = await import('./defaultData');
+
+  assert.equal(DEFAULT_HUD_THEME_CONFIG.panelSurfaceColor, '#000000');
+  assert.equal(DEFAULT_HUD_THEME_CONFIG.mapInfoBgColor, '#000000');
+  assert.equal(DEFAULT_BRANDING.masterHudBgUrl, '');
+
+  const migratedNavy = normalizeHudThemeConfig({
+    mapInfoBgColor: '#131A2E',
+    panelSurfaceColor: '#0B0E14',
+  });
+  assert.equal(migratedNavy.mapInfoBgColor, '#000000');
+  assert.equal(migratedNavy.panelSurfaceColor, '#000000');
+
+  const migratedCharcoal = normalizeHudThemeConfig({
+    mapInfoBgColor: '#1E1E1E',
+    panelSurfaceColor: '#1E1E1E',
+  });
+  assert.equal(migratedCharcoal.mapInfoBgColor, '#000000');
+  assert.equal(migratedCharcoal.panelSurfaceColor, '#000000');
+
+  const custom = normalizeHudThemeConfig({
+    mapInfoBgColor: '#0F172A',
+    panelSurfaceColor: '#090D16',
+  });
+  assert.equal(custom.mapInfoBgColor, '#0F172A');
+  assert.equal(custom.panelSurfaceColor, '#090D16');
+
+  assert.equal(resolveMasterHudBgUrlWithDefaultMigration('/stained-glass-bg.jpg'), '');
+  assert.equal(resolveMasterHudBgUrlWithDefaultMigration('/scenebg.png'), '');
+  assert.equal(
+    resolveMasterHudBgUrlWithDefaultMigration('/uploads/custom-master.png'),
+    '/uploads/custom-master.png',
+  );
+});

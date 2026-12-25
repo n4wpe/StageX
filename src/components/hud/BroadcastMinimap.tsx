@@ -139,10 +139,7 @@ export const BroadcastMinimap: React.FC<BroadcastMinimapProps> = ({
   const hudTheme = useMemo(() => resolveHudTheme(branding), [branding]);
   const hudFonts = useMemo(() => resolveHudFonts(branding), [branding]);
   const hudFontMetrics = useHudFontsMetrics(hudFonts);
-  const hasCustomMapInfoBg =
-    hudTheme.mapInfoBgColor !== DEFAULT_HUD_THEME_CONFIG.mapInfoBgColor;
   const mapHeaderBg = useHudWindowBackground({
-    candidates: hasCustomMapInfoBg ? [] : ['/bghud/map-info-bg.png'],
     fallbackColor: hudTheme.mapInfoBgColor,
     masterHudBgUrl: branding.masterHudBgUrl,
     watchDeps: [pauseMasterBgMeasure, hideHeaderBar],

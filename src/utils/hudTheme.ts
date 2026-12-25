@@ -9,7 +9,7 @@ export const DEFAULT_HUD_THEME_CONFIG: HudThemeConfig = {
   tBottomColor: '#BF8008',
   tAccentColor: '#EEBB26',
   mapScoreAccentColor: '#FFE314',
-  mapInfoBgColor: '#131A2E',
+  mapInfoBgColor: '#000000',
   mapInfoAccentColor: '#27BFEF',
   timerTextColor: '#FFFFFF',
   timerWarningColor: '#FF2A4B',
@@ -18,7 +18,7 @@ export const DEFAULT_HUD_THEME_CONFIG: HudThemeConfig = {
   damageColor: '#D92323',
   focusBorderColor: '#FFFFFF',
   cardSurfaceColor: '#000000',
-  panelSurfaceColor: '#0B0E14',
+  panelSurfaceColor: '#000000',
   masterHudOpacity: 100,
   scoreboardBgOpacity: 100,
   sidebarsBgOpacity: 100,
@@ -153,6 +153,15 @@ export function normalizeHudThemeConfig(
   raw?: Partial<HudThemeConfig> | null,
 ): HudThemeConfig {
   const src = raw && typeof raw === 'object' ? raw : {};
+  const rawMapInfoBg = sanitizeHexColor(src.mapInfoBgColor, DEFAULT_HUD_THEME_CONFIG.mapInfoBgColor);
+  const rawPanelSurface = sanitizeHexColor(
+    src.panelSurfaceColor,
+    DEFAULT_HUD_THEME_CONFIG.panelSurfaceColor,
+  );
+  const isLegacyDefaultSurfacePair =
+    (rawMapInfoBg === '#131A2E' && rawPanelSurface === '#0B0E14') ||
+    (rawMapInfoBg === '#1E1E1E' && rawPanelSurface === '#1E1E1E');
+
   return {
     ctTopColor: sanitizeHexColor(src.ctTopColor, DEFAULT_HUD_THEME_CONFIG.ctTopColor),
     ctBottomColor: sanitizeHexColor(src.ctBottomColor, DEFAULT_HUD_THEME_CONFIG.ctBottomColor),
@@ -164,7 +173,9 @@ export function normalizeHudThemeConfig(
       src.mapScoreAccentColor,
       DEFAULT_HUD_THEME_CONFIG.mapScoreAccentColor,
     ),
-    mapInfoBgColor: sanitizeHexColor(src.mapInfoBgColor, DEFAULT_HUD_THEME_CONFIG.mapInfoBgColor),
+    mapInfoBgColor: isLegacyDefaultSurfacePair
+      ? DEFAULT_HUD_THEME_CONFIG.mapInfoBgColor
+      : rawMapInfoBg,
     mapInfoAccentColor: sanitizeHexColor(
       src.mapInfoAccentColor,
       DEFAULT_HUD_THEME_CONFIG.mapInfoAccentColor,
@@ -188,10 +199,9 @@ export function normalizeHudThemeConfig(
       src.cardSurfaceColor,
       DEFAULT_HUD_THEME_CONFIG.cardSurfaceColor,
     ),
-    panelSurfaceColor: sanitizeHexColor(
-      src.panelSurfaceColor,
-      DEFAULT_HUD_THEME_CONFIG.panelSurfaceColor,
-    ),
+    panelSurfaceColor: isLegacyDefaultSurfacePair
+      ? DEFAULT_HUD_THEME_CONFIG.panelSurfaceColor
+      : rawPanelSurface,
     masterHudOpacity: clampOpacityPct(
       src.masterHudOpacity,
       DEFAULT_HUD_THEME_CONFIG.masterHudOpacity,

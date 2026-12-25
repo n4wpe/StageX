@@ -10,7 +10,7 @@
   --stagex-cubic-in: var(--stagex-ease-in);
   --stagex-cubic-out: var(--stagex-ease-out);
   --stagex-cubic-ease: var(--stagex-ease-in-out);
-  --stagex-killfeed-font-stack: "Source Sans 3", "Source Sans Pro", "Source Han Sans SC", "Noto Sans SC", "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif;
+  --stagex-killfeed-font-stack: 'Calps Sans', 'Source Han Sans SC', 'Noto Sans SC', 'HarmonyOS Sans SC', 'Microsoft YaHei', sans-serif;
 }
 
 /* ============================================================================
@@ -298,6 +298,7 @@
 
   .font-killfeed {
     font-family: var(--stagex-killfeed-font-stack);
+    font-weight: 400;
     font-kerning: normal;
     font-feature-settings: "kern" 1;
     display: inline-flex;

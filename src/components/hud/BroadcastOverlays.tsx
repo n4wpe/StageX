@@ -518,22 +518,12 @@ export const BroadcastOverlays: React.FC<BroadcastOverlaysProps> = ({
       ? '#22C55E'
       : hudTheme.moneyColor;
   const playersAliveFallbackColor = useMemo(() => {
-    const baseHex =
-      hudTheme.panelSurfaceColor === DEFAULT_HUD_THEME_CONFIG.panelSurfaceColor
-        ? '#030918'
-        : hudTheme.panelSurfaceColor;
-    return hexWithOpacityPct(baseHex, hudTheme.overlaysBgOpacity, 1);
+    return hexWithOpacityPct(hudTheme.panelSurfaceColor, hudTheme.overlaysBgOpacity, 1);
   }, [hudTheme.panelSurfaceColor, hudTheme.overlaysBgOpacity]);
-  const mapInfoPanelHex =
-    hudTheme.mapInfoBgColor === DEFAULT_HUD_THEME_CONFIG.mapInfoBgColor
-      ? '#121722'
-      : hudTheme.mapInfoBgColor;
-  const hasCustomMapInfoBg =
-    hudTheme.mapInfoBgColor !== DEFAULT_HUD_THEME_CONFIG.mapInfoBgColor;
+  const mapInfoPanelHex = hudTheme.mapInfoBgColor;
 
   const masterHudBgUrl = branding.masterHudBgUrl;
   const mapsPanelHeaderBg = useHudWindowBackground({
-    candidates: hasCustomMapInfoBg ? [] : ['/bghud/map-info-bg.png'],
     fallbackColor: mapInfoPanelHex,
     masterHudBgUrl,
     watchDeps: [showFreezetimeSeriesStack, standardHudHidden],

@@ -167,6 +167,7 @@ import {
   DEFAULT_SCENE_SETTINGS,
   DEFAULT_TOURNAMENT,
   ensureBuiltInStartRoundTracks,
+  resolveMasterHudBgUrlWithDefaultMigration,
   resolveOnFireChromaKeyWithBuiltinUpgrade,
   sanitizeFixturesSceneConfig,
   sanitizeOverlayFlags,
@@ -2140,6 +2141,7 @@ function sanitizeIncomingSnapshot(snapshot: StageXDatabaseSnapshot): StageXDatab
         ),
         true,
       ),
+      masterHudBgUrl: resolveMasterHudBgUrlWithDefaultMigration(snapshot.branding?.masterHudBgUrl),
       hudTheme: normalizeHudThemeConfig(snapshot.branding?.hudTheme),
       hudFonts: normalizeHudFontsConfig(snapshot.branding?.hudFonts),
     },
@@ -8139,6 +8141,9 @@ app.post('/api/demo/parse', (req: Request, res: Response) => {
       body.includeTelemetry === false || body.includeTelemetry === 'false' ? false : true;
     const syncSmartObserver =
       body.syncSmartObserver === false || body.syncSmartObserver === 'false' ? false : true;
+    const persistReport =
+      body.persistReport === false || body.persistReport === 'false' ? false : true;
+    const effectiveSyncSmartObserver = persistReport && syncSmartObserver;
 
     let demoPathToParse = '';
     let displayFileName = '';
@@ -8188,35 +8193,43 @@ app.post('/api/demo/parse', (req: Request, res: Response) => {
         displayFileName = path.basename(resolvedLocal);
       }
 
-      setDemoParserProgress({
-        status: 'ANALYSING',
-        progressPct: 2,
-        stageLabel: `Opening ${displayFileName}...`,
-        fileName: displayFileName,
-        error: null,
-      });
+      if (persistReport) {
+        setDemoParserProgress({
+          status: 'ANALYSING',
+          progressPct: 2,
+          stageLabel: `Opening ${displayFileName}...`,
+          fileName: displayFileName,
+          error: null,
+        });
+      }
 
       const report = await parseDemoFileToReport({
         demoPath: demoPathToParse,
         originalFileName: displayFileName,
         telemetryStep,
         includeTelemetry,
-        onProgress: (progressPct, stageLabel) => {
-          setDemoParserProgress({
-            status: 'ANALYSING',
-            progressPct: syncSmartObserver ? Math.min(82, Math.round(progressPct * 0.82)) : progressPct,
-            stageLabel,
-            fileName: displayFileName,
-            error: null,
-          });
-        },
+        onProgress: persistReport
+          ? (progressPct, stageLabel) => {
+              setDemoParserProgress({
+                status: 'ANALYSING',
+                progressPct: effectiveSyncSmartObserver
+                  ? Math.min(82, Math.round(progressPct * 0.82))
+                  : progressPct,
+                stageLabel,
+                fileName: displayFileName,
+                error: null,
+              });
+            }
+          : undefined,
       });
 
-      authoritativeDemoReport = report;
-      writeDemoReportToDisk(report);
+      if (persistReport) {
+        authoritativeDemoReport = report;
+        writeDemoReportToDisk(report);
+      }
 
       let syncedTimeline: DirectorTimeline | null = null;
-      if (syncSmartObserver) {
+      if (effectiveSyncSmartObserver) {
         try {
           setDemoParserProgress({
             status: 'ANALYSING',
@@ -8244,13 +8257,15 @@ app.post('/api/demo/parse', (req: Request, res: Response) => {
         }
       }
 
-      setDemoParserProgress({
-        status: 'READY',
-        progressPct: 100,
-        stageLabel: `Parsed ${report.matchMetadata.mapName} (${report.matchMetadata.engine}) · ${report.rounds.length} rounds · ${report.players.length} players`,
-        fileName: report.matchMetadata.fileName,
-        error: null,
-      });
+      if (persistReport) {
+        setDemoParserProgress({
+          status: 'READY',
+          progressPct: 100,
+          stageLabel: `Parsed ${report.matchMetadata.mapName} (${report.matchMetadata.engine}) · ${report.rounds.length} rounds · ${report.players.length} players`,
+          fileName: report.matchMetadata.fileName,
+          error: null,
+        });
+      }
 
       res.json({
         ok: true,
@@ -8271,12 +8286,21 @@ app.post('/api/demo/parse', (req: Request, res: Response) => {
 
   void handleParseRequest().catch((err) => {
     const msg = err instanceof Error ? err.message : String(err || 'Failed to parse demo.');
-    setDemoParserProgress({
-      status: 'ERROR',
-      progressPct: 0,
-      stageLabel: 'Demo parse failed',
-      error: msg,
-    });
+    if (
+      !(
+        req.body &&
+        typeof req.body === 'object' &&
+        ((req.body as Record<string, unknown>).persistReport === false ||
+          (req.body as Record<string, unknown>).persistReport === 'false')
+      )
+    ) {
+      setDemoParserProgress({
+        status: 'ERROR',
+        progressPct: 0,
+        stageLabel: 'Demo parse failed',
+        error: msg,
+      });
+    }
     if (!res.headersSent) {
       res.status(400).json({ ok: false, error: msg });
     }

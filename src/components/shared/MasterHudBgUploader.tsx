@@ -348,7 +348,7 @@ export function MasterHudBgUploader({
         {/* 16:9 Alignment Preview with Exact HUD Window Cutout Guides */}
         <div
           data-testid={`${testIdPrefix}-preview`}
-          className="relative w-full aspect-video rounded-lg overflow-hidden border border-slate-300 bg-[#0B0E14] flex items-center justify-center select-none"
+          className="relative w-full aspect-video rounded-lg overflow-hidden border border-slate-300 bg-[#000000] flex items-center justify-center select-none"
         >
           {trimmedValue && !previewFailed ? (
             <>
@@ -442,7 +442,7 @@ export function MasterHudBgUploader({
             <span>
               {trimmedValue
                 ? 'Active across all HUD windows (remember to Save Settings to persist to OBS)'
-                : 'Empty = uses individual default panel textures'}
+                : 'Empty = full pitch black (#000000) default (timer & map score panels stay #1E1E1E)'}
             </span>
           </div>
 

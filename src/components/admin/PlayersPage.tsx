@@ -27,6 +27,7 @@ import type {
 } from '../../types/stagex';
 import { LiveGsiPlayerScanner } from '../shared/LiveGsiPlayerScanner';
 import { CsvRosterImportBar } from '../shared/CsvRosterImportBar';
+import { DemoPlayerRosterImporter } from '../shared/DemoPlayerRosterImporter';
 import { DraftInput } from '../shared/DraftInput';
 import { CountrySelectorDropdown } from '../shared/CountrySelectorDropdown';
 import { PlayerAvatar } from '../shared/PlayerAvatar';
@@ -92,7 +93,7 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [teamFilter, setTeamFilter] = useState<string>('ALL');
-  const [rosterSubView, setRosterSubView] = useState<'directory' | 'scanner'>('directory');
+  const [rosterSubView, setRosterSubView] = useState<'directory' | 'scanner' | 'demo'>('directory');
 
   const [editingSteamId, setEditingSteamId] = useState<string | null>(null);
   const [steamId64, setSteamId64] = useState('');
@@ -1078,12 +1079,26 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
               >
                 {tr('Live GSI Scanner', '实时 GSI 扫描器')}
               </button>
+              <button
+                type="button"
+                data-testid="players-subview-demo"
+                onClick={() => setRosterSubView('demo')}
+                className={`px-2.5 py-1 rounded-md text-xs font-bold transition-colors ${
+                  rosterSubView === 'demo'
+                    ? 'bg-emerald-600 text-white'
+                    : 'text-slate-700 hover:text-[#0F172A]'
+                }`}
+              >
+                {tr('Import .dem', '导入 .dem')}
+              </button>
             </div>
           </div>
         </div>
 
         {rosterSubView === 'scanner' ? (
           <LiveGsiPlayerScanner />
+        ) : rosterSubView === 'demo' ? (
+          <DemoPlayerRosterImporter />
         ) : (
         <div className="space-y-6">
           <CsvRosterImportBar mode="players" testIdPrefix="players-csv" />

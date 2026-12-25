@@ -1070,11 +1070,21 @@ export function resolveOnFireChromaKeyWithBuiltinUpgrade(
   };
 }
 
+export const LEGACY_DEFAULT_MASTER_HUD_BG_URL = '/stained-glass-bg.jpg';
+
+export function resolveMasterHudBgUrlWithDefaultMigration(raw?: string | null): string {
+  const trimmed = typeof raw === 'string' ? raw.trim() : '';
+  if (!trimmed || trimmed === LEGACY_DEFAULT_MASTER_HUD_BG_URL || trimmed === '/scenebg.png') {
+    return '';
+  }
+  return trimmed;
+}
+
 export const DEFAULT_BRANDING: TournamentBranding = {
   tournamentTitle: '',
   stageSubtitle: '',
   keyArtUrl: '',
-  masterHudBgUrl: '/stained-glass-bg.jpg',
+  masterHudBgUrl: '',
   verticalRailSceneBgUrl: '/stained-glass-bg.jpg',
   trophyIconUrl: '',
   trophyIconColorMode: 'ORIGINAL',

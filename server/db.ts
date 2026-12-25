@@ -27,6 +27,7 @@ import {
   DEFAULT_OVERLAY_FLAGS,
   DEFAULT_SCENE_SETTINGS,
   DEFAULT_TOURNAMENT,
+  resolveMasterHudBgUrlWithDefaultMigration,
   sanitizeFixturesSceneConfig,
   sanitizeOverlayFlags,
   sanitizeSceneSettings,
@@ -719,6 +720,7 @@ export class StageXDatabase {
         : DEFAULT_OVERLAY_FLAGS,
       branding: {
         ...rawBrandingObj,
+        masterHudBgUrl: resolveMasterHudBgUrlWithDefaultMigration(rawBrandingObj.masterHudBgUrl),
         hudTheme: normalizeHudThemeConfig(rawBrandingObj.hudTheme),
         hudFonts: normalizeHudFontsConfig(rawBrandingObj.hudFonts),
       },

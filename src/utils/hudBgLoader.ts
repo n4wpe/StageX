@@ -9,7 +9,7 @@ import {
 } from 'react';
 import { scheduleUnthrottledTimeout } from './unthrottledTicker';
 
-export const HUD_BG_FALLBACK_COLOR = '#121722';
+export const HUD_BG_FALLBACK_COLOR = '#000000';
 export const MASTER_HUD_CANVAS_WIDTH = 1920;
 export const MASTER_HUD_CANVAS_HEIGHT = 1080;
 export const HUD_CANVAS_ROOT_SELECTOR = '[data-stagex-hud-canvas="true"]';

@@ -27,6 +27,7 @@ files:
   - nothing.png
   - package.json
   - "!release/**"
+  - "!electron/installer.nsh"
   - "!src/**"
   - "!server/**"
   - "!scripts/**"
@@ -54,6 +55,7 @@ nsis:
   createStartMenuShortcut: true
   shortcutName: StageX HUD
   runAfterFinish: true
+  include: electron/installer.nsh
   installerLanguages:
     - zh_CN
     - en_US
