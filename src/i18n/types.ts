@@ -737,6 +737,9 @@ export interface UiTranslationCatalog {
     BOMB: string;
     RETAKE: string;
     TRADE: string;
+    CROSSFIRE?: string;
+    MOMENTUM?: string;
+    'MAP CTRL'?: string;
     STACK: string;
     'LOW HP': string;
     RELOAD: string;

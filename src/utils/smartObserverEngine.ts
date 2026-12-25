@@ -47,6 +47,9 @@ export type SmartObserverTag =
   | 'BOMB'
   | 'RETAKE'
   | 'TRADE'
+  | 'CROSSFIRE'
+  | 'MOMENTUM'
+  | 'MAP CTRL'
   | 'LOW HP'
   | 'RELOAD'
   | 'SMOKED'
@@ -109,7 +112,7 @@ export const SMART_OBSERVER_STYLE_PRESETS: ReadonlyArray<SmartObserverStylePrese
   {
     id: 'BALANCED',
     label: 'Broadcast',
-    description: 'Tier-1 ESL / BLAST broadcast pacing — steady 3.0s holds, strict CLUTCH > BOMB > DUEL > ENTRY > TRADE priority & zero camera whip (IEM Cologne 2022 calibrated).',
+    description: 'Tier-1 anticipatory broadcast director — reads AWP sightlines, map control, utility setups & flanks before shots fire; stays glued on star streaks/1vX clutches while snapping rapidly for crossfire trades.',
     patch: {
       preset: 'BALANCED',
       minHoldSec: 3.0,
@@ -241,6 +244,9 @@ export interface SmartObserverCandidate {
   isEmergencyTarget: boolean;
   isInCombat: boolean;
   isSmokeOccluded: boolean;
+  isStarMomentum?: boolean;
+  hasCrossfireTradeSnap?: boolean;
+  hasAnticipatoryTrigger?: boolean;
   isPinned: boolean;
   isExcluded: boolean;
   reasonSummary: string;
@@ -366,6 +372,7 @@ export interface SmartObserverDecision {
   holdProgressPct: number;
   scoreDeltaToTop: number;
   combatLockActive: boolean;
+  persistenceMode?: 'COMBAT_LOCK' | 'CLUTCH_HOLD' | 'STAR_MOMENTUM' | 'PROACTIVE_READY';
   activeDuelAlert: ActiveDuelAlert | null;
   cuedMapCam?: CuedMapCamRecommendation | null;
   activeMapCamPresetId?: string | null;
@@ -1332,6 +1339,105 @@ export function isSightlineOccludedBySmoke(
   return false;
 }
 
+/**
+ * Returns true when an active smoke along the sightline is in its final dissipating window (<= 2.4s)
+ * and no fresh full-duration smoke blocks the same line, allowing the observer to frame smoke-fade timing plays.
+ */
+function isSmokeFadingBetween(
+  a?: WorldVec3 | null,
+  b?: WorldVec3 | null,
+  grenades?: LiveGrenadeState[],
+): boolean {
+  if (!a || !b || !grenades || grenades.length === 0) return false;
+  let hasFadingSmoke = false;
+  const eyeA: WorldVec3 = { x: a.x, y: a.y, z: a.z + 60 };
+  const eyeB: WorldVec3 = { x: b.x, y: b.y, z: b.z + 60 };
+  for (const nade of grenades) {
+    if (nade.type !== 'smoke' || !nade.position) continue;
+    if (typeof nade.effectTimeSec === 'number' && nade.effectTimeSec <= 0) continue;
+    const smokeCenter: WorldVec3 = {
+      x: nade.position.x,
+      y: nade.position.y,
+      z: nade.position.z + 55,
+    };
+    if (pointToSegmentDistance3d(smokeCenter, eyeA, eyeB) <= SMOKE_RADIUS_UNITS) {
+      if (typeof nade.effectTimeSec === 'number' && nade.effectTimeSec > 0 && nade.effectTimeSec <= 2.4) {
+        hasFadingSmoke = true;
+      } else {
+        return false;
+      }
+    }
+  }
+  return hasFadingSmoke;
+}
+
+/**
+ * Projects a moving enemy along their 3D velocity vector (0.25s..1.15s) to predict whether
+ * they are about to step into an observer's scoped/pre-aimed sightline ray before bullets fly.
+ */
+function computePredictedSightlineIntercept(
+  observerPos: WorldVec3 | undefined | null,
+  observerForward: WorldVec3 | undefined | null,
+  enemyPos: WorldVec3 | undefined | null,
+  enemyVel: WorldVec3 | undefined | null,
+  grenades: LiveGrenadeState[],
+  enableSmokeOcclusion: boolean,
+): { ttcSec: number; futureDist: number; futureDot: number } | null {
+  if (!observerPos || !observerForward || !enemyPos || !enemyVel) return null;
+  const enemyHorizSpeed = Math.hypot(enemyVel.x, enemyVel.y);
+  if (enemyHorizSpeed < 75) return null;
+  if (Math.abs(observerPos.z - enemyPos.z) > VERTICAL_FLOOR_SEPARATION_UNITS) return null;
+
+  const currentDist = distance3d(observerPos, enemyPos);
+  if (currentDist === null || currentDist > 2400 || currentDist < 120) return null;
+  const currentDot = computeAimDot(observerPos, observerForward, enemyPos) ?? -1;
+
+  for (const t of [0.25, 0.55, 0.85, 1.15]) {
+    const futurePos: WorldVec3 = {
+      x: enemyPos.x + enemyVel.x * t,
+      y: enemyPos.y + enemyVel.y * t,
+      z: enemyPos.z + enemyVel.z * t,
+    };
+    const futureDist = distance3d(observerPos, futurePos);
+    if (futureDist === null || futureDist > 2350) continue;
+    const futureDot = computeAimDot(observerPos, observerForward, futurePos);
+    if (futureDot === null || futureDot < 0.94) continue;
+    const perpDist = futureDist * Math.sqrt(Math.max(0, 1 - futureDot * futureDot));
+    const convergingIntoRay = futureDot >= 0.965 || (futureDot >= 0.94 && perpDist <= 115);
+    const movingCloserToRay = futureDot > currentDot + 0.015 || currentDot >= 0.92;
+    if (!convergingIntoRay || !movingCloserToRay) continue;
+    if (
+      enableSmokeOcclusion &&
+      futureDist > 320 &&
+      isSightlineOccludedBySmoke(observerPos, futurePos, grenades) &&
+      !isSmokeFadingBetween(observerPos, futurePos, grenades)
+    ) {
+      continue;
+    }
+    return { ttcSec: t, futureDist, futureDot };
+  }
+  return null;
+}
+
+/**
+ * Computes cosine of the angle between two teammates' sightlines onto the same target.
+ * Values <= 0.88 indicate >= 28 deg angular separation (a genuine crossfire pinch).
+ */
+function computeCrossfireAngleCos(
+  playerPos: WorldVec3,
+  matePos: WorldVec3,
+  targetPos: WorldVec3,
+): number | null {
+  const ax = targetPos.x - playerPos.x;
+  const ay = targetPos.y - playerPos.y;
+  const aLen = Math.hypot(ax, ay);
+  const bx = targetPos.x - matePos.x;
+  const by = targetPos.y - matePos.y;
+  const bLen = Math.hypot(bx, by);
+  if (aLen < 1 || bLen < 1) return null;
+  return (ax * bx + ay * by) / (aLen * bLen);
+}
+
 function isSniperWeapon(weaponName: string): boolean {
   const w = weaponName.toLowerCase();
   return w.includes('awp') || w.includes('ssg08') || w.includes('scar20') || w.includes('g3sg1');
@@ -1708,6 +1814,9 @@ export function scoreSmartObserverCandidates(
     let isEmergencyTarget = false;
     let isInCombat = false;
     let isSmokeOccluded = false;
+    let isStarMomentum = false;
+    let hasCrossfireTradeSnap = false;
+    let hasAnticipatoryTrigger = false;
 
     const addScore = (delta: number, label: string) => {
       if (delta === 0) return;
@@ -1871,19 +1980,34 @@ export function scoreSmartObserverCandidates(
       if (activeDeaths.length > 0 && player.position) {
         const tradeMatch = activeDeaths.find((death) => {
           if (death.victimTeamSide !== player.teamSide || !death.position) return false;
+          const deathAgeMs = Math.max(0, nowMs - death.timestampMs);
           const distDeath = distance3d(player.position, death.position);
-          if (distDeath === null || distDeath > 950) return false;
           const killer = death.killerSteamId64
             ? enemies.find((e) => e.steamId64 === death.killerSteamId64)
             : null;
+          const distKiller = killer?.position ? distance3d(player.position, killer.position) : null;
+          const inStandardRange = distDeath !== null && distDeath <= 950;
+          const inHotCrossMapTradeRange =
+            deathAgeMs <= 2600 &&
+            ((distDeath !== null && distDeath <= 1150) || (distKiller !== null && distKiller <= 1350));
+          if (!inStandardRange && !inHotCrossMapTradeRange) return false;
           const aimPos = killer?.position ?? death.position;
+          if (
+            config.enableSmokeOcclusion &&
+            isSightlineOccludedBySmoke(player.position, aimPos, grenades) &&
+            !isSmokeFadingBetween(player.position, aimPos, grenades)
+          ) {
+            return false;
+          }
           const dot = computeAimDot(player.position, player.forward, aimPos);
           return dot !== null && dot >= 0.72;
         });
         if (tradeMatch) {
           addScore(40, 'Trade Window (4.5s)');
           tags.push('TRADE');
-          reasons.push('Trade Duel Ready');
+          tags.push('CROSSFIRE');
+          reasons.push('Crossfire Trade Ready');
+          hasCrossfireTradeSnap = true;
         }
       }
     }
@@ -1980,14 +2104,23 @@ export function scoreSmartObserverCandidates(
       }
     }
 
-    // Smoke line-of-sight occlusion check
+    // Smoke line-of-sight occlusion & dissipating smoke-fade timing check
     const aimTarget = bestAimEnemy ?? nearestEnemy;
     const aimDist = bestAimDist ?? nearestEnemyDist;
+    const isSmokeFadingOnSightline = Boolean(
+      config.enableSmokeOcclusion &&
+        aimTarget &&
+        aimDist !== null &&
+        aimDist > 320 &&
+        aimDist <= 1550 &&
+        isSmokeFadingBetween(player.position, aimTarget.position, grenades),
+    );
     if (
       config.enableSmokeOcclusion &&
       aimTarget &&
       aimDist !== null &&
       aimDist > 320 &&
+      !isSmokeFadingOnSightline &&
       isSightlineOccludedBySmoke(player.position, aimTarget.position, grenades)
     ) {
       isSmokeOccluded = true;
@@ -1997,34 +2130,51 @@ export function scoreSmartObserverCandidates(
       if (isSmokeOccluded) {
         addScore(-12, 'Smoke Blocked');
         tags.push('SMOKED');
-      } else if (bestAimDot >= 0.966) {
-        // <= 15 deg tight crosshair convergence
-        addScore(38, 'Crosshair Alignment (<=15 deg)');
-        tags.push('AIM LOCK');
-        if (aimDist <= 1450) tags.push('DUEL');
-        reasons.push('Imminent Sightline Duel');
-      } else if (bestAimDot >= CONVERGING_SIGHTLINE_COS_THRESHOLD) {
-        // < 18 deg Tier-1 converging sightline cone
-        addScore(34, 'Crosshair Alignment (<18 deg)');
-        tags.push('AIM LOCK');
-        if (aimDist <= 1450) tags.push('DUEL');
-        reasons.push('Converging Sightline');
-      } else if (bestAimDot > AIM_CONE_COS_THRESHOLD) {
-        addScore(25, 'Crosshair Alignment (>0.92)');
-        tags.push('AIM LOCK');
-        reasons.push('Crosshair on Target');
-      } else if (bestAimDot >= 0.86) {
-        addScore(14, 'Holding Line');
-        tags.push('AIM LOCK');
-        reasons.push('Holding Line');
+      } else {
+        if (isSmokeFadingOnSightline && bestAimDot >= 0.84 && !isNonCombatTool(player.activeWeapon || '')) {
+          addScore(16, 'Smoke Fade Timing');
+          tags.push('MAP CTRL');
+          reasons.push('Smoke Fade Break');
+          hasAnticipatoryTrigger = true;
+        }
+        if (bestAimDot >= 0.966) {
+          // <= 15 deg tight crosshair convergence
+          addScore(38, 'Crosshair Alignment (<=15 deg)');
+          tags.push('AIM LOCK');
+          if (aimDist <= 1450) {
+            tags.push('DUEL');
+            hasAnticipatoryTrigger = true;
+          }
+          reasons.push('Imminent Sightline Duel');
+        } else if (bestAimDot >= CONVERGING_SIGHTLINE_COS_THRESHOLD) {
+          // < 18 deg Tier-1 converging sightline cone
+          addScore(34, 'Crosshair Alignment (<18 deg)');
+          tags.push('AIM LOCK');
+          if (aimDist <= 1450) {
+            tags.push('DUEL');
+            hasAnticipatoryTrigger = true;
+          }
+          reasons.push('Converging Sightline');
+        } else if (bestAimDot > AIM_CONE_COS_THRESHOLD) {
+          addScore(25, 'Crosshair Alignment (>0.92)');
+          tags.push('AIM LOCK');
+          reasons.push('Crosshair on Target');
+        } else if (bestAimDot >= 0.86) {
+          addScore(14, 'Holding Line');
+          tags.push('AIM LOCK');
+          reasons.push('Holding Line');
+        }
       }
 
-      // Mutual duel check & Flank / Trigger-Discipline detection
+      // Mutual duel check & Proactive Flank / Trigger-Discipline detection
       if (!isSmokeOccluded && aimTarget) {
         const enemyDot = computeAimDot(aimTarget.position, aimTarget.forward, player.position);
         if (enemyDot !== null && enemyDot >= 0.89 && bestAimDot >= 0.89) {
           addScore(20, 'Mutual Sightline Duel');
-          if (aimDist <= 1450) tags.push('DUEL');
+          if (aimDist <= 1450) {
+            tags.push('DUEL');
+            hasAnticipatoryTrigger = true;
+          }
         } else if (
           enemyDot !== null &&
           enemyDot < 0.25 &&
@@ -2032,10 +2182,122 @@ export function scoreSmartObserverCandidates(
           aimDist <= 950 &&
           live.round.phase === 'live'
         ) {
-          addScore(24, 'Flank Watch');
+          const unawareBacklineCount = enemies.filter((en) => {
+            if (!en.position || !player.position) return false;
+            const d = distance3d(player.position, en.position);
+            if (d === null || d > 1100 || Math.abs(player.position.z - en.position.z) > VERTICAL_FLOOR_SEPARATION_UNITS) {
+              return false;
+            }
+            const enDot = computeAimDot(en.position, en.forward, player.position);
+            return enDot !== null && enDot < 0.35;
+          }).length;
+          addScore(unawareBacklineCount >= 2 ? 32 : 24, unawareBacklineCount >= 2 ? 'Multi-Flank Watch' : 'Flank Watch');
           tags.push('FLANK');
-          reasons.push('Flank Watch');
+          reasons.push(unawareBacklineCount >= 2 ? 'Multi-Flank Timing' : 'Flank Watch');
+          hasAnticipatoryTrigger = true;
         }
+      }
+    }
+
+    // Proactive Flank Timing Build-Up: catch flankers rounding behind unaware enemies before they pull the trigger
+    if (
+      live.round.phase === 'live' &&
+      !tags.includes('FLANK') &&
+      !isSmokeOccluded &&
+      !isNonCombatTool(player.activeWeapon || '') &&
+      player.position &&
+      enemies.length > 0
+    ) {
+      let bestFlankDist = Infinity;
+      let unawareCount = 0;
+      let flankClosing = false;
+      for (const en of enemies) {
+        if (!en.position) continue;
+        const d = distance3d(player.position, en.position);
+        if (d === null || d > 1350 || Math.abs(player.position.z - en.position.z) > VERTICAL_FLOOR_SEPARATION_UNITS) {
+          continue;
+        }
+        const enDot = computeAimDot(en.position, en.forward, player.position);
+        if (enDot === null || enDot >= 0.32) continue;
+        const pDot = computeAimDot(player.position, player.forward, en.position);
+        const pClose = snap?.velocity ? computeClosingSpeed(player.position, snap.velocity, en.position) : null;
+        if ((pDot !== null && pDot >= 0.80) || ((pClose ?? 0) >= 55 && (pDot ?? 0) >= 0.68)) {
+          if (
+            config.enableSmokeOcclusion &&
+            d > 320 &&
+            isSightlineOccludedBySmoke(player.position, en.position, grenades) &&
+            !isSmokeFadingBetween(player.position, en.position, grenades)
+          ) {
+            continue;
+          }
+          unawareCount += 1;
+          if (d < bestFlankDist) bestFlankDist = d;
+          if ((pClose ?? 0) >= 55) flankClosing = true;
+        }
+      }
+      if (unawareCount >= 1 && (flankClosing || bestFlankDist <= 1150)) {
+        addScore(unawareCount >= 2 ? 22 : 16, unawareCount >= 2 ? 'Multi-Flank Build-Up' : 'Flank Timing');
+        tags.push('FLANK');
+        reasons.push('Flank Timing');
+        if (bestFlankDist <= 1100 || unawareCount >= 2) {
+          hasAnticipatoryTrigger = true;
+        }
+      }
+    }
+
+    // Live Crossfire & Active Refrag Readiness (pre-shot pinch OR covering a teammate currently taking fire)
+    if (
+      live.round.phase === 'live' &&
+      !isSmokeOccluded &&
+      !isNonCombatTool(player.activeWeapon || '') &&
+      player.position &&
+      teammates.length >= 2 &&
+      aimTarget?.position &&
+      aimDist !== null &&
+      aimDist <= 1450 &&
+      (bestAimDot ?? 0) >= 0.84
+    ) {
+      let teammateUnderFireNearby = false;
+      let hasCrossfirePinchPartner = false;
+      for (const mate of teammates) {
+        if (mate.steamId64 === player.steamId64 || !mate.position) continue;
+        const mateDist = distance3d(player.position, mate.position);
+        if (mateDist === null || mateDist > 950) continue;
+        const mateSnap = snapshots[mate.steamId64];
+        const mateTakingHeat = Boolean(
+          mateSnap &&
+            ((mateSnap.lastDamageTakenAtMs > 0 && nowMs - mateSnap.lastDamageTakenAtMs <= 1600) ||
+              (mateSnap.lastFiredAtMs > 0 && nowMs - mateSnap.lastFiredAtMs <= 1400)),
+        );
+        if (mateTakingHeat && mateDist <= 820) {
+          teammateUnderFireNearby = true;
+          break;
+        }
+        const mateDistToTarget = distance3d(mate.position, aimTarget.position);
+        const mateDotToTarget = computeAimDot(mate.position, mate.forward, aimTarget.position);
+        if (
+          mateDistToTarget !== null &&
+          mateDistToTarget <= 1400 &&
+          mateDotToTarget !== null &&
+          mateDotToTarget >= 0.84
+        ) {
+          const angleCos = computeCrossfireAngleCos(player.position, mate.position, aimTarget.position);
+          if (angleCos !== null && angleCos <= 0.88) {
+            hasCrossfirePinchPartner = true;
+          }
+        }
+      }
+
+      if (teammateUnderFireNearby && !tags.includes('TRADE')) {
+        addScore(24, 'Crossfire Refrag Ready');
+        tags.push('CROSSFIRE');
+        reasons.push('Crossfire Refrag Ready');
+        hasCrossfireTradeSnap = true;
+      } else if (hasCrossfirePinchPartner && !tags.includes('CROSSFIRE')) {
+        addScore(14, 'Crossfire Pinch');
+        tags.push('CROSSFIRE');
+        reasons.push('Crossfire Setup');
+        hasAnticipatoryTrigger = true;
       }
     }
 
@@ -2073,6 +2335,37 @@ export function scoreSmartObserverCandidates(
       }
     }
 
+    // Contested Map Control & Time-to-Contact (TTC) Convergence before bullets fly
+    if (
+      config.enablePeekAnticipation &&
+      live.round.phase === 'live' &&
+      !isSmokeOccluded &&
+      !isNonCombatTool(player.activeWeapon || '') &&
+      player.position &&
+      nearestEnemy?.position &&
+      !nearestIsDifferentFloor &&
+      nearestEnemyDist !== null &&
+      nearestEnemyDist <= 1450
+    ) {
+      const enemySnap = snapshots[nearestEnemy.steamId64];
+      const selfClosing = closingSpeedUps ?? 0;
+      const enemyClosing =
+        enemySnap?.velocity
+          ? computeClosingSpeed(nearestEnemy.position, enemySnap.velocity, player.position) ?? 0
+          : 0;
+      const relativeClosing = Math.max(0, selfClosing) + Math.max(0, enemyClosing);
+      const ttcSec = relativeClosing >= 90 ? nearestEnemyDist / relativeClosing : Infinity;
+      if (ttcSec <= 2.8 && (bestAimDot ?? 0) >= 0.65 && !tags.includes('PEEKING')) {
+        const mapCtrlPts = ttcSec <= 1.6 ? 18 : 14;
+        addScore(mapCtrlPts, `Map Control Clash (~${ttcSec.toFixed(1)}s)`);
+        tags.push('MAP CTRL');
+        reasons.push('Map Control Clash');
+        if (ttcSec <= 1.9) {
+          hasAnticipatoryTrigger = true;
+        }
+      }
+    }
+
     const activeWep = player.activeWeapon || '';
     const holdingTacticalUtil = isTacticalUtilityWeapon(activeWep);
     const isSiteExecuteHandoffWinner =
@@ -2082,6 +2375,7 @@ export function scoreSmartObserverCandidates(
       addScore(30, 'Execute Entry Handoff');
       tags.push('ENTRY');
       reasons.push('Site Execute Entry');
+      hasCrossfireTradeSnap = true;
     }
 
     // Site Entry Point-Man: front-most armed player leading a multi-player push toward defenders
@@ -2151,9 +2445,21 @@ export function scoreSmartObserverCandidates(
         reasons.push('Throwing Utility');
         taggedUtilThrow = true;
       } else if (holdingSiteExecuteUtil) {
-        addScore(24, 'Site Execute Utility');
+        const stagedEntryTeammates = teammates.filter((mate) => {
+          if (mate.steamId64 === player.steamId64 || !mate.position || !player.position) return false;
+          if (isNonCombatTool(mate.activeWeapon || '')) return false;
+          const d = distance3d(player.position, mate.position);
+          return d !== null && d <= 650;
+        }).length;
+        addScore(
+          stagedEntryTeammates >= 1 ? 32 : 24,
+          stagedEntryTeammates >= 1 ? 'Coordinated Execute Setup' : 'Site Execute Utility',
+        );
         tags.push('UTIL EXEC');
-        reasons.push('Site Execute Setup');
+        reasons.push(stagedEntryTeammates >= 1 ? 'Coordinated Execute' : 'Site Execute Setup');
+        if (stagedEntryTeammates >= 1) {
+          hasAnticipatoryTrigger = true;
+        }
       } else if (holdingTacticalUtil) {
         const aimingUpward = (player.forward?.z ?? 0) >= 0.18;
         if (aimingUpward) {
@@ -2164,6 +2470,35 @@ export function scoreSmartObserverCandidates(
           addScore(16, 'Utility Ready');
           tags.push('UTIL LINEUP');
           reasons.push('Prepping Utility');
+        }
+      }
+
+      // Staged Entry Fragger next to a teammate prepping/throwing execute utility near a bombsite
+      if (
+        !holdingTacticalUtil &&
+        !isNonCombatTool(activeWep) &&
+        !isSiteExecuteHandoffWinner &&
+        !tags.includes('ENTRY') &&
+        !isSmokeOccluded &&
+        player.position
+      ) {
+        const hasNearbyExecuteSupport = teammates.some((mate) => {
+          if (mate.steamId64 === player.steamId64 || !mate.position) return false;
+          const d = distance3d(player.position, mate.position);
+          if (d === null || d > 650) return false;
+          const mateSnap = snapshots[mate.steamId64];
+          const mateHoldingExec =
+            isFlashOrSmokeWeapon(mate.activeWeapon || '') &&
+            Boolean(getNearestBombsiteDistance(live.map.name, mate.position)?.dist ?? 9999 <= SITE_EXECUTE_BOMBSITE_RADIUS);
+          const mateJustThrew =
+            Boolean(mateSnap && mateSnap.lastUtilThrowAtMs > 0 && nowMs - mateSnap.lastUtilThrowAtMs <= 1600);
+          return mateHoldingExec || mateJustThrew;
+        });
+        if (hasNearbyExecuteSupport && (horizSpeed >= 90 || (bestAimDot ?? 0) >= 0.78)) {
+          addScore(14, 'Staged Entry Execute');
+          tags.push('ENTRY');
+          reasons.push('Execute Entry Ready');
+          hasAnticipatoryTrigger = true;
         }
       }
 
@@ -2289,14 +2624,43 @@ export function scoreSmartObserverCandidates(
       addScore(10, 'Sniper Angle');
       tags.push('AWP');
       reasons.push('Sniper Angle');
-      if (
+
+      // Predictive AWP Sightline Intercept: project moving enemies onto the AWPer's scoped ray before they cross!
+      let predictedIntercept: { ttcSec: number; futureDist: number; futureDot: number } | null = null;
+      if (live.round.phase === 'live' && player.position && player.forward) {
+        for (const en of enemies) {
+          const enSnap = snapshots[en.steamId64];
+          const hit = computePredictedSightlineIntercept(
+            player.position,
+            player.forward,
+            en.position,
+            enSnap?.velocity,
+            grenades,
+            config.enableSmokeOcclusion,
+          );
+          if (hit && (!predictedIntercept || hit.ttcSec < predictedIntercept.ttcSec)) {
+            predictedIntercept = hit;
+          }
+        }
+      }
+
+      if (predictedIntercept) {
+        addScore(24, `AWP Sightline Intercept (~${predictedIntercept.ttcSec.toFixed(1)}s)`);
+        tags.push('AIM LOCK');
+        reasons.push(`AWP Intercept (~${predictedIntercept.ttcSec.toFixed(1)}s)`);
+        hasAnticipatoryTrigger = true;
+      } else if (
         !isSmokeOccluded &&
         bestAimDot !== null &&
         bestAimDot >= 0.9 &&
         aimDist !== null &&
         aimDist <= 2200
       ) {
-        addScore(12, 'AWP Sightline');
+        const isTightScopeLine = bestAimDot >= 0.955;
+        addScore(isTightScopeLine ? 18 : 12, isTightScopeLine ? 'AWP Sightline Lock' : 'AWP Sightline');
+        if (isTightScopeLine) {
+          hasAnticipatoryTrigger = true;
+        }
       } else if (isOpeningPhase && (bestAimDot ?? 0) >= 0.78) {
         addScore(12, 'Early AWP Opening Pick');
       }
@@ -2401,6 +2765,35 @@ export function scoreSmartObserverCandidates(
       breakdown.push({ label: 'Muted by Operator', delta: -100 });
     }
 
+    // Star Momentum Streak Detection (context-aware persistence for 2K/3K/4K ace runs or active multi-kill chains)
+    const sinceKillForMomentumMs =
+      snap && snap.lastKillAtMs > 0 ? nowMs - snap.lastKillAtMs : Infinity;
+    const isReloadingEmpty = tags.includes('RELOAD');
+    const isSaving = tags.includes('SAVING');
+    const isFullBlinded = (player.flashed ?? 0) >= 160;
+    const hasLiveMomentumThreat =
+      (nearestEnemyDist !== null && nearestEnemyDist <= 1650 && !nearestIsDifferentFloor) ||
+      bombState === 'planted' ||
+      bombState === 'defusing' ||
+      sinceKillForMomentumMs <= 6500;
+    if (
+      live.round.phase === 'live' &&
+      !isSmokeOccluded &&
+      !isReloadingEmpty &&
+      !isSaving &&
+      !isFullBlinded &&
+      ((config.prioritizeMultiKills && roundKills >= 2 && hasLiveMomentumThreat) ||
+        (sinceKillForMomentumMs <= KILL_MOMENTUM_WINDOW_MS &&
+          nearestEnemyDist !== null &&
+          nearestEnemyDist <= 1150 &&
+          !nearestIsDifferentFloor))
+    ) {
+      isStarMomentum = true;
+      if (roundKills >= 2 && !tags.includes('MOMENTUM')) {
+        tags.push('MOMENTUM');
+      }
+    }
+
     const uniqueTags = Array.from(new Set(tags)).slice(0, 4);
     const isCurrentlyObserved = live.focusedSteamId64 === player.steamId64;
 
@@ -2422,6 +2815,9 @@ export function scoreSmartObserverCandidates(
       isEmergencyTarget,
       isInCombat,
       isSmokeOccluded,
+      isStarMomentum,
+      hasCrossfireTradeSnap,
+      hasAnticipatoryTrigger,
       isPinned,
       isExcluded,
       reasonSummary: reasons[0] || (isCurrentlyObserved ? 'Active POV' : 'Holding Position'),
@@ -3022,6 +3418,27 @@ export function evaluateSmartObserverTick(
   }
   const combatLockActive = rawCombatLockActive && !combatLockTimedOut;
 
+  // Context-Aware Camera Persistence: know when to stay glued to a star riding momentum or 1vX clutch
+  const observedClutchHoldActive = Boolean(
+    live.round.phase === 'live' &&
+      !isObservedDead &&
+      observedCandidate &&
+      observedCandidate.tags.includes('CLUTCH'),
+  );
+  const observedStarMomentumActive = Boolean(
+    live.round.phase === 'live' &&
+      !isObservedDead &&
+      observedCandidate?.isStarMomentum &&
+      !executeHandoffTransfer,
+  );
+  const persistenceMode: SmartObserverDecision['persistenceMode'] = combatLockActive
+    ? 'COMBAT_LOCK'
+    : observedClutchHoldActive
+    ? 'CLUTCH_HOLD'
+    : observedStarMomentumActive
+    ? 'STAR_MOMENTUM'
+    : 'PROACTIVE_READY';
+
   const executedSet = new Set(nextTracker.executedDemoCutIds ?? []);
   const nextPlannedCut =
     matchedDemoRound && nextDemoClock
@@ -3065,6 +3482,7 @@ export function evaluateSmartObserverTick(
     holdProgressPct,
     scoreDeltaToTop: scoreDelta,
     combatLockActive,
+    persistenceMode,
     activeDuelAlert,
     cuedMapCam,
     activeMapCamPresetId: nextTracker.liveStackCamActive
@@ -3548,6 +3966,7 @@ export function evaluateSmartObserverTick(
     live.round.phase === 'live' &&
     !isObservedDead &&
     !combatLockActive &&
+    !observedStarMomentumActive &&
     !observedRecentAction &&
     idleHoldElapsedMs >= 6000 &&
     !observedCandidate?.isPinned &&
@@ -3686,37 +4105,74 @@ export function evaluateSmartObserverTick(
     });
   }
 
-  // Case C: High-urgency duel / firefight / clutch spike
-  // In Broadcast / Tactical modes (minHoldSec >= 2.5), enforce a strict 2.75s commit floor (+0.25s NetCon settle = >=2.5s real hold) for zero whip-cuts!
-  const hasHighImpactFastCutTrigger =
-    topCandidate.isInCombat ||
-    topCandidate.isEmergencyTarget ||
-    topCandidate.tags.includes('CLUTCH') ||
-    topCandidate.tags.includes('BOMB') ||
-    (topCandidate.tags.includes('DUEL') && (topCandidate.aimDot ?? 0) >= CONVERGING_SIGHTLINE_COS_THRESHOLD);
-  const fastCutFloorMs =
-    config.minHoldSec >= 2.5
-      ? 2900
-      : hasHighImpactFastCutTrigger
-        ? 1200
-        : Math.max(2000, Math.round(minHoldMs * 0.9));
-  const fastCutMargin =
-    config.minHoldSec >= 2.5
-      ? hasHighImpactFastCutTrigger
-        ? Math.max(28, config.switchMargin * 2)
-        : Math.max(36, config.switchMargin * 2.4)
-      : Math.max(30, config.switchMargin * 2);
-  if (scoreDelta >= fastCutMargin && timeSinceLastSwitchMs >= fastCutFloorMs) {
+  // Case C: Context-Aware Proactive & Rapid Crossfire Trade Switching
+  // Eliminates rigid 2.9s broadcast walls for genuine live crossfire trades, AWP intercepts, flank timings,
+  // utility execute handoffs, and firefights — while staying glued to star momentum streaks & 1vX clutches!
+  const observedRoundKills = observedRawPlayer?.roundKills ?? 0;
+  const observedIsActivelyAnticipating = Boolean(
+    observedCandidate &&
+      (observedCandidate.hasAnticipatoryTrigger || observedCandidate.hasCrossfireTradeSnap),
+  );
+  const topIsRemoteEmergencyOverride = Boolean(
+    topCandidate.isInCombat &&
+      scoreDelta >= 48 &&
+      (observedCandidate?.nearestEnemyDist ?? 9999) > 1250,
+  );
+  const observedPersistenceProtected =
+    (observedStarMomentumActive || observedClutchHoldActive) && !topIsRemoteEmergencyOverride;
+
+  // Tier 1: Rapid Crossfire Trade / Execute Entry Handoff Snap (350ms reaction floor)
+  const isCrossfireTradeSnap =
+    !observedPersistenceProtected &&
+    Boolean(topCandidate.hasCrossfireTradeSnap) &&
+    scoreDelta >= Math.max(14, config.switchMargin + 3);
+  if (isCrossfireTradeSnap && timeSinceLastSwitchMs >= 350) {
     recordAutoSwitch(topCandidate.steamId64);
     return makeDecision({
       commandToSend: `spec_player ${topCandidate.specSlot}`,
-      commandReason: `High Priority (+${scoreDelta}) -> [${topCandidate.specSlot}] ${topCandidate.name} (${topCandidate.reasonSummary})`,
+      commandReason: `Crossfire Trade Snap (+${scoreDelta}) -> [${topCandidate.specSlot}] ${topCandidate.name} (${topCandidate.reasonSummary})`,
       commandSource: 'smart_observer',
-      statusLabel: `High Priority -> [${topCandidate.specSlot}] ${topCandidate.name}`,
+      statusLabel: `Trade Snap -> [${topCandidate.specSlot}] ${topCandidate.name}`,
     });
   }
 
-  // Anti-Whiplash & 1v1 Stability Margin: prevent rapid A -> B -> A ping-ponging
+  // Tier 2: Urgent Live Firefight / Clutch / Bomb Action Snap (500ms reaction floor)
+  const isUrgentCombatSnap =
+    !observedPersistenceProtected &&
+    Boolean(
+      topCandidate.isInCombat ||
+        topCandidate.isEmergencyTarget ||
+        topCandidate.tags.includes('CLUTCH') ||
+        topCandidate.tags.includes('BOMB'),
+    ) &&
+    scoreDelta >= Math.max(22, config.switchMargin * 2 - 2);
+  if (isUrgentCombatSnap && timeSinceLastSwitchMs >= 500) {
+    recordAutoSwitch(topCandidate.steamId64);
+    return makeDecision({
+      commandToSend: `spec_player ${topCandidate.specSlot}`,
+      commandReason: `Urgent Action (+${scoreDelta}) -> [${topCandidate.specSlot}] ${topCandidate.name} (${topCandidate.reasonSummary})`,
+      commandSource: 'smart_observer',
+      statusLabel: `Action Cut -> [${topCandidate.specSlot}] ${topCandidate.name}`,
+    });
+  }
+
+  // Tier 3: Anticipatory Pre-Contact Storytelling Snap (650ms floor — AWP intercept, flank timing, map control, smoke-fade, execute, converging duel)
+  const isAnticipatoryBuildUpSnap =
+    !observedPersistenceProtected &&
+    !observedIsActivelyAnticipating &&
+    Boolean(topCandidate.hasAnticipatoryTrigger) &&
+    scoreDelta >= Math.max(18, Math.round(config.switchMargin * 1.5));
+  if (isAnticipatoryBuildUpSnap && timeSinceLastSwitchMs >= 650) {
+    recordAutoSwitch(topCandidate.steamId64);
+    return makeDecision({
+      commandToSend: `spec_player ${topCandidate.specSlot}`,
+      commandReason: `Anticipated Play (+${scoreDelta}) -> [${topCandidate.specSlot}] ${topCandidate.name} (${topCandidate.reasonSummary})`,
+      commandSource: 'smart_observer',
+      statusLabel: `Anticipating -> [${topCandidate.specSlot}] ${topCandidate.name}`,
+    });
+  }
+
+  // Anti-Whiplash, 1vX Clutch Tension & Star Momentum Persistence Shield
   const isReturningToRecentDeparted = Boolean(
     (nextTracker.recentDepartedSteamIds ?? []).some(
       (entry) => entry.steamId64 === topCandidate.steamId64,
@@ -3724,15 +4180,32 @@ export function evaluateSmartObserverTick(
       !topCandidate.isEmergencyTarget &&
       !topCandidate.isPinned &&
       !topCandidate.isInCombat &&
+      !topCandidate.hasCrossfireTradeSnap &&
       !topCandidate.tags.includes('HOT HAND') &&
       !topCandidate.tags.includes('CLUTCH'),
   );
   const isOneVsOneClutch =
     live.round.phase === 'live' && aliveCtCount === 1 && aliveTCount === 1;
+  const starMomentumMarginShield = observedPersistenceProtected
+    ? observedClutchHoldActive && !isOneVsOneClutch
+      ? 36
+      : observedRoundKills >= 3
+      ? 26
+      : observedStarMomentumActive
+      ? 20
+      : 0
+    : 0;
   const effectiveSwitchMargin =
     config.switchMargin +
     (isReturningToRecentDeparted ? 14 : 0) +
-    (isOneVsOneClutch && !topCandidate.isInCombat && !topCandidate.isEmergencyTarget ? 12 : 0);
+    (isOneVsOneClutch && !topCandidate.isInCombat && !topCandidate.isEmergencyTarget ? 12 : 0) +
+    starMomentumMarginShield;
+  const effectiveHoldMs = observedPersistenceProtected
+    ? Math.max(
+        minHoldMs,
+        observedClutchHoldActive ? 4500 : observedRoundKills >= 3 ? 5200 : 4200,
+      )
+    : minHoldMs;
 
   // Queued-Target Commitment: if a challenger was already visibly queued ("Switching to X in Y sec")
   // and the hold countdown expired, execute decisively if it still leads current POV (don't silently stall on minor jitter)
@@ -3742,11 +4215,12 @@ export function evaluateSmartObserverTick(
     : null;
   const queuedConfirmMargin = Math.max(2, Math.floor(config.switchMargin * 0.4));
 
-  // Case D: Routine priority upgrade after minHoldSec + effective score margin (or committed queued countdown expiry)
+  // Case D: Routine priority upgrade after effectiveHoldMs + effective score margin (or committed queued countdown expiry)
   if (
-    timeSinceLastSwitchMs >= minHoldMs &&
+    timeSinceLastSwitchMs >= effectiveHoldMs &&
     (scoreDelta >= effectiveSwitchMargin ||
       (queuedCandidate !== null &&
+        !observedPersistenceProtected &&
         !observedCandidate?.isPinned &&
         !observedCandidate?.tags.includes('DEFUSING') &&
         !observedCandidate?.tags.includes('PLANTING') &&
@@ -3779,13 +4253,20 @@ export function evaluateSmartObserverTick(
   let pendingSwitchWaitMs: number | null = null;
   if (topCandidate.isPinned || topCandidate.isEmergencyTarget) {
     pendingSwitchWaitMs = Math.max(0, 500 - timeSinceLastSwitchMs);
-  } else if (scoreDelta >= Math.max(32, config.switchMargin * 2)) {
-    pendingSwitchWaitMs = Math.max(0, 900 - timeSinceLastSwitchMs);
+  } else if (isCrossfireTradeSnap) {
+    pendingSwitchWaitMs = Math.max(0, 350 - timeSinceLastSwitchMs);
+  } else if (isUrgentCombatSnap) {
+    pendingSwitchWaitMs = Math.max(0, 500 - timeSinceLastSwitchMs);
+  } else if (isAnticipatoryBuildUpSnap) {
+    pendingSwitchWaitMs = Math.max(0, 650 - timeSinceLastSwitchMs);
   } else if (
     scoreDelta >= effectiveSwitchMargin ||
-    (queuedCandidate !== null && queuedCandidate.steamId64 === topCandidate.steamId64 && scoreDelta >= queuedConfirmMargin)
+    (!observedPersistenceProtected &&
+      queuedCandidate !== null &&
+      queuedCandidate.steamId64 === topCandidate.steamId64 &&
+      scoreDelta >= queuedConfirmMargin)
   ) {
-    pendingSwitchWaitMs = Math.max(0, minHoldMs - timeSinceLastSwitchMs);
+    pendingSwitchWaitMs = Math.max(0, effectiveHoldMs - timeSinceLastSwitchMs);
   }
 
   if (pendingSwitchWaitMs !== null && pendingSwitchWaitMs > 0) {
@@ -3805,7 +4286,11 @@ export function evaluateSmartObserverTick(
 
   return makeDecision({
     statusLabel: observedCandidate
-      ? `Holding [${observedCandidate.specSlot}] ${observedCandidate.name} (${observedCandidate.score} pts)`
+      ? observedClutchHoldActive
+        ? `Clutch Hold [${observedCandidate.specSlot}] ${observedCandidate.name} (${observedCandidate.score} pts)`
+        : observedStarMomentumActive
+        ? `Momentum Hold [${observedCandidate.specSlot}] ${observedCandidate.name} (${observedCandidate.score} pts)`
+        : `Holding [${observedCandidate.specSlot}] ${observedCandidate.name} (${observedCandidate.score} pts)`
       : `Monitoring (${candidates.length} alive)`,
   });
 }

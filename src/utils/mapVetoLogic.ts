@@ -645,3 +645,28 @@ export function computeMapVetoCardPhaseState(params: {
     exitDelayMs,
   };
 }
+
+/**
+ * Returns true when the in-game HUD should hide map-info panels (the top-left radar
+ * Map Info bar and the top-right freezetime Series Maps stack). In BO1 matches there
+ * is only a single map with no multi-map pick breakdown, so both panels stay hidden.
+ */
+export function shouldHideHudMapInfoPanels(seriesFormat: SeriesFormat | undefined): boolean {
+  return seriesFormat === 'BO1';
+}
+
+/**
+ * Resolves the playable series map steps (PICK & DECIDER) shown in the top-right
+ * freezetime Series Maps panel. Returns an empty array for BO1 matches so the panel
+ * stays hidden and the Players Alive module remains visible.
+ */
+export function resolveHudSeriesMapSteps(
+  vetoSteps: VetoStep[],
+  seriesFormat: SeriesFormat | undefined,
+): VetoStep[] {
+  if (shouldHideHudMapInfoPanels(seriesFormat)) {
+    return [];
+  }
+  return vetoSteps.filter((step) => step.action === 'PICK' || step.action === 'DECIDER');
+}
+

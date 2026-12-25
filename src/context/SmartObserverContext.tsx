@@ -1732,13 +1732,13 @@ export function SmartObserverProvider({ children }: { children: React.ReactNode 
     sendCommandSequence,
   ]);
 
-  // Periodic 250ms ticker while AUTO or SUGGEST is active (or on Mobile Copilot) so combat-lock/hold-progress/death-linger fire smoothly
+  // Periodic 100ms ticker while AUTO or SUGGEST is active (or on Mobile Copilot) for lightning-fast anticipatory cuts & crossfire trade snaps
   useEffect(() => {
     if (isObsOrHudViewport()) return;
     if (config.mode === 'OFF' && !isCopilotRoute()) return;
     const id = window.setInterval(() => {
       setTickNowMs(Date.now());
-    }, 250);
+    }, 100);
     return () => window.clearInterval(id);
   }, [config.mode]);
 
@@ -1883,10 +1883,10 @@ export function SmartObserverProvider({ children }: { children: React.ReactNode 
       const targetDeadOrGone = Boolean(targetPlayer && (!targetPlayer.isAlive || targetPlayer.hp <= 0));
       const maxRetries = isCurrentlyWatchingDeadOrMissing ? 4 : 2;
       const retryDelayMs = isCurrentlyWatchingDeadOrMissing
-        ? 350
+        ? 220
         : pendingSync.retryStage === 0
-        ? 380
-        : 600;
+        ? 260
+        : 420;
       if (
         inFlightAutoRef.current &&
         inFlightAutoStartedAtRef.current > 0 &&
@@ -2051,9 +2051,9 @@ export function SmartObserverProvider({ children }: { children: React.ReactNode 
     ) {
       inFlightAutoRef.current = false;
     }
-    const repeatCmdDedupeMs = isCurrentlyWatchingDeadOrMissing ? 280 : 500;
+    const repeatCmdDedupeMs = isCurrentlyWatchingDeadOrMissing ? 200 : 320;
     const isFreshEscalation =
-      Boolean(existingSyncSameTarget) && nowMs - (existingSyncSameTarget?.sentAtMs ?? 0) >= 320;
+      Boolean(existingSyncSameTarget) && nowMs - (existingSyncSameTarget?.sentAtMs ?? 0) >= 220;
     if (
       inFlightAutoRef.current ||
       (!isFreshEscalation &&

@@ -42,11 +42,20 @@ jobs:
           git fetch --tags --force
           node scripts/bump-version.mjs
 
+      - name: Fetch existing GitHub releases for failed-build patch notes rollover
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if ! gh api "repos/${{ github.repository }}/releases?per_page=100" > "${RUNNER_TEMP}/github-releases.json"; then
+            echo "[]" > "${RUNNER_TEMP}/github-releases.json"
+          fi
+
       - name: Generate release patch notes
         run: |
           node scripts/generate-release-notes.mjs \
             --version "${{ steps.bump.outputs.version }}" \
             --previous "${{ steps.bump.outputs.previous_version }}" \
+            --releases-json "${RUNNER_TEMP}/github-releases.json" \
             --repo "${{ github.repository }}" \
             --out release-notes.md
 
@@ -149,11 +158,20 @@ jobs:
         with:
           node-version: '22'
 
+      - name: Fetch existing GitHub releases for failed-build patch notes rollover
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if ! gh api "repos/${{ github.repository }}/releases?per_page=100" > "${RUNNER_TEMP}/github-releases.json"; then
+            echo "[]" > "${RUNNER_TEMP}/github-releases.json"
+          fi
+
       - name: Generate draft release notes
         run: |
           node scripts/generate-release-notes.mjs \
             --version "${{ needs.bump-version.outputs.version }}" \
             --previous "${{ needs.bump-version.outputs.previous_version }}" \
+            --releases-json "${RUNNER_TEMP}/github-releases.json" \
             --repo "${{ github.repository }}" \
             --draft-fallback \
             --out release-notes.md

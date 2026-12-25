@@ -18,6 +18,7 @@ import {
   normalizePlayerMatchName,
   playerHasSteamId,
 } from '../../utils/stagexLogic';
+import { resolveHudSeriesMapSteps } from '../../utils/mapVetoLogic';
 import { UploadedWeaponIcon } from '../shared/UploadedWeaponIcon';
 import { useHudDemoPreview } from './HudModeContext';
 import { HudComponentAnchor } from './HudComponentAnchor';
@@ -604,9 +605,8 @@ export const CustomKillfeed: React.FC<CustomKillfeedProps> = ({
   const renderedEvents = usingDemoPreview ? demoPreviewEvents : activeEvents;
 
   const seriesMapStepsCount = useMemo(
-    () =>
-      matchConfig.vetoSteps.filter((s) => s.action === 'PICK' || s.action === 'DECIDER').length,
-    [matchConfig.vetoSteps],
+    () => resolveHudSeriesMapSteps(matchConfig.vetoSteps, matchConfig.seriesFormat).length,
+    [matchConfig.vetoSteps, matchConfig.seriesFormat],
   );
 
   const showFreezetimeSeriesStack =

@@ -474,6 +474,7 @@ function buildSideRoster(
       teamId: meta?.teamId ?? teamId ?? null,
       role: meta?.role || tpl.role,
       ...(meta?.avatarUrl ? { avatarUrl: meta.avatarUrl } : {}),
+      ...(meta?.avatarFraming ? { avatarFraming: meta.avatarFraming } : {}),
       ...(meta?.vdoNinjaUrl ? { vdoNinjaUrl: meta.vdoNinjaUrl } : {}),
       teamSide: side,
       hp: tpl.hp,

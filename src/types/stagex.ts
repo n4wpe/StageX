@@ -174,6 +174,21 @@ export type PlayerRole =
   | PlayerCtSideSubrole
   | LegacyPlayerRole;
 
+export interface PlayerAvatarFraming {
+  /** Horizontal offset in reference pixels from top-left of the avatar frame (can be negative) */
+  x: number;
+  /** Vertical offset in reference pixels from top-left of the avatar frame (can be negative) */
+  y: number;
+  /** Rendered avatar width in reference pixels */
+  width: number;
+  /** Rendered avatar height in reference pixels */
+  height: number;
+  /** Reference avatar frame width in pixels (default 148) */
+  refWidth?: number;
+  /** Reference avatar frame height in pixels (default 135) */
+  refHeight?: number;
+}
+
 export interface PlayerMetadata {
   steamId64: string;
   additionalSteamId64s?: string[];
@@ -186,6 +201,7 @@ export interface PlayerMetadata {
   tSubrole?: PlayerTSideSubrole;
   ctSubrole?: PlayerCtSideSubrole;
   avatarUrl?: string;
+  avatarFraming?: PlayerAvatarFraming;
   vdoNinjaUrl?: string;
   signatureWeapon?: string;
   statAdr?: number;
@@ -1369,6 +1385,7 @@ export interface HydratedPlayer extends LivePlayerState {
   tSubrole?: PlayerTSideSubrole;
   ctSubrole?: PlayerCtSideSubrole;
   avatarUrl?: string;
+  avatarFraming?: PlayerAvatarFraming;
   vdoNinjaUrl?: string;
 }
 

@@ -1,9 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  FOCUSED_AVATAR_REF_HEIGHT,
+  FOCUSED_AVATAR_REF_WIDTH,
   classifyAvatarShot,
+  computeDefaultAvatarFraming,
   computeFocusedAvatarImgStyle,
   extractAvatarBoundsFromRgba,
+  normalizePlayerAvatarFraming,
+  serializePlayerAvatarFraming,
 } from './avatarFraming';
 
 function buildCutoutRgba(
@@ -105,4 +110,41 @@ test('falls back cleanly to natural aspect ratio for opaque photos', () => {
     shoulderYFrac: 0.35,
   });
   assert.equal(tallOpaque.shotType, 'HEAD_TO_WAIST');
+});
+
+test('normalizes, serializes, and applies custom focus-card avatar framing 1:1 on 320x175 viewport', () => {
+  assert.equal(normalizePlayerAvatarFraming('auto'), undefined);
+  assert.equal(normalizePlayerAvatarFraming('default'), undefined);
+  assert.equal(normalizePlayerAvatarFraming(null), undefined);
+  assert.equal(serializePlayerAvatarFraming(undefined), 'auto');
+
+  const raw = { x: -60, y: 31, width: 148, height: 206 };
+  const normalized = normalizePlayerAvatarFraming(raw);
+  assert.deepEqual(normalized, {
+    x: -60,
+    y: 31,
+    width: 148,
+    height: 206,
+    refWidth: FOCUSED_AVATAR_REF_WIDTH,
+    refHeight: FOCUSED_AVATAR_REF_HEIGHT,
+  });
+
+  const serialized = serializePlayerAvatarFraming(normalized);
+  assert.deepEqual(normalizePlayerAvatarFraming(serialized), normalized);
+
+  const style = computeFocusedAvatarImgStyle(null, 320, 175, normalized);
+  assert.equal(style.position, 'absolute');
+  assert.equal(style.left, '-60px');
+  assert.equal(style.top, '31px');
+  assert.equal(style.width, '148px');
+  assert.equal(style.height, '206px');
+  assert.equal(style.objectFit, 'fill');
+
+  const def = computeDefaultAvatarFraming(400, 400);
+  assert.equal(def.refWidth, 320);
+  assert.equal(def.refHeight, 175);
+  assert.equal(def.width, 175);
+  assert.equal(def.height, 175);
+  assert.equal(def.x, 73);
+  assert.equal(def.y, 0);
 });

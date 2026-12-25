@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   ClipboardPaste,
   Copy,
+  Crop,
   Download,
   Loader2,
   Pencil,
@@ -21,6 +22,7 @@ import {
 import { useStageX } from '../../context/StageXContext';
 import { useUiTranslation } from '../../context/LanguageContext';
 import type {
+  PlayerAvatarFraming,
   PlayerCtSideSubrole,
   PlayerMetadata,
   PlayerTSideSubrole,
@@ -31,6 +33,7 @@ import { DemoPlayerRosterImporter } from '../shared/DemoPlayerRosterImporter';
 import { DraftInput } from '../shared/DraftInput';
 import { CountrySelectorDropdown } from '../shared/CountrySelectorDropdown';
 import { PlayerAvatar } from '../shared/PlayerAvatar';
+import { AvatarFramingEditor } from './AvatarFramingEditor';
 import {
   normalizeClipboardImageBlob,
   useScopedClipboardPaste,
@@ -107,6 +110,8 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
   const [ctSubrole, setCtSubrole] = useState<PlayerCtSideSubrole | ''>('');
   const [country, setCountry] = useState('');
   const [avatarUrl, setAvatarUrl] = useState('');
+  const [avatarFraming, setAvatarFraming] = useState<PlayerAvatarFraming | undefined>(undefined);
+  const [isFramingEditorOpen, setIsFramingEditorOpen] = useState(false);
   const [vdoNinjaUrl, setVdoNinjaUrl] = useState('');
   const [vdoRoomName, setVdoRoomName] = useState(DEFAULT_VDO_NINJA_ROOM);
   const [copiedPushKey, setCopiedPushKey] = useState<string | null>(null);
@@ -359,6 +364,8 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
     setCtSubrole('');
     setCountry('');
     setAvatarUrl('');
+    setAvatarFraming(undefined);
+    setIsFramingEditorOpen(false);
     setVdoNinjaUrl('');
     setAvatarNotice(null);
     setFetchedSteamPersona(null);
@@ -381,12 +388,60 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
     setCtSubrole(player.ctSubrole ?? '');
     setCountry(normalizeCountryCode(player.countryCode ?? player.country));
     setAvatarUrl(player.avatarUrl ?? '');
+    setAvatarFraming(player.avatarFraming);
     setVdoNinjaUrl(player.vdoNinjaUrl ?? '');
     setAvatarNotice(null);
     setFetchedSteamPersona(null);
     // Avoid re-fetching when opening an existing player who already has an avatar
     lastAutoFetchedFormIdRef.current = player.avatarUrl?.trim() ? player.steamId64.trim() : null;
     setPlayerError('');
+  };
+
+  const handleSaveAvatarFraming = (nextFraming: PlayerAvatarFraming | undefined) => {
+    setAvatarFraming(nextFraming);
+    if (!editingSteamId) return;
+    const existing = players.find((p) => p.steamId64 === editingSteamId);
+    if (!existing) return;
+    const updated: PlayerMetadata = { ...existing };
+    if (nextFraming) {
+      updated.avatarFraming = nextFraming;
+    } else {
+      delete updated.avatarFraming;
+    }
+    upsertPlayer(updated, editingSteamId);
+    showSteamToast(
+      'success',
+      nextFraming
+        ? tr(
+            `Saved focus card framing for ${existing.alias}`,
+            `已保存 ${existing.alias} 的聚焦卡片构图`,
+          )
+        : tr(
+            `Reset focus card framing to default for ${existing.alias}`,
+            `已恢复 ${existing.alias} 的默认聚焦卡片构图`,
+          ),
+    );
+  };
+
+  const handleSyncAvatarFramingToPlayers = (
+    targetSteamIds: string[],
+    nextFraming: PlayerAvatarFraming | undefined,
+  ) => {
+    const idSet = new Set(targetSteamIds);
+    const updates: PlayerMetadata[] = [];
+    for (const p of players) {
+      if (!idSet.has(p.steamId64)) continue;
+      const copy: PlayerMetadata = { ...p };
+      if (nextFraming) {
+        copy.avatarFraming = nextFraming;
+      } else {
+        delete copy.avatarFraming;
+      }
+      updates.push(copy);
+    }
+    if (updates.length > 0) {
+      upsertPlayersBatch(updates);
+    }
   };
 
   const handleFetchSteamAvatar = async (
@@ -955,6 +1010,7 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
           country: cleanCountry,
           countryCode: cleanCountry,
           ...(safeAvatar ? { avatarUrl: safeAvatar } : {}),
+          ...(safeAvatar && avatarFraming ? { avatarFraming } : {}),
           ...(normalizedVdoUrl ? { vdoNinjaUrl: normalizedVdoUrl } : {}),
           signatureWeapon: existing?.signatureWeapon ?? 'ak47',
           statKills: existing?.statKills ?? 0,
@@ -1846,6 +1902,23 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
                       {avatarUrl.trim().length > 0 && (
                         <button
                           type="button"
+                          data-testid="player-avatar-framing-btn"
+                          disabled={isRemovingBg}
+                          onClick={() => setIsFramingEditorOpen(true)}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#2A2330] hover:bg-[#3A2E42] disabled:opacity-50 border border-[#F4A6B8]/40 text-[#FCE8EE] text-xs font-semibold transition-colors cursor-pointer"
+                        >
+                          <Crop className="w-3.5 h-3.5 text-[#F4A6B8]" />
+                          <span>
+                            {avatarFraming
+                              ? tr('Focus Framing (Custom)', '聚焦构图 (已自定义)')
+                              : tr('Focus Framing', '聚焦卡片构图')}
+                          </span>
+                        </button>
+                      )}
+
+                      {avatarUrl.trim().length > 0 && (
+                        <button
+                          type="button"
                           data-testid="player-avatar-remove-bg-btn"
                           disabled={isRemovingBg}
                           onClick={handleRemoveBgClick}
@@ -1867,6 +1940,7 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
                           disabled={isRemovingBg}
                           onClick={() => {
                             setAvatarUrl('');
+                            setAvatarFraming(undefined);
                             setAvatarNotice(null);
                           }}
                           className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-rose-50 disabled:opacity-50 text-xs font-medium text-slate-600 hover:text-rose-700 transition-colors cursor-pointer"
@@ -1876,6 +1950,20 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
                         </button>
                       )}
                     </div>
+
+                    {avatarUrl.trim().length > 0 && avatarFraming && (
+                      <div
+                        data-testid="player-avatar-framing-summary"
+                        className="flex flex-wrap items-center gap-2 text-[11px] text-[#475569] font-mono-tabular"
+                      >
+                        <span className="rounded bg-rose-50 border border-rose-200 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700">
+                          {tr('Focus Card Only', '仅聚焦卡片')}
+                        </span>
+                        <span>
+                          X: {avatarFraming.x} · Y: {avatarFraming.y} · {avatarFraming.width} × {avatarFraming.height}
+                        </span>
+                      </div>
+                    )}
 
                     <label className="inline-flex items-center gap-2 text-xs text-[#475569] cursor-pointer select-none">
                       <input
@@ -2067,6 +2155,21 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
         </div>
         )}
       </div>
+
+      <AvatarFramingEditor
+        isOpen={isFramingEditorOpen && avatarUrl.trim().length > 0}
+        onClose={() => setIsFramingEditorOpen(false)}
+        avatarUrl={resolvePreviewAvatarUrl(avatarUrl, steamId64.trim())}
+        playerAlias={alias}
+        countryCode={country}
+        currentSteamId64={editingSteamId ?? steamId64.trim()}
+        currentTeamId={playerTeamId}
+        initialFraming={avatarFraming}
+        allPlayers={players}
+        teams={teams}
+        onSave={handleSaveAvatarFraming}
+        onSyncToPlayers={handleSyncAvatarFramingToPlayers}
+      />
     </section>
   );
 }

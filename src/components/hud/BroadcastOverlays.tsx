@@ -18,6 +18,10 @@ import {
   resolveMapScreenshot,
 } from '../../utils/stagexLogic';
 import { computeDualTeamTimeoutEconomy } from '../../utils/tacticalTimeoutLogic';
+import {
+  resolveHudSeriesMapSteps,
+  shouldHideHudMapInfoPanels,
+} from '../../utils/mapVetoLogic';
 import { SquareWarpText } from '../shared/SquareWarpText';
 import { TeamLogo } from '../shared/TeamLogo';
 import { MapCrestEmblem } from '../shared/MapCrestEmblem';
@@ -370,10 +374,12 @@ export const BroadcastOverlays: React.FC<BroadcastOverlaysProps> = ({
   const leftAliveTestId = leftTeamView.side === 'CT' ? 'hud-ct-alive-count' : 'hud-t-alive-count';
   const rightAliveTestId = rightTeamView.side === 'CT' ? 'hud-ct-alive-count' : 'hud-t-alive-count';
 
-  // Series Maps (PICK & DECIDER steps) for the Freezetime Top-Right Stack
+  const hideMapInfoPanelsForSeries = shouldHideHudMapInfoPanels(matchConfig.seriesFormat);
+
+  // Series Maps (PICK & DECIDER steps) for the Freezetime Top-Right Stack (hidden in BO1)
   const seriesMapSteps = useMemo(
-    () => matchConfig.vetoSteps.filter((s) => s.action === 'PICK' || s.action === 'DECIDER'),
-    [matchConfig.vetoSteps],
+    () => resolveHudSeriesMapSteps(matchConfig.vetoSteps, matchConfig.seriesFormat),
+    [matchConfig.vetoSteps, matchConfig.seriesFormat],
   );
 
   const showFreezetimeSeriesStack =
@@ -630,7 +636,7 @@ export const BroadcastOverlays: React.FC<BroadcastOverlaysProps> = ({
           >
             <BroadcastMinimap
               sizePx={349}
-              hideHeaderBar={replayMinimalOnly}
+              hideHeaderBar={replayMinimalOnly || hideMapInfoPanelsForSeries}
               pauseMasterBgMeasure={effectiveHudHidden || !overlayFlags.showRadar}
             />
           </TacticalBladeWipe>

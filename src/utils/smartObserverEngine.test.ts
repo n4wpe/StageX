@@ -26,6 +26,7 @@ import {
   steamId64ToAccountId,
   strengthenObserverCommand,
   strengthenTakeoverCommand,
+  updateTemporalPlayerSnapshots,
   type SmartObserverConfig,
   type SmartObserverTrackerState,
 } from './smartObserverEngine';
@@ -3255,4 +3256,328 @@ test('evaluateSmartObserverTick immediately recovers from null free-cam / ground
   assert.equal(onShot.nextTracker.liveStackCamActive, false);
   assert.equal(onShot.commandToSend, 'spec_player 1');
 });
+
+test('Proactive Storytelling: predictive AWP sightline intercept, smoke-fade timing & flank build-up cut rapidly before bullets fly', () => {
+  const broadcastCfg: SmartObserverConfig = {
+    ...DEFAULT_SMART_OBSERVER_CONFIG,
+    mode: 'AUTO',
+    preset: 'BALANCED',
+    minHoldSec: 3.0,
+    switchMargin: 11,
+  };
+  const t0 = 500_000;
+
+  // 1. Predictive AWP Sightline Intercept: enemy moving into AWPer's scoped ray (~0.8s away)
+  //    frames AWPer in 700ms (breaking the old rigid 2.9s Broadcast floor) before crosshair even touches body!
+  const passiveObserved = makePlayer({
+    steamId64: 'ct1',
+    name: 'PassiveCT',
+    teamSide: 'CT',
+    observerSlot: 1,
+    rawObserverSlot: 1,
+    activeWeapon: 'm4a1_silencer',
+    position: { x: -2400, y: -2400, z: 0 },
+  });
+  const awpHolder = makePlayer({
+    steamId64: 'ct2',
+    name: 'm0NESY',
+    teamSide: 'CT',
+    observerSlot: 2,
+    rawObserverSlot: 2,
+    activeWeapon: 'awp',
+    position: { x: 0, y: 0, z: 0 },
+    forward: { x: 1, y: 0, z: 0 }, // Scoped straight down +X lane
+  });
+  const crossingTBefore = makePlayer({
+    steamId64: 't6',
+    name: 'CrossingT',
+    teamSide: 'T',
+    observerSlot: 6,
+    rawObserverSlot: 6,
+    activeWeapon: 'ak47',
+    position: { x: 1200, y: -320, z: 0 },
+    forward: { x: 0, y: 1, z: 0 },
+  });
+  const crossingTNow = {
+    ...crossingTBefore,
+    position: { x: 1200, y: -170, z: 0 }, // Moving +300 u/s in +Y -> crosses (1200, 0) in ~0.55s!
+  };
+
+  const seedSnaps = updateTemporalPlayerSnapshots(
+    makeTelemetry({ players: [passiveObserved, awpHolder, crossingTBefore], focusedSteamId64: 'ct1' }),
+    {},
+    t0 - 500,
+    false,
+  );
+  const trackerAfterSeed: SmartObserverTrackerState = {
+    ...createInitialSmartObserverTracker(),
+    lastRoundKey: 'de_mirage:r5',
+    lastRoundPhase: 'live',
+    roundStartedAtMs: t0 - 20_000,
+    lastObservedSteamId64: 'ct1',
+    lastSwitchAtMs: t0 - 700, // Only 0.7s elapsed on a 3.0s Broadcast hold!
+    playerSnapshots: seedSnaps,
+  };
+
+  const interceptDecision = evaluateSmartObserverTick(
+    makeTelemetry({
+      map: { name: 'de_mirage', phase: 'live', round: 5, ctScore: 2, tScore: 2 },
+      players: [passiveObserved, awpHolder, crossingTNow],
+      focusedSteamId64: 'ct1',
+    }),
+    broadcastCfg,
+    trackerAfterSeed,
+    t0,
+  );
+  const awpCand = interceptDecision.candidates.find((c) => c.steamId64 === 'ct2');
+  assert.ok(awpCand, 'Expected AWPer candidate');
+  assert.equal(awpCand.hasAnticipatoryTrigger, true);
+  assert.ok(
+    awpCand.scoreBreakdown.some((b) => b.label.includes('AWP Sightline Intercept')),
+    `Expected AWP Sightline Intercept breakdown, got: ${JSON.stringify(awpCand.scoreBreakdown)}`,
+  );
+  assert.equal(
+    interceptDecision.commandToSend,
+    'spec_player 2',
+    `Expected proactive AWP intercept cut at 0.7s instead of rigid 3s hold, got: ${interceptDecision.statusLabel}`,
+  );
+
+  // 2. Smoke-Fade Timing: dissipating smoke (effectTimeSec <= 2.4s) triggers MAP CTRL instead of SMOKED penalty
+  const fadeWatcher = makePlayer({
+    steamId64: 'ct3',
+    name: 'SmokeFadeCT',
+    teamSide: 'CT',
+    observerSlot: 3,
+    rawObserverSlot: 3,
+    activeWeapon: 'm4a1_silencer',
+    position: { x: 0, y: 0, z: 0 },
+    forward: { x: 1, y: 0, z: 0 },
+  });
+  const behindSmokeT = makePlayer({
+    steamId64: 't7',
+    name: 'BehindSmokeT',
+    teamSide: 'T',
+    observerSlot: 7,
+    rawObserverSlot: 7,
+    activeWeapon: 'ak47',
+    position: { x: 900, y: 0, z: 0 },
+    forward: { x: -1, y: 0, z: 0 },
+  });
+  const fadeScored = scoreSmartObserverCandidates(
+    makeTelemetry({
+      players: [fadeWatcher, behindSmokeT],
+      grenades: [
+        {
+          id: 'smk-fade-1',
+          type: 'smoke',
+          position: { x: 450, y: 0, z: 0 },
+          effectTimeSec: 1.5,
+        },
+      ],
+    }),
+    broadcastCfg,
+  );
+  const fadeCand = fadeScored.find((c) => c.steamId64 === 'ct3')!;
+  assert.equal(fadeCand.isSmokeOccluded, false);
+  assert.ok(fadeCand.tags.includes('MAP CTRL'));
+  assert.equal(fadeCand.hasAnticipatoryTrigger, true);
+
+  // 3. Proactive Flank Timing Build-Up: creeping behind 2 unaware enemies at ~1100u triggers FLANK before shots fire
+  const flanker = makePlayer({
+    steamId64: 't8',
+    name: 'ropz',
+    teamSide: 'T',
+    observerSlot: 8,
+    rawObserverSlot: 8,
+    activeWeapon: 'ak47',
+    position: { x: 0, y: 0, z: 0 },
+    forward: { x: 1, y: 0, z: 0 },
+  });
+  const unawareCt1 = makePlayer({
+    steamId64: 'ct4',
+    name: 'FrontCT1',
+    teamSide: 'CT',
+    observerSlot: 4,
+    rawObserverSlot: 4,
+    activeWeapon: 'm4a1_silencer',
+    position: { x: 1080, y: 20, z: 0 },
+    forward: { x: 1, y: 0, z: 0 }, // Facing away from flanker
+  });
+  const unawareCt2 = makePlayer({
+    steamId64: 'ct5',
+    name: 'FrontCT2',
+    teamSide: 'CT',
+    observerSlot: 5,
+    rawObserverSlot: 5,
+    activeWeapon: 'm4a1_silencer',
+    position: { x: 1120, y: -30, z: 0 },
+    forward: { x: 1, y: 0, z: 0 }, // Facing away from flanker
+  });
+  const flankScored = scoreSmartObserverCandidates(
+    makeTelemetry({ players: [flanker, unawareCt1, unawareCt2] }),
+    broadcastCfg,
+  );
+  const flankCand = flankScored.find((c) => c.steamId64 === 't8')!;
+  assert.ok(flankCand.tags.includes('FLANK'));
+  assert.equal(flankCand.hasAnticipatoryTrigger, true);
+});
+
+test('Context-Aware Camera Persistence: stays glued on Star Momentum streaks vs rapidly snapping across map for Crossfire Trades', () => {
+  const broadcastCfg: SmartObserverConfig = {
+    ...DEFAULT_SMART_OBSERVER_CONFIG,
+    mode: 'AUTO',
+    preset: 'BALANCED',
+    minHoldSec: 3.0,
+    switchMargin: 11,
+  };
+  const t0 = 600_000;
+
+  // Part A: Stay glued to Star Player riding a 3K momentum streak with live enemies nearby
+  const starPlayer = makePlayer({
+    steamId64: 'ct1',
+    name: 'donk',
+    teamSide: 'CT',
+    observerSlot: 1,
+    rawObserverSlot: 1,
+    activeWeapon: 'ak47',
+    roundKills: 3, // Riding a 3K ace-hunt streak!
+    position: { x: 0, y: 0, z: 0 },
+    forward: { x: 1, y: 0, z: 0 },
+  });
+  const otherChallenger = makePlayer({
+    steamId64: 'ct2',
+    name: 'SupportCT',
+    teamSide: 'CT',
+    observerSlot: 2,
+    rawObserverSlot: 2,
+    activeWeapon: 'ak47',
+    position: { x: 2000, y: 2000, z: 0 },
+    forward: { x: 1, y: 0, z: 0 },
+  });
+  const nearEnemyForStar = makePlayer({
+    steamId64: 't6',
+    name: 'NearT',
+    teamSide: 'T',
+    observerSlot: 6,
+    rawObserverSlot: 6,
+    activeWeapon: 'ak47',
+    position: { x: 1100, y: 400, z: 0 }, // Within 1650u follow-up range for star
+    forward: { x: 0, y: -1, z: 0 },
+  });
+  const closeEnemyForSupport = makePlayer({
+    steamId64: 't7',
+    name: 'RemoteT',
+    teamSide: 'T',
+    observerSlot: 7,
+    rawObserverSlot: 7,
+    activeWeapon: 'ak47',
+    position: { x: 2550, y: 2000, z: 0 }, // Aim-aligned challenger trying to steal camera
+    forward: { x: 0, y: 1, z: 0 },
+  });
+
+  const starTracker: SmartObserverTrackerState = {
+    ...createInitialSmartObserverTracker(),
+    lastRoundKey: 'de_mirage:r9',
+    lastRoundPhase: 'live',
+    roundStartedAtMs: t0 - 30_000,
+    lastObservedSteamId64: 'ct1',
+    lastSwitchAtMs: t0 - 3400, // Past normal 3.0s hold, still within 5.2s 3K momentum shield!
+  };
+  const starHoldDecision = evaluateSmartObserverTick(
+    makeTelemetry({
+      map: { name: 'de_mirage', phase: 'live', round: 9, ctScore: 4, tScore: 4 },
+      players: [starPlayer, otherChallenger, nearEnemyForStar, closeEnemyForSupport],
+      focusedSteamId64: 'ct1',
+    }),
+    broadcastCfg,
+    starTracker,
+    t0,
+  );
+  assert.equal(starHoldDecision.persistenceMode, 'STAR_MOMENTUM');
+  assert.equal(
+    starHoldDecision.commandToSend,
+    null,
+    `Expected camera to stay glued on 3K star streak, instead cut with: ${starHoldDecision.commandToSend} (${starHoldDecision.commandReason})`,
+  );
+
+  // Part B: Rapid Cross-Map Crossfire Trade Snap (450ms!) when observed POV is cold/passive
+  const passiveObserved = makePlayer({
+    steamId64: 'ct1',
+    name: 'AnchorB',
+    teamSide: 'CT',
+    observerSlot: 1,
+    rawObserverSlot: 1,
+    activeWeapon: 'm4a1_silencer',
+    position: { x: -2400, y: -2400, z: 0 },
+    forward: { x: 0, y: 1, z: 0 },
+  });
+  const refragger = makePlayer({
+    steamId64: 'ct2',
+    name: 'RefragCT',
+    teamSide: 'CT',
+    observerSlot: 2,
+    rawObserverSlot: 2,
+    activeWeapon: 'm4a1_silencer',
+    position: { x: 1800, y: 1200, z: 0 },
+    forward: { x: 1, y: 0, z: 0 }, // Aimed straight at killer who just killed teammate
+  });
+  const killerT = makePlayer({
+    steamId64: 't6',
+    name: 'EntryT',
+    teamSide: 'T',
+    observerSlot: 6,
+    rawObserverSlot: 6,
+    activeWeapon: 'ak47',
+    position: { x: 2500, y: 1200, z: 0 },
+    forward: { x: -1, y: 0, z: 0 },
+  });
+  const lurkT = makePlayer({
+    steamId64: 't7',
+    name: 'LurkT',
+    teamSide: 'T',
+    observerSlot: 7,
+    rawObserverSlot: 7,
+    activeWeapon: 'ak47',
+    position: { x: 2900, y: -2600, z: 0 },
+    forward: { x: 0, y: 1, z: 0 },
+  });
+  const tradeTracker: SmartObserverTrackerState = {
+    ...createInitialSmartObserverTracker(),
+    lastRoundKey: 'de_mirage:r10',
+    lastRoundPhase: 'live',
+    roundStartedAtMs: t0 - 25_000,
+    lastObservedSteamId64: 'ct1',
+    lastSwitchAtMs: t0 - 450, // Only 450ms into a 3.0s Broadcast hold!
+    recentDeaths: [
+      {
+        victimSteamId64: 'ct3',
+        victimTeamSide: 'CT',
+        killerSteamId64: 't6',
+        position: { x: 2150, y: 1200, z: 0 },
+        timestampMs: t0 - 300,
+      },
+    ],
+  };
+
+  const tradeSnapDecision = evaluateSmartObserverTick(
+    makeTelemetry({
+      map: { name: 'de_mirage', phase: 'live', round: 10, ctScore: 5, tScore: 4 },
+      players: [passiveObserved, refragger, killerT, lurkT],
+      focusedSteamId64: 'ct1',
+    }),
+    broadcastCfg,
+    tradeTracker,
+    t0,
+  );
+  const refragCand = tradeSnapDecision.candidates.find((c) => c.steamId64 === 'ct2');
+  assert.ok(refragCand?.tags.includes('TRADE'));
+  assert.ok(refragCand?.tags.includes('CROSSFIRE'));
+  assert.equal(refragCand?.hasCrossfireTradeSnap, true);
+  assert.equal(
+    tradeSnapDecision.commandToSend,
+    'spec_player 2',
+    `Expected rapid cross-map Crossfire Trade snap at 450ms, got: ${tradeSnapDecision.statusLabel}`,
+  );
+});
+
 

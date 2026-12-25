@@ -247,6 +247,7 @@ export function FocusedPlayerCard({
     avatarAnalysis,
     FOCUSED_AVATAR_INNER_WIDTH_PX,
     FOCUSED_AVATAR_INNER_HEIGHT_PX,
+    displayPlayer.avatarFraming,
   );
   const flashOpacity = computeFlashOpacity(currentFlashed);
 

@@ -35,6 +35,10 @@ import {
 import { normalizeHudThemeConfig } from '../src/utils/hudTheme';
 import { normalizeHudFontsConfig } from '../src/utils/hudFonts';
 import {
+  normalizePlayerAvatarFraming,
+  serializePlayerAvatarFraming,
+} from '../src/utils/avatarFraming';
+import {
   deriveDefaultTeamShortName,
   normalizeTeamMetadata,
   sanitizeBroadcastScene,
@@ -570,6 +574,9 @@ export class StageXDatabase {
         }
       }
       const normalizedCountry = (p.country || '').trim().toLowerCase();
+      const parsedAvatarFraming = normalizePlayerAvatarFraming(
+        (p as { avatar_framing?: string | null }).avatar_framing,
+      );
       return {
         steamId64: p.steam_id64,
         ...(parsedAdditionalSteamIds.length > 0
@@ -584,6 +591,7 @@ export class StageXDatabase {
         ...(p.t_subrole ? { tSubrole: p.t_subrole } : {}),
         ...(p.ct_subrole ? { ctSubrole: p.ct_subrole } : {}),
         ...(p.avatar_url ? { avatarUrl: p.avatar_url } : {}),
+        ...(parsedAvatarFraming ? { avatarFraming: parsedAvatarFraming } : {}),
         ...(p.vdo_ninja_url ? { vdoNinjaUrl: p.vdo_ninja_url } : {}),
         signatureWeapon: p.signature_weapon ?? undefined,
         statAdr: p.stat_adr ?? undefined,
@@ -831,7 +839,7 @@ export class StageXDatabase {
           p.teamId ?? '',
           persistedCountry,
           p.avatarUrl && !/^blob:/i.test(p.avatarUrl.trim()) ? p.avatarUrl.trim() : '',
-          'auto',
+          serializePlayerAvatarFraming(p.avatarFraming),
           persistedVdoNinja,
           p.role,
           p.tSubrole ?? null,

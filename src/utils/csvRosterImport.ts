@@ -743,6 +743,7 @@ export function parseAndPlanCsvRosterImport(
       ...(resolvedTSubrole ? { tSubrole: resolvedTSubrole } : {}),
       ...(resolvedCtSubrole ? { ctSubrole: resolvedCtSubrole } : {}),
       ...(resolvedAvatarUrl ? { avatarUrl: resolvedAvatarUrl } : {}),
+      ...(existing?.avatarFraming ? { avatarFraming: existing.avatarFraming } : {}),
       ...(existing?.vdoNinjaUrl ? { vdoNinjaUrl: existing.vdoNinjaUrl } : {}),
       ...(existing?.signatureWeapon ? { signatureWeapon: existing.signatureWeapon } : {}),
       ...(existing?.statAdr !== undefined ? { statAdr: existing.statAdr } : {}),

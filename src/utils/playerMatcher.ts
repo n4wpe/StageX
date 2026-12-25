@@ -422,6 +422,7 @@ export function mergeDuplicatePlayerProfiles(
     : primaryCountry || secondaryCountry;
 
   const avatarUrl = primary.avatarUrl?.trim() || secondary.avatarUrl?.trim() || '';
+  const avatarFraming = primary.avatarFraming ?? secondary.avatarFraming;
   const vdoNinjaUrl = primary.vdoNinjaUrl?.trim() || secondary.vdoNinjaUrl?.trim() || '';
 
   const role = !isDefaultPlayerRole(primary.role)
@@ -554,6 +555,7 @@ export function mergeDuplicatePlayerProfiles(
     ...(tSubrole ? { tSubrole } : {}),
     ...(ctSubrole ? { ctSubrole } : {}),
     ...(avatarUrl ? { avatarUrl } : {}),
+    ...(avatarFraming ? { avatarFraming } : {}),
     ...(vdoNinjaUrl ? { vdoNinjaUrl } : {}),
     ...(signatureWeapon ? { signatureWeapon } : {}),
     ...(statAdr !== undefined ? { statAdr } : {}),

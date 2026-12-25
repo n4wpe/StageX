@@ -11,8 +11,10 @@ import {
   MAP_VETO_INNER_SNAP_DELAY_MS,
   normalizeVetoMapKey,
   remapVetoStepsForTeams,
+  resolveHudSeriesMapSteps,
   resolveVetoMapPickTeam,
   resolveVetoSidePickTeamId,
+  shouldHideHudMapInfoPanels,
 } from './mapVetoLogic';
 
 test('buildDefaultVetoPreset builds 7-step templates for BO1, BO2, BO3, and BO5', () => {
@@ -243,4 +245,33 @@ test('resolveVetoMapPickTeam resolves G2 Esports on live demo Inferno even with 
   assert.equal(remapped[1].teamId, g2.id);
   assert.equal(remapped[1].teamSlot, 'teamA');
 });
+
+test('BO1 hides HUD map-info panels while BO2, BO3, and BO5 retain playable series steps', () => {
+  const pool = [
+    'de_ancient',
+    'de_anubis',
+    'de_dust2',
+    'de_inferno',
+    'de_mirage',
+    'de_nuke',
+    'de_train',
+  ];
+
+  const bo1Steps = buildDefaultVetoPreset('BO1', 'team-a', 'team-b', pool);
+  const bo2Steps = buildDefaultVetoPreset('BO2', 'team-a', 'team-b', pool);
+  const bo3Steps = buildDefaultVetoPreset('BO3', 'team-a', 'team-b', pool);
+  const bo5Steps = buildDefaultVetoPreset('BO5', 'team-a', 'team-b', pool);
+
+  assert.equal(shouldHideHudMapInfoPanels('BO1'), true);
+  assert.equal(shouldHideHudMapInfoPanels('BO2'), false);
+  assert.equal(shouldHideHudMapInfoPanels('BO3'), false);
+  assert.equal(shouldHideHudMapInfoPanels('BO5'), false);
+  assert.equal(shouldHideHudMapInfoPanels(undefined), false);
+
+  assert.deepEqual(resolveHudSeriesMapSteps(bo1Steps, 'BO1'), []);
+  assert.equal(resolveHudSeriesMapSteps(bo2Steps, 'BO2').length, 2);
+  assert.equal(resolveHudSeriesMapSteps(bo3Steps, 'BO3').length, 3);
+  assert.equal(resolveHudSeriesMapSteps(bo5Steps, 'BO5').length, 5);
+});
+
 

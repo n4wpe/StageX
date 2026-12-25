@@ -297,3 +297,54 @@ test('StageXDatabase backs up a corrupted database file and initializes a clean 
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('StageXDatabase persists and reloads per-player focus card avatarFraming coordinates', () => {
+  const db = new StageXDatabase(':memory:');
+  const base = db.getState();
+  db.syncState({
+    ...base,
+    players: [
+      {
+        steamId64: '76561198000000777',
+        alias: 'donk',
+        realName: 'Danil Kryshkovets',
+        teamId: '',
+        role: 'Entry',
+        country: 'RU',
+        countryCode: 'RU',
+        avatarUrl: '/uploads/images/donk.png',
+        avatarFraming: {
+          x: -24,
+          y: 12,
+          width: 240,
+          height: 310,
+          refWidth: 320,
+          refHeight: 175,
+        },
+        signatureWeapon: 'ak47',
+        statKills: 0,
+        statDeaths: 0,
+        statHeadshots: 0,
+        statDamage: 0,
+        statRoundsPlayed: 0,
+        statWeaponKills: {},
+        statAdr: 0,
+        statKd: 0,
+        statHsPercent: 0,
+      },
+    ],
+  });
+
+  const reloaded = db.getState();
+  const savedPlayer = reloaded.players.find((p) => p.steamId64 === '76561198000000777');
+  assert.ok(savedPlayer);
+  assert.deepEqual(savedPlayer.avatarFraming, {
+    x: -24,
+    y: 12,
+    width: 240,
+    height: 310,
+    refWidth: 320,
+    refHeight: 175,
+  });
+  db.close();
+});

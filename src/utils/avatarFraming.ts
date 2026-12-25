@@ -1,4 +1,102 @@
 import type React from 'react';
+import type { PlayerAvatarFraming } from '../types/stagex';
+
+/**
+ * Reference avatar frame dimensions matching StageX's Focused Player Card inner avatar viewport
+ * (FOCUSED_CARD_WIDTH_PX 330 - 2*5 border = 320px, FOCUSED_AVATAR_HEIGHT_PX 185 - 2*5 border = 175px).
+ * Custom avatar framing applies exclusively to the Focused Player Card.
+ */
+export const FOCUSED_AVATAR_REF_WIDTH = 320;
+export const FOCUSED_AVATAR_REF_HEIGHT = 175;
+export const AVATAR_FRAMING_REF_WIDTH = FOCUSED_AVATAR_REF_WIDTH;
+export const AVATAR_FRAMING_REF_HEIGHT = FOCUSED_AVATAR_REF_HEIGHT;
+
+export function normalizePlayerAvatarFraming(input: unknown): PlayerAvatarFraming | undefined {
+  let raw: unknown = input;
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed === 'auto' || trimmed === 'default') return undefined;
+    try {
+      raw = JSON.parse(trimmed) as unknown;
+    } catch {
+      return undefined;
+    }
+  }
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const obj = raw as Record<string, unknown>;
+  const x = Number(obj.x);
+  const y = Number(obj.y);
+  const width = Number(obj.width);
+  const height = Number(obj.height);
+  if (
+    !Number.isFinite(x) ||
+    !Number.isFinite(y) ||
+    !Number.isFinite(width) ||
+    !Number.isFinite(height) ||
+    width <= 0 ||
+    height <= 0
+  ) {
+    return undefined;
+  }
+  const rawRefW = Number(obj.refWidth);
+  const rawRefH = Number(obj.refHeight);
+  const refWidth =
+    Number.isFinite(rawRefW) && rawRefW >= 32 && rawRefW <= 1200
+      ? Math.round(rawRefW)
+      : FOCUSED_AVATAR_REF_WIDTH;
+  const refHeight =
+    Number.isFinite(rawRefH) && rawRefH >= 32 && rawRefH <= 1200
+      ? Math.round(rawRefH)
+      : FOCUSED_AVATAR_REF_HEIGHT;
+
+  return {
+    x: Math.round(Math.max(-900, Math.min(900, x))),
+    y: Math.round(Math.max(-900, Math.min(900, y))),
+    width: Math.round(Math.max(24, Math.min(1600, width))),
+    height: Math.round(Math.max(24, Math.min(1600, height))),
+    refWidth,
+    refHeight,
+  };
+}
+
+export function serializePlayerAvatarFraming(framing?: PlayerAvatarFraming | null): string {
+  const normalized = normalizePlayerAvatarFraming(framing);
+  return normalized ? JSON.stringify(normalized) : 'auto';
+}
+
+/**
+ * Computes default Focused Player Card framing in 320x175 reference coordinates for an image.
+ * - Head-to-chest / square / landscape photos fit cleanly inside the 320x175 viewport anchored bottom-center.
+ * - Tall head-to-waist portraits frame head-to-chest from near the top so the face & shoulders fill the card.
+ */
+export function computeDefaultAvatarFraming(
+  naturalWidth?: number | null,
+  naturalHeight?: number | null,
+  refWidth = FOCUSED_AVATAR_REF_WIDTH,
+  refHeight = FOCUSED_AVATAR_REF_HEIGHT,
+): PlayerAvatarFraming {
+  const natW = naturalWidth && Number.isFinite(naturalWidth) && naturalWidth > 0 ? naturalWidth : refHeight;
+  const natH = naturalHeight && Number.isFinite(naturalHeight) && naturalHeight > 0 ? naturalHeight : refHeight;
+  const aspect = natW / natH;
+
+  if (aspect >= 0.85) {
+    const scale = Math.min(refWidth / natW, refHeight / natH);
+    const width = Math.round(natW * scale);
+    const height = Math.round(natH * scale);
+    const x = Math.round((refWidth - width) / 2);
+    const y = Math.round(refHeight - height);
+    return { x, y, width, height, refWidth, refHeight };
+  }
+
+  // Tall portrait (head-to-waist): frame upper ~64% across the 175px height with slight headroom
+  const headroom = 4;
+  const scale = Math.min((refHeight - headroom) / (natH * 0.64), refWidth / natW);
+  const width = Math.round(natW * scale);
+  const height = Math.round(natH * scale);
+  const x = Math.round((refWidth - width) / 2);
+  const y = headroom;
+  return { x, y, width, height, refWidth, refHeight };
+}
 
 export type AvatarShotType = 'HEAD_TO_CHEST' | 'HEAD_TO_WAIST';
 
@@ -236,7 +334,26 @@ export function computeFocusedAvatarImgStyle(
   analysis: AvatarFramingAnalysis | null,
   boxWidthPx: number,
   boxHeightPx: number,
+  customFraming?: PlayerAvatarFraming | null,
 ): React.CSSProperties {
+  const normalizedCustom = normalizePlayerAvatarFraming(customFraming);
+  if (normalizedCustom) {
+    const refW = normalizedCustom.refWidth ?? FOCUSED_AVATAR_REF_WIDTH;
+    const refH = normalizedCustom.refHeight ?? FOCUSED_AVATAR_REF_HEIGHT;
+    const scaleX = boxWidthPx / refW;
+    const scaleY = boxHeightPx / refH;
+    return {
+      position: 'absolute',
+      left: `${normalizedCustom.x * scaleX}px`,
+      top: `${normalizedCustom.y * scaleY}px`,
+      width: `${normalizedCustom.width * scaleX}px`,
+      height: `${normalizedCustom.height * scaleY}px`,
+      maxWidth: 'none',
+      maxHeight: 'none',
+      objectFit: 'fill',
+    };
+  }
+
   if (!analysis) {
     return {
       width: '100%',

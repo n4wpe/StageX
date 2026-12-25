@@ -64,6 +64,9 @@ const TAG_BADGE_STYLES: Record<SmartObserverTag, string> = {
   BOMB: 'bg-yellow-100 text-yellow-800 border-yellow-300',
   RETAKE: 'bg-cyan-100 text-cyan-800 border-cyan-300',
   TRADE: 'bg-amber-100 text-amber-900 border-amber-300',
+  CROSSFIRE: 'bg-orange-100 text-orange-900 border-orange-400',
+  MOMENTUM: 'bg-fuchsia-100 text-fuchsia-900 border-fuchsia-400',
+  'MAP CTRL': 'bg-sky-100 text-sky-900 border-sky-300',
   STACK: 'bg-indigo-100 text-indigo-900 border-indigo-300',
   'LOW HP': 'bg-rose-50 text-rose-700 border-rose-200',
   RELOAD: 'bg-slate-200 text-slate-600 border-slate-300',
@@ -449,7 +452,7 @@ export function SmartObserverPanel({
                     ? 'Pre-Scripted Demo'
                     : 'Live Reactive'}
                 </span>
-                {decision.combatLockActive && (
+                {decision.combatLockActive ? (
                   <span
                     data-testid="smart-observer-combat-lock-badge"
                     className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-rose-600 text-white text-[10px] font-bold uppercase tracking-wider"
@@ -457,7 +460,23 @@ export function SmartObserverPanel({
                     <Lock className="w-2.5 h-2.5" />
                     Combat Lock
                   </span>
-                )}
+                ) : decision.persistenceMode === 'CLUTCH_HOLD' ? (
+                  <span
+                    data-testid="smart-observer-persistence-badge"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-rose-100 text-rose-800 border border-rose-300 text-[10px] font-bold uppercase tracking-wider"
+                  >
+                    <Lock className="w-2.5 h-2.5" />
+                    Clutch Hold
+                  </span>
+                ) : decision.persistenceMode === 'STAR_MOMENTUM' ? (
+                  <span
+                    data-testid="smart-observer-persistence-badge"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-fuchsia-100 text-fuchsia-800 border border-fuchsia-300 text-[10px] font-bold uppercase tracking-wider"
+                  >
+                    <Flame className="w-2.5 h-2.5" />
+                    Momentum Lock
+                  </span>
+                ) : null}
               </div>
               <p className="text-xs text-slate-500 mt-0.5">
                 {decision.statusLabel} · Active Map:{' '}

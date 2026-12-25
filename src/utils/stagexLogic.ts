@@ -2,6 +2,7 @@ import { normalizeVetoMapKey, resolveVetoMapPickTeam, type VetoTeamMatchContext 
 import { normalizeVdoNinjaEmbedUrl } from './vdoNinja';
 import { isTimeoutMusicTrack } from './defaultData';
 import { HUD_EASE_IN, HUD_EASE_OUT } from './hudEasingPresets';
+import { normalizePlayerAvatarFraming } from './avatarFraming';
 import type {
   AudioDirectorConfig,
   AutoDirectorRules,
@@ -597,6 +598,7 @@ export function hydratePlayersAndTeams(
       ...(meta?.tSubrole ? { tSubrole: meta.tSubrole } : {}),
       ...(meta?.ctSubrole ? { ctSubrole: meta.ctSubrole } : {}),
       ...(meta?.avatarUrl ? { avatarUrl: meta.avatarUrl } : {}),
+      ...(meta?.avatarFraming ? { avatarFraming: meta.avatarFraming } : {}),
       ...(meta?.vdoNinjaUrl ? { vdoNinjaUrl: meta.vdoNinjaUrl } : {}),
     };
   };
@@ -4770,6 +4772,9 @@ function normalizeImportedPlayer(raw: unknown, idx: number): PlayerMetadata | nu
     r.avatarUrl ?? r.avatar_url ?? r.photoUrl ?? r.photo_url ?? '',
   ).trim();
   const cleanAvatarUrl = /^blob:/i.test(rawAvatar) ? '' : rawAvatar;
+  const cleanAvatarFraming = normalizePlayerAvatarFraming(
+    r.avatarFraming ?? r.avatar_framing,
+  );
 
   const rawVdoNinja = String(
     r.vdoNinjaUrl ?? r.vdo_ninja_url ?? r.vdoNinja ?? '',
@@ -4796,6 +4801,7 @@ function normalizeImportedPlayer(raw: unknown, idx: number): PlayerMetadata | nu
     ...(tSubrole ? { tSubrole } : {}),
     ...(ctSubrole ? { ctSubrole } : {}),
     ...(cleanAvatarUrl ? { avatarUrl: cleanAvatarUrl } : {}),
+    ...(cleanAvatarFraming ? { avatarFraming: cleanAvatarFraming } : {}),
     ...(cleanVdoNinjaUrl ? { vdoNinjaUrl: cleanVdoNinjaUrl } : {}),
     signatureWeapon: typeof r.signatureWeapon === 'string' ? r.signatureWeapon : undefined,
     statAdr: optNum(r.statAdr, r.adr),
