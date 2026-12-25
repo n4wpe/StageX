@@ -1,7 +1,7 @@
 {
   "name": "stagex-hud",
   "private": true,
-  "version": "1.0.14",
+  "version": "1.0.15",
   "description": "StageX CS2 GSI Broadcast HUD & Tournament Manager",
   "author": "StageX",
   "type": "module",
