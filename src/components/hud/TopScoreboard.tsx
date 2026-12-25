@@ -683,7 +683,7 @@ const ScoreOdometerDigit: React.FC<ScoreOdometerDigitProps> = ({ score, color, t
           data-testid={`${testId}-outgoing`}
           aria-hidden="true"
           style={{ color }}
-          className="animate-score-odometer-out absolute inset-0 flex items-center justify-center font-legend scorebug-cap-52 font-normal tracking-normal tabular-nums"
+          className="animate-score-odometer-out absolute inset-0 flex items-center justify-center font-legend scorebug-cap-58 font-normal tracking-normal tabular-nums"
         >
           <span className="optical-legend">{rollState.outgoing}</span>
         </span>
@@ -694,7 +694,7 @@ const ScoreOdometerDigit: React.FC<ScoreOdometerDigitProps> = ({ score, color, t
         style={{ color }}
         className={`${
           isRolling ? 'animate-score-odometer-in' : ''
-        } absolute inset-0 flex items-center justify-center font-legend scorebug-cap-52 font-normal tracking-normal tabular-nums`}
+        } absolute inset-0 flex items-center justify-center font-legend scorebug-cap-58 font-normal tracking-normal tabular-nums`}
       >
         <span className="optical-legend">{rollState.incoming}</span>
       </span>
@@ -2534,7 +2534,7 @@ export const TopScoreboard: React.FC<TopScoreboardProps> = ({
                     availableWidthPx={255}
                     sidePaddingPx={17.5}
                     containerClassName="h-full w-full"
-                    className="text-center font-legend scorebug-cap-52 font-normal uppercase tracking-normal text-[#F4F6FA]"
+                    className="text-center font-legend scorebug-cap-56 font-normal uppercase tracking-normal text-[#F4F6FA]"
                     innerClassName="optical-legend"
                   />
                 </div>
@@ -2555,7 +2555,7 @@ export const TopScoreboard: React.FC<TopScoreboardProps> = ({
                     availableWidthPx={127}
                     sidePaddingPx={17.5}
                     containerClassName="h-full w-full"
-                    className="text-center font-legend scorebug-cap-52 font-normal uppercase tracking-normal text-[#F4F6FA]"
+                    className="text-center font-legend scorebug-cap-56 font-normal uppercase tracking-normal text-[#F4F6FA]"
                     innerClassName="optical-legend"
                   />
                 </div>
@@ -2801,7 +2801,7 @@ export const TopScoreboard: React.FC<TopScoreboardProps> = ({
                     availableWidthPx={255}
                     sidePaddingPx={17.5}
                     containerClassName="h-full w-full"
-                    className="text-center font-legend scorebug-cap-52 font-normal uppercase tracking-normal text-[#F4F6FA]"
+                    className="text-center font-legend scorebug-cap-56 font-normal uppercase tracking-normal text-[#F4F6FA]"
                     innerClassName="optical-legend"
                   />
                 </div>
@@ -2822,7 +2822,7 @@ export const TopScoreboard: React.FC<TopScoreboardProps> = ({
                     availableWidthPx={127}
                     sidePaddingPx={17.5}
                     containerClassName="h-full w-full"
-                    className="text-center font-legend scorebug-cap-52 font-normal uppercase tracking-normal text-[#F4F6FA]"
+                    className="text-center font-legend scorebug-cap-56 font-normal uppercase tracking-normal text-[#F4F6FA]"
                     innerClassName="optical-legend"
                   />
                 </div>

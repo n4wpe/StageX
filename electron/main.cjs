@@ -997,7 +997,7 @@ function openHudOverlayWindow(routePath = '/hud?obs=true&overlay=true') {
   if (overlayWindow && !overlayWindow.isDestroyed()) {
     syncOverlayBounds();
     overlayWindow.setAlwaysOnTop(true, 'screen-saver');
-    overlayWindow.setIgnoreMouseEvents(true, { forward: true });
+    overlayWindow.setIgnoreMouseEvents(true);
     overlayWindow.showInactive();
     broadcastHudOverlayState();
     return getHudOverlayState();
@@ -1044,14 +1044,14 @@ function openHudOverlayWindow(routePath = '/hud?obs=true&overlay=true') {
 
   overlayWindow.webContents.setBackgroundThrottling(false);
   overlayWindow.setAlwaysOnTop(true, 'screen-saver');
-  overlayWindow.setIgnoreMouseEvents(true, { forward: true });
+  overlayWindow.setIgnoreMouseEvents(true);
   overlayWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
 
   overlayWindow.once('ready-to-show', () => {
     if (overlayWindow && !overlayWindow.isDestroyed()) {
       overlayWindow.showInactive();
       overlayWindow.setAlwaysOnTop(true, 'screen-saver');
-      overlayWindow.setIgnoreMouseEvents(true, { forward: true });
+      overlayWindow.setIgnoreMouseEvents(true);
       broadcastHudOverlayState();
     }
   });

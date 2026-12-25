@@ -731,7 +731,7 @@ export const SidePlayerBar = React.memo(function SidePlayerBar({
                 transition: `opacity ${eliminationCurve}`,
                 ...(isLeft ? { right: '4px' } : { left: '4px' }),
               }}
-              className="pointer-events-none absolute bottom-[4px] z-20 flex h-[15px] w-[19px] items-center justify-center drop-shadow-[0_1px_2px_rgba(0,0,0,0.92)]"
+              className="stagex-overlay-no-drop-shadow pointer-events-none absolute bottom-[4px] z-20 flex h-[15px] w-[19px] items-center justify-center drop-shadow-[0_1px_2px_rgba(0,0,0,0.92)]"
             >
               <UploadedWeaponIcon
                 weaponKey="zeusx27"

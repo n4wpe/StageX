@@ -733,10 +733,16 @@ export function HudCanvas({
         </div>
         {useAdaptiveStage ? (
           <div style={centered1080pBoxStyle} className="pointer-events-none absolute z-50">
-            <HudAudioStingerLayer previewVisualOnly={embedded} isObsMode={keyPrefix === 'obs'} />
+            <HudAudioStingerLayer
+              previewVisualOnly={embedded || isOverlayMode}
+              isObsMode={keyPrefix === 'obs' && !isOverlayMode}
+            />
           </div>
         ) : (
-          <HudAudioStingerLayer previewVisualOnly={embedded} isObsMode={keyPrefix === 'obs'} />
+          <HudAudioStingerLayer
+            previewVisualOnly={embedded || isOverlayMode}
+            isObsMode={keyPrefix === 'obs' && !isOverlayMode}
+          />
         )}
       </HudLayoutScaleProvider>
     );

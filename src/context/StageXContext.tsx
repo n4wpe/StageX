@@ -2405,10 +2405,9 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
         prev.map.tScore !== next.map.tScore ||
         prev.round.bombState !== next.round.bombState;
 
-      const isCombatOrFocusTick =
-        prev.focusedSteamId64 !== next.focusedSteamId64 ||
-        prevAlive !== nextAlive ||
-        nextHpSum < prevHpSum;
+      const isKillOrFocusTick =
+        prev.focusedSteamId64 !== next.focusedSteamId64 || prevAlive !== nextAlive;
+      const isCombatOrFocusTick = isKillOrFocusTick || nextHpSum < prevHpSum;
 
       const isHudOrObs = isHudReceiverRouteRef.current || isObsMode;
       const isHiddenDirector =
@@ -2425,18 +2424,22 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
       // Hidden/unfocused Director windows still advance liveRef/tracker/ledger synchronously on every packet
       // above, but only force immediate React UI commits on structural phase/score/bomb transitions so CS2
       // gunfights never cause 30Hz background re-render storms while StageX is behind CS2/OBS or in tray.
-      const shouldFlushImmediately = isHudOrObs
-        ? isStructuralTransition || isCombatOrFocusTick
-        : isHiddenDirector || isUnfocusedDirector
-          ? isStructuralTransition
-          : isStructuralTransition || isCombatOrFocusTick;
+      // Transparent software-rendered overlay mode also batches spray-damage HP ticks at 66ms (~15Hz) while
+      // keeping kills, focus switches, and structural phase/score/bomb transitions instant.
+      const shouldFlushImmediately = isOverlayMode
+        ? isStructuralTransition || isKillOrFocusTick
+        : isHudOrObs
+          ? isStructuralTransition || isCombatOrFocusTick
+          : isHiddenDirector || isUnfocusedDirector
+            ? isStructuralTransition
+            : isStructuralTransition || isCombatOrFocusTick;
 
       const minCommitIntervalMs = isHiddenDirector
         ? 1500
         : isUnfocusedDirector
           ? 500
           : isOverlayMode
-            ? 50
+            ? 66
             : isHudOrObs
               ? 33
               : 16;
@@ -2610,7 +2613,7 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
             flushPendingGsiCommit();
           } else if (!pendingGsiFlushCancel) {
             const nowPerf = typeof performance !== 'undefined' ? performance.now() : Date.now();
-            const waitMs = Math.max(4, Math.ceil(50 - (nowPerf - lastGsiCommitPerfMs)));
+            const waitMs = Math.max(4, Math.ceil(66 - (nowPerf - lastGsiCommitPerfMs)));
             if (waitMs <= 4) {
               flushPendingGsiCommit();
             } else {

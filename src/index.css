@@ -446,6 +446,16 @@
     text-box: trim-both cap alphabetic;
   }
 
+  .scorebug-cap-56 {
+    font-size: calc(
+      var(--scorebug-panel-height, 50px) * 0.56 / var(--legend-cap-ratio, 0.7)
+    );
+    line-height: 1;
+    text-box-trim: trim-both;
+    text-box-edge: cap alphabetic;
+    text-box: trim-both cap alphabetic;
+  }
+
   .scorebug-cap-58 {
     font-size: calc(
       var(--scorebug-panel-height, 50px) * 0.58 / var(--legend-cap-ratio, 0.7)
@@ -2439,6 +2449,11 @@ html[data-obs-mode="true"] #root {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
   will-change: auto !important;
+}
+
+[data-overlay-mode="true"] [data-testid="focused-player-utility-row"],
+[data-overlay-mode="true"] .stagex-overlay-no-drop-shadow {
+  filter: none !important;
 }
 
 
