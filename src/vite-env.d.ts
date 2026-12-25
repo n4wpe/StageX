@@ -40,8 +40,11 @@ export interface StageXDesktopBridge {
   openDataFolder: () => Promise<void>;
   installGsiConfig: () => Promise<StageXDesktopGsiInstallResult>;
   openExternalUrl: (url: string) => Promise<boolean>;
-  syncGlobalHotkeys?: (bindings: Record<string, string>) => Promise<{ ok: boolean; registered: string[] }>;
+  syncGlobalHotkeys?: (
+    bindings: Record<string, string>,
+  ) => Promise<{ ok: boolean; registered: string[]; failed?: string[] }>;
   onGlobalHotkeyTriggered?: (callback: (actionId: string) => void) => () => void;
+  onWindowHiddenChange?: (callback: (hidden: boolean) => void) => () => void;
 }
 
 declare global {

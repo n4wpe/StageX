@@ -4,10 +4,12 @@ const {
   app,
   BrowserWindow,
   Menu,
+  Tray,
   clipboard,
   dialog,
   globalShortcut,
   ipcMain,
+  nativeImage,
   powerSaveBlocker,
   screen,
   shell,
@@ -19,54 +21,11 @@ const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
 
-// Keep timers accurate for HUD/overlay windows without forcing the background Director UI
-// to compete with CS2 and OBS Studio for GPU scheduling while recording.
+// Keep timers accurate for HUD/overlay windows and permanently disable Chromium
+// hardware acceleration so StageX Desktop uses zero GPU headroom on weak machines
+// and single-PC CS2 + OBS setups.
 app.commandLine.appendSwitch('disable-background-timer-throttling');
-
-function getDesktopSettingsPath() {
-  return path.join(app.getPath('userData'), 'desktop-settings.json');
-}
-
-function loadDesktopSettings() {
-  // Default OFF so StageX Desktop uses 0% GPU and leaves full GPU/NVENC headroom
-  // for CS2 and OBS Studio recording on single-PC setups.
-  const defaults = { hardwareAcceleration: false };
-  try {
-    const filePath = getDesktopSettingsPath();
-    if (!fs.existsSync(filePath)) return defaults;
-    const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
-    return {
-      hardwareAcceleration:
-        typeof parsed?.hardwareAcceleration === 'boolean' ? parsed.hardwareAcceleration : false,
-    };
-  } catch {
-    return defaults;
-  }
-}
-
-function saveDesktopSettings(nextSettings) {
-  try {
-    const filePath = getDesktopSettingsPath();
-    fs.mkdirSync(path.dirname(filePath), { recursive: true });
-    fs.writeFileSync(filePath, `${JSON.stringify(nextSettings, null, 2)}\n`, 'utf8');
-  } catch {
-    // Ignore disk write errors
-  }
-}
-
-const desktopSettings = loadDesktopSettings();
-const isHardwareAccelerationEnabled =
-  process.env.STAGEX_ENABLE_HW_ACCEL === '1' ||
-  (process.env.STAGEX_DISABLE_HW_ACCEL !== '1' && desktopSettings.hardwareAcceleration === true);
-
-if (isHardwareAccelerationEnabled) {
-  app.commandLine.appendSwitch('ignore-gpu-blocklist');
-  app.commandLine.appendSwitch('enable-gpu-rasterization');
-  app.commandLine.appendSwitch('enable-accelerated-2d-canvas');
-  app.commandLine.appendSwitch('enable-accelerated-video-decode');
-} else {
-  app.disableHardwareAcceleration();
-}
+app.disableHardwareAcceleration();
 
 const DEFAULT_PORT = Number(process.env.PORT) || 3000;
 const DEV_SERVER_URL = (process.env.STAGEX_DEV_SERVER_URL || '').trim();
@@ -75,11 +34,277 @@ let mainWindow = null;
 let splashWindow = null;
 let hudWindow = null;
 let overlayWindow = null;
+let tray = null;
+let hasShownTrayBalloon = false;
 let serverProcess = null;
 let powerSaveBlockerId = null;
 let activePort = DEFAULT_PORT;
 let isQuitting = false;
 let serverLogTail = [];
+
+const DEFAULT_GLOBAL_DESKTOP_HOTKEYS = {
+  swapSides: 'Alt+Y',
+  toggleHudOverlay: 'Ctrl+Shift+O',
+  forceSyncObs: 'Alt+R',
+  obsMarkHighlight: 'Alt+Left',
+  obsSaveReplay: 'Alt+Right',
+  obsPlayLastReplay: 'Alt+P',
+};
+
+const HOTKEY_MODIFIER_ORDER = ['Ctrl', 'Alt', 'Shift', 'Meta'];
+const HOTKEY_MODIFIER_ALIASES = {
+  ctrl: 'Ctrl',
+  control: 'Ctrl',
+  cmdorctrl: 'Ctrl',
+  commandorcontrol: 'Ctrl',
+  alt: 'Alt',
+  option: 'Alt',
+  shift: 'Shift',
+  meta: 'Meta',
+  cmd: 'Meta',
+  command: 'Meta',
+  win: 'Meta',
+  super: 'Meta',
+};
+const HOTKEY_KEY_ALIASES = {
+  ' ': 'Space',
+  space: 'Space',
+  spacebar: 'Space',
+  enter: 'Enter',
+  return: 'Enter',
+  escape: 'Esc',
+  esc: 'Esc',
+  tab: 'Tab',
+  backspace: 'Backspace',
+  delete: 'Delete',
+  del: 'Delete',
+  insert: 'Insert',
+  ins: 'Insert',
+  home: 'Home',
+  end: 'End',
+  pageup: 'PageUp',
+  pagedown: 'PageDown',
+  arrowup: 'Up',
+  up: 'Up',
+  arrowdown: 'Down',
+  down: 'Down',
+  arrowleft: 'Left',
+  left: 'Left',
+  arrowright: 'Right',
+  right: 'Right',
+};
+
+let desiredGlobalBindings = {};
+// Maps Electron accelerator string -> actionId
+const registeredGlobalAccelerators = new Map();
+let hotkeyRetryTimer = null;
+let hotkeyRetryAttempt = 0;
+const HOTKEY_RETRY_DELAYS_MS = [600, 1500, 3000];
+
+function normalizeHotkeyComboForMain(raw) {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  const parts = trimmed
+    .split('+')
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (parts.length === 0) return '';
+
+  const modifiers = new Set();
+  let mainKey = null;
+  for (const part of parts) {
+    const lower = part.toLowerCase();
+    if (HOTKEY_MODIFIER_ALIASES[lower]) {
+      modifiers.add(HOTKEY_MODIFIER_ALIASES[lower]);
+      continue;
+    }
+    if (
+      lower === 'control' ||
+      lower === 'ctrl' ||
+      lower === 'alt' ||
+      lower === 'altgraph' ||
+      lower === 'shift' ||
+      lower === 'meta' ||
+      lower === 'os' ||
+      lower === 'command' ||
+      lower === 'super'
+    ) {
+      return '';
+    }
+    if (HOTKEY_KEY_ALIASES[lower]) {
+      mainKey = HOTKEY_KEY_ALIASES[lower];
+    } else if (/^f([1-9]|1[0-9]|2[0-4])$/i.test(part)) {
+      mainKey = part.toUpperCase();
+    } else if (/^[a-z0-9]$/i.test(part)) {
+      mainKey = part.toUpperCase();
+    } else if (/^numpad[0-9]$/i.test(part)) {
+      mainKey = `Num${part.slice(6)}`;
+    } else if (/^[`\-=[\]\\;',./]$/.test(part)) {
+      mainKey = part;
+    } else {
+      return '';
+    }
+  }
+  if (!mainKey) return '';
+  const orderedMods = HOTKEY_MODIFIER_ORDER.filter((m) => modifiers.has(m));
+  return [...orderedMods, mainKey].join('+');
+}
+
+function toElectronAcceleratorForMain(combo) {
+  const normalized = normalizeHotkeyComboForMain(combo);
+  if (!normalized) return null;
+  return normalized
+    .split('+')
+    .map((part) => {
+      if (part === 'Ctrl') return 'CommandOrControl';
+      if (part === 'Meta') return 'Super';
+      if (part === 'Esc') return 'Escape';
+      if (part === 'Enter') return 'Return';
+      if (/^Num([0-9])$/.test(part)) return `num${part.slice(3)}`;
+      return part;
+    })
+    .join('+');
+}
+
+function loadStartupGlobalHotkeyBindings() {
+  let hotkeysEnabled = true;
+  let globalHotkeysEnabled = true;
+  const rawHotkeys = { ...DEFAULT_GLOBAL_DESKTOP_HOTKEYS };
+
+  try {
+    const { dataDir } = getUserDataDirs();
+    const prefsPath = path.join(dataDir, 'stagex-preferences.json');
+    if (fs.existsSync(prefsPath)) {
+      const parsed = JSON.parse(fs.readFileSync(prefsPath, 'utf8'));
+      if (parsed && typeof parsed === 'object') {
+        if (typeof parsed.hotkeysEnabled === 'boolean') {
+          hotkeysEnabled = parsed.hotkeysEnabled;
+        }
+        if (typeof parsed.globalHotkeysEnabled === 'boolean') {
+          globalHotkeysEnabled = parsed.globalHotkeysEnabled;
+        }
+        if (parsed.hotkeys && typeof parsed.hotkeys === 'object') {
+          for (const actionId of Object.keys(DEFAULT_GLOBAL_DESKTOP_HOTKEYS)) {
+            if (Object.prototype.hasOwnProperty.call(parsed.hotkeys, actionId)) {
+              const val = parsed.hotkeys[actionId];
+              if (val === '' || val === null) {
+                rawHotkeys[actionId] = '';
+              } else if (typeof val === 'string') {
+                rawHotkeys[actionId] = val;
+              }
+            }
+          }
+        }
+      }
+    }
+  } catch {
+    // Fall back to canonical default global desktop hotkeys if preferences cannot be read yet
+  }
+
+  if (!hotkeysEnabled || !globalHotkeysEnabled) {
+    return {};
+  }
+
+  const bindings = {};
+  for (const [actionId, combo] of Object.entries(rawHotkeys)) {
+    const accel = toElectronAcceleratorForMain(combo);
+    if (accel) {
+      bindings[actionId] = accel;
+    }
+  }
+  return bindings;
+}
+
+function clearHotkeyRetryTimer() {
+  if (hotkeyRetryTimer) {
+    clearTimeout(hotkeyRetryTimer);
+    hotkeyRetryTimer = null;
+  }
+}
+
+function dispatchGlobalHotkey(actionId) {
+  if (actionId === 'toggleHudOverlay') {
+    toggleHudOverlayWindow('/hud?obs=true&overlay=true');
+    return;
+  }
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('stagex:global-hotkey', actionId);
+  }
+}
+
+function applyGlobalHotkeys(bindings, { isRetry = false } = {}) {
+  clearHotkeyRetryTimer();
+  if (!isRetry) {
+    hotkeyRetryAttempt = 0;
+  }
+
+  const nextMap = new Map();
+  if (bindings && typeof bindings === 'object') {
+    for (const [actionId, rawAccel] of Object.entries(bindings)) {
+      if (typeof rawAccel !== 'string') continue;
+      const accel = rawAccel.trim();
+      if (!accel) continue;
+      // Avoid duplicate accelerator collisions in Electron globalShortcut
+      if (nextMap.has(accel)) continue;
+      nextMap.set(accel, actionId);
+    }
+  }
+
+  desiredGlobalBindings = {};
+  for (const [accel, actionId] of nextMap.entries()) {
+    desiredGlobalBindings[actionId] = accel;
+  }
+
+  // Unregister accelerators that are no longer desired or now map to a different action
+  for (const [existingAccel, existingActionId] of Array.from(registeredGlobalAccelerators.entries())) {
+    if (nextMap.get(existingAccel) !== existingActionId) {
+      try {
+        globalShortcut.unregister(existingAccel);
+      } catch {
+        // Ignore
+      }
+      registeredGlobalAccelerators.delete(existingAccel);
+    }
+  }
+
+  const registered = [];
+  const failed = [];
+
+  for (const [accel, actionId] of nextMap.entries()) {
+    if (registeredGlobalAccelerators.get(accel) === actionId && globalShortcut.isRegistered(accel)) {
+      registered.push(`${actionId}:${accel}`);
+      continue;
+    }
+    try {
+      const ok = globalShortcut.register(accel, () => dispatchGlobalHotkey(actionId));
+      if (ok) {
+        registeredGlobalAccelerators.set(accel, actionId);
+        registered.push(`${actionId}:${accel}`);
+      } else {
+        failed.push(`${actionId}:${accel}`);
+      }
+    } catch {
+      failed.push(`${actionId}:${accel}`);
+    }
+  }
+
+  if (failed.length > 0 && !isQuitting && hotkeyRetryAttempt < HOTKEY_RETRY_DELAYS_MS.length) {
+    const delayMs = HOTKEY_RETRY_DELAYS_MS[hotkeyRetryAttempt];
+    hotkeyRetryAttempt += 1;
+    hotkeyRetryTimer = setTimeout(() => {
+      hotkeyRetryTimer = null;
+      if (!isQuitting) {
+        applyGlobalHotkeys(desiredGlobalBindings, { isRetry: true });
+      }
+    }, delayMs);
+    if (typeof hotkeyRetryTimer.unref === 'function') {
+      hotkeyRetryTimer.unref();
+    }
+  }
+
+  return { ok: true, registered, failed };
+}
 
 function recordServerLog(chunk) {
   const text = String(chunk || '').trim();
@@ -134,7 +359,6 @@ function getServerInfo() {
     uploadsDir,
     isPackaged: app.isPackaged,
     version: app.getVersion(),
-    hardwareAcceleration: isHardwareAccelerationEnabled,
   };
 }
 
@@ -532,16 +756,172 @@ function createMainWindow() {
     return { action: 'deny' };
   });
 
+  mainWindow.on('hide', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('stagex:window-hidden', true);
+    }
+  });
+
+  mainWindow.on('minimize', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('stagex:window-hidden', true);
+    }
+  });
+
+  mainWindow.on('show', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('stagex:window-hidden', false);
+    }
+    if (Object.keys(desiredGlobalBindings).length > 0) {
+      applyGlobalHotkeys(desiredGlobalBindings, { isRetry: true });
+    }
+  });
+
+  mainWindow.on('restore', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('stagex:window-hidden', false);
+    }
+  });
+
+  mainWindow.on('focus', () => {
+    if (Object.keys(desiredGlobalBindings).length > 0) {
+      applyGlobalHotkeys(desiredGlobalBindings, { isRetry: true });
+    }
+  });
+
+  mainWindow.on('close', (event) => {
+    if (isQuitting) return;
+    if (tray && !tray.isDestroyed()) {
+      event.preventDefault();
+      mainWindow.hide();
+      if (process.platform === 'win32' && !hasShownTrayBalloon) {
+        hasShownTrayBalloon = true;
+        try {
+          tray.displayBalloon({
+            title: 'StageX HUD is still running',
+            content:
+              'Minimized to system tray to keep CS2 GSI and OBS HUD live. Right-click the tray icon to quit.',
+          });
+        } catch {
+          // Ignore if OS suppresses tray balloons
+        }
+      }
+    }
+  });
+
   mainWindow.on('closed', () => {
     if (mainLoadRetryTimer) {
       clearTimeout(mainLoadRetryTimer);
       mainLoadRetryTimer = null;
     }
-    closeHudOverlayWindow();
+    if (isQuitting) {
+      closeHudOverlayWindow();
+    }
     mainWindow = null;
   });
 
   void mainWindow.loadURL(info.directorUrl);
+}
+
+function showMainWindow() {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    if (mainWindow.isMinimized()) {
+      mainWindow.restore();
+    }
+    if (!mainWindow.isVisible()) {
+      mainWindow.show();
+    }
+    mainWindow.focus();
+    return;
+  }
+  if (!isQuitting) {
+    createMainWindow();
+  }
+}
+
+function quitApp() {
+  isQuitting = true;
+  app.quit();
+}
+
+function createTrayIcon() {
+  const iconPath = getIconPath();
+  if (!iconPath) {
+    return nativeImage.createEmpty();
+  }
+  const img = nativeImage.createFromPath(iconPath);
+  if (img.isEmpty()) {
+    return img;
+  }
+  if (process.platform !== 'win32' || !iconPath.toLowerCase().endsWith('.ico')) {
+    return img.resize({ width: 16, height: 16 });
+  }
+  return img;
+}
+
+function refreshTrayMenu() {
+  if (!tray || tray.isDestroyed()) return;
+  const overlayOpen = getHudOverlayState().isOpen;
+  const template = [
+    {
+      label: 'Open StageX Director',
+      click: () => showMainWindow(),
+    },
+    { type: 'separator' },
+    {
+      label: 'In-Game HUD Overlay',
+      type: 'checkbox',
+      checked: overlayOpen,
+      click: () => toggleHudOverlayWindow('/hud?obs=true&overlay=true'),
+    },
+    {
+      label: 'Open HUD Preview (16:9)',
+      click: () => openHudPreviewWindow('/hud?obs=true'),
+    },
+    {
+      label: 'Copy OBS HUD URL',
+      click: () => {
+        const info = getServerInfo();
+        clipboard.writeText(info.obsHudUrl);
+      },
+    },
+    {
+      label: 'Open Data & Uploads Folder',
+      click: () => {
+        const { dataDir } = getUserDataDirs();
+        void shell.openPath(path.dirname(dataDir));
+      },
+    },
+    { type: 'separator' },
+    {
+      label: `StageX HUD v${app.getVersion()} (Port ${activePort})`,
+      enabled: false,
+    },
+    {
+      label: 'Quit StageX HUD',
+      click: () => quitApp(),
+    },
+  ];
+  tray.setContextMenu(Menu.buildFromTemplate(template));
+  tray.setToolTip(`StageX HUD — GSI & OBS Broadcast Running (Port ${activePort})`);
+}
+
+function createTray() {
+  if (tray && !tray.isDestroyed()) {
+    refreshTrayMenu();
+    return;
+  }
+  tray = new Tray(createTrayIcon());
+  tray.on('click', () => showMainWindow());
+  tray.on('double-click', () => showMainWindow());
+  refreshTrayMenu();
+}
+
+function destroyTray() {
+  if (tray && !tray.isDestroyed()) {
+    tray.destroy();
+  }
+  tray = null;
 }
 
 function openHudPreviewWindow(routePath = '/hud?obs=true') {
@@ -570,11 +950,11 @@ function openHudPreviewWindow(routePath = '/hud?obs=true') {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: false,
-      backgroundThrottling: false,
+      // Allow the optional HUD Preview window to throttle when behind CS2/OBS
+      // so it does not burn CPU rendering a duplicate HUD in software mode.
+      backgroundThrottling: true,
     },
   });
-
-  hudWindow.webContents.setBackgroundThrottling(false);
 
   hudWindow.on('closed', () => {
     hudWindow = null;
@@ -595,6 +975,7 @@ function broadcastHudOverlayState() {
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send('stagex:hud-overlay-state', state);
   }
+  refreshTrayMenu();
 }
 
 function syncOverlayBounds() {
@@ -894,26 +1275,10 @@ function installAppMenu() {
           },
         },
         {
-          label: 'Hardware Acceleration (GPU)',
-          type: 'checkbox',
-          checked: desktopSettings.hardwareAcceleration === true,
-          click: async (menuItem) => {
-            desktopSettings.hardwareAcceleration = Boolean(menuItem.checked);
-            saveDesktopSettings(desktopSettings);
-            const res = await dialog.showMessageBox(mainWindow || undefined, {
-              type: 'info',
-              buttons: ['Restart Now', 'Later'],
-              defaultId: 0,
-              cancelId: 1,
-              title: 'Hardware Acceleration Updated',
-              message: `Hardware acceleration has been turned ${
-                desktopSettings.hardwareAcceleration ? 'ON' : 'OFF'
-              }.`,
-              detail: 'Restart StageX HUD for this GPU setting to take effect.',
-            });
-            if (res.response === 0) {
-              app.relaunch();
-              app.exit(0);
+          label: 'Hide to System Tray',
+          click: () => {
+            if (mainWindow && !mainWindow.isDestroyed()) {
+              mainWindow.hide();
             }
           },
         },
@@ -929,7 +1294,11 @@ function installAppMenu() {
           label: `Version ${app.getVersion()}`,
           enabled: false,
         },
-        { role: 'quit' },
+        {
+          label: 'Quit StageX HUD',
+          accelerator: 'CmdOrCtrl+Q',
+          click: () => quitApp(),
+        },
       ],
     },
     {
@@ -1004,49 +1373,12 @@ function registerIpcHandlers() {
     }
   });
 
-  const registeredGlobalAccelerators = new Set();
-
-  ipcMain.handle('stagex:sync-global-hotkeys', (_event, bindings) => {
-    for (const accel of registeredGlobalAccelerators) {
-      try {
-        globalShortcut.unregister(accel);
-      } catch {
-        // Ignore
-      }
+  ipcMain.handle('stagex:sync-global-hotkeys', (event, bindings) => {
+    // Only allow the main Director window to update OS-wide global shortcuts
+    if (mainWindow && !mainWindow.isDestroyed() && event.sender !== mainWindow.webContents) {
+      return { ok: false, registered: [], failed: [] };
     }
-    registeredGlobalAccelerators.clear();
-
-    if (!bindings || typeof bindings !== 'object') {
-      return { ok: true, registered: [] };
-    }
-
-    const registered = [];
-    for (const [actionId, rawAccel] of Object.entries(bindings)) {
-      if (typeof rawAccel !== 'string') continue;
-      const accel = rawAccel.trim();
-      if (!accel) continue;
-      // Avoid duplicate accelerator collisions in Electron globalShortcut
-      if (registeredGlobalAccelerators.has(accel)) continue;
-      try {
-        const ok = globalShortcut.register(accel, () => {
-          if (actionId === 'toggleHudOverlay') {
-            toggleHudOverlayWindow('/hud?obs=true&overlay=true');
-            return;
-          }
-          if (mainWindow && !mainWindow.isDestroyed()) {
-            mainWindow.webContents.send('stagex:global-hotkey', actionId);
-          }
-        });
-        if (ok) {
-          registeredGlobalAccelerators.add(accel);
-          registered.push(`${actionId}:${accel}`);
-        }
-      } catch {
-        // Ignore unsupported accelerator format
-      }
-    }
-
-    return { ok: true, registered };
+    return applyGlobalHotkeys(bindings);
   });
 }
 
@@ -1055,10 +1387,7 @@ if (!gotSingleInstanceLock) {
   app.quit();
 } else {
   app.on('second-instance', () => {
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      if (mainWindow.isMinimized()) mainWindow.restore();
-      mainWindow.focus();
-    }
+    showMainWindow();
   });
 
   function stopPowerSaveBlocker() {
@@ -1087,6 +1416,8 @@ if (!gotSingleInstanceLock) {
 
     try {
       await startEmbeddedServer();
+      createTray();
+      applyGlobalHotkeys(loadStartupGlobalHotkeyBindings());
       createMainWindow();
     } catch (err) {
       if (splashWindow && !splashWindow.isDestroyed()) {
@@ -1098,36 +1429,46 @@ if (!gotSingleInstanceLock) {
         message: 'StageX HUD failed to start its local broadcast server.',
         detail: err instanceof Error ? err.message : String(err),
       });
-      app.quit();
+      quitApp();
     }
   });
 
   app.on('before-quit', () => {
     isQuitting = true;
+    clearHotkeyRetryTimer();
+    closeHudOverlayWindow();
+    if (hudWindow && !hudWindow.isDestroyed()) {
+      hudWindow.close();
+    }
+    destroyTray();
     stopPowerSaveBlocker();
     stopEmbeddedServer();
   });
 
   app.on('will-quit', () => {
     isQuitting = true;
+    clearHotkeyRetryTimer();
+    registeredGlobalAccelerators.clear();
     try {
       globalShortcut.unregisterAll();
     } catch {
       // Ignore
     }
+    destroyTray();
     stopPowerSaveBlocker();
     stopEmbeddedServer();
   });
 
   app.on('window-all-closed', () => {
+    if (!isQuitting && tray && !tray.isDestroyed()) {
+      return;
+    }
     if (process.platform !== 'darwin') {
       app.quit();
     }
   });
 
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
-      createMainWindow();
-    }
+    showMainWindow();
   });
 }

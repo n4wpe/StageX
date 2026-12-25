@@ -2429,9 +2429,11 @@ html[data-obs-mode="true"] #root {
   transform: scaleY(0.95);
 }
 
-/* Software-composited transparent Electron overlay optimization:
+/* Weak-machine & software-composited broadcast optimization:
    avoid per-frame CPU Gaussian backdrop blurs and excessive will-change backing layers
-   across a 1920x1080 RGBA window. */
+   across 1920x1080 OBS Browser Source, transparent Electron overlay, and HUD previews. */
+[data-stagex-hud-canvas="true"],
+[data-stagex-hud-canvas="true"] *,
 [data-overlay-mode="true"],
 [data-overlay-mode="true"] * {
   backdrop-filter: none !important;

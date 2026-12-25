@@ -1,14 +1,13 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useStageX } from '../../context/StageXContext';
 import { useSmartObserver } from '../../context/SmartObserverContext';
 import { buildTriggerHudComponentPatch } from '../../utils/hudComponentTriggers';
 import {
+  buildGlobalDesktopHotkeyPayload,
   DEFAULT_HOTKEYS,
-  GLOBAL_DESKTOP_HOTKEY_ACTION_IDS,
   HOTKEY_ACTION_IDS,
   isTypingTargetElement,
   matchesHotkeyEvent,
-  toElectronAccelerator,
   type HotkeyActionId,
 } from '../../utils/hotkeys';
 
@@ -21,6 +20,8 @@ interface GlobalHotkeyManagerProps {
 export function GlobalHotkeyManager({ disabled = false }: GlobalHotkeyManagerProps) {
   const {
     sharedPreferences,
+    isServerHydrated,
+    socketStatus,
     overlayFlags,
     swapSides,
     updateOverlayFlags,
@@ -31,6 +32,18 @@ export function GlobalHotkeyManager({ disabled = false }: GlobalHotkeyManagerPro
   const hotkeysEnabled = sharedPreferences.hotkeysEnabled ?? true;
   const globalHotkeysEnabled = sharedPreferences.globalHotkeysEnabled ?? true;
   const hotkeys = sharedPreferences.hotkeys ?? DEFAULT_HOTKEYS;
+
+  const globalPayload = useMemo(
+    () => buildGlobalDesktopHotkeyPayload(hotkeysEnabled, globalHotkeysEnabled, hotkeys),
+    [hotkeysEnabled, globalHotkeysEnabled, hotkeys],
+  );
+  const globalPayloadSignature = useMemo(
+    () => JSON.stringify(globalPayload),
+    [globalPayload],
+  );
+  const globalPayloadRef = useRef(globalPayload);
+  globalPayloadRef.current = globalPayload;
+  const lastSyncedSignatureRef = useRef<string | null>(null);
 
   const latestRef = useRef({
     overlayFlags,
@@ -137,30 +150,59 @@ export function GlobalHotkeyManager({ disabled = false }: GlobalHotkeyManagerPro
   // Electron global shortcuts (works even while CS2 is focused in fullscreen/borderless)
   useEffect(() => {
     const bridge = typeof window !== 'undefined' ? window.stagexDesktop : undefined;
-    if (disabled || !bridge?.syncGlobalHotkeys) return undefined;
+    if (!bridge?.syncGlobalHotkeys) return undefined;
 
-    const payload: Partial<Record<HotkeyActionId, string>> = {};
-    if (hotkeysEnabled && globalHotkeysEnabled) {
-      for (const actionId of GLOBAL_DESKTOP_HOTKEY_ACTION_IDS) {
-        const accel = toElectronAccelerator(hotkeys[actionId]);
-        if (accel) {
-          payload[actionId] = accel;
+    let cancelled = false;
+    let retryTimer: number | null = null;
+
+    const pushBindings = async (force: boolean) => {
+      if (!force && lastSyncedSignatureRef.current === globalPayloadSignature) {
+        return;
+      }
+      lastSyncedSignatureRef.current = globalPayloadSignature;
+      try {
+        const result = await bridge.syncGlobalHotkeys?.(
+          globalPayloadRef.current as Record<string, string>,
+        );
+        if (!cancelled && result?.failed && result.failed.length > 0) {
+          retryTimer = window.setTimeout(() => {
+            retryTimer = null;
+            if (!cancelled) {
+              void pushBindings(true);
+            }
+          }, 1500);
+        }
+      } catch {
+        if (!cancelled) {
+          lastSyncedSignatureRef.current = null;
+          retryTimer = window.setTimeout(() => {
+            retryTimer = null;
+            if (!cancelled) {
+              void pushBindings(true);
+            }
+          }, 1500);
         }
       }
-    }
+    };
 
-    void bridge.syncGlobalHotkeys(payload);
-    return undefined;
-  }, [disabled, hotkeysEnabled, globalHotkeysEnabled, hotkeys]);
+    void pushBindings(true);
+
+    return () => {
+      cancelled = true;
+      if (retryTimer !== null) {
+        window.clearTimeout(retryTimer);
+      }
+    };
+  }, [globalPayloadSignature, isServerHydrated, socketStatus]);
 
   useEffect(() => {
     const bridge = typeof window !== 'undefined' ? window.stagexDesktop : undefined;
-    if (disabled || !bridge?.onGlobalHotkeyTriggered) return undefined;
+    if (!bridge?.onGlobalHotkeyTriggered) return undefined;
 
     return bridge.onGlobalHotkeyTriggered((actionId) => {
       executeHotkeyAction(actionId as HotkeyActionId);
     });
-  }, [disabled, executeHotkeyAction]);
+  }, [executeHotkeyAction]);
 
   return null;
 }

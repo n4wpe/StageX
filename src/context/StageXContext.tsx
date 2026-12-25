@@ -2397,30 +2397,53 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
       const [prevAlive, prevHpSum] = summarizeAliveAndHp(prev.players);
       const [nextAlive, nextHpSum] = summarizeAliveAndHp(next.players);
 
-      const isPriorityTransition =
+      const isStructuralTransition =
         prev.round.phase !== next.round.phase ||
         prev.map.round !== next.map.round ||
         prev.map.phase !== next.map.phase ||
         prev.map.ctScore !== next.map.ctScore ||
         prev.map.tScore !== next.map.tScore ||
-        prev.round.bombState !== next.round.bombState ||
+        prev.round.bombState !== next.round.bombState;
+
+      const isCombatOrFocusTick =
         prev.focusedSteamId64 !== next.focusedSteamId64 ||
         prevAlive !== nextAlive ||
         nextHpSum < prevHpSum;
 
       const isHudOrObs = isHudReceiverRouteRef.current || isObsMode;
-      const isBackgroundDirector =
+      const isHiddenDirector =
         !isHudOrObs &&
         typeof document !== 'undefined' &&
-        (document.visibilityState === 'hidden' ||
-          (typeof document.hasFocus === 'function' && !document.hasFocus()));
-      // Transparent software-composited Electron overlay coalesces non-priority ticks to ~20 Hz (50ms)
-      // while flushing kills, damage, focus switches, bomb & phase changes immediately at 0ms.
-      const minCommitIntervalMs = isBackgroundDirector ? 500 : isOverlayMode ? 50 : 16;
+        document.visibilityState === 'hidden';
+      const isUnfocusedDirector =
+        !isHudOrObs &&
+        !isHiddenDirector &&
+        typeof document !== 'undefined' &&
+        typeof document.hasFocus === 'function' &&
+        !document.hasFocus();
+
+      // Hidden/unfocused Director windows still advance liveRef/tracker/ledger synchronously on every packet
+      // above, but only force immediate React UI commits on structural phase/score/bomb transitions so CS2
+      // gunfights never cause 30Hz background re-render storms while StageX is behind CS2/OBS or in tray.
+      const shouldFlushImmediately = isHudOrObs
+        ? isStructuralTransition || isCombatOrFocusTick
+        : isHiddenDirector || isUnfocusedDirector
+          ? isStructuralTransition
+          : isStructuralTransition || isCombatOrFocusTick;
+
+      const minCommitIntervalMs = isHiddenDirector
+        ? 1500
+        : isUnfocusedDirector
+          ? 500
+          : isOverlayMode
+            ? 50
+            : isHudOrObs
+              ? 33
+              : 16;
       const nowPerf = typeof performance !== 'undefined' ? performance.now() : Date.now();
       const elapsedMs = nowPerf - lastGsiCommitPerfMs;
 
-      if (isPriorityTransition || elapsedMs >= minCommitIntervalMs) {
+      if (shouldFlushImmediately || elapsedMs >= minCommitIntervalMs) {
         flushPendingGsiCommit();
       } else if (!pendingGsiFlushCancel) {
         const waitMs = Math.max(4, Math.ceil(minCommitIntervalMs - elapsedMs));

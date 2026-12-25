@@ -98,6 +98,31 @@ function StageXShell() {
     return isObs || hasDismissedWelcomeWizard();
   });
   const [csVersionPromptOpen, setCsVersionPromptOpen] = useState<boolean>(false);
+  const [isTraySuspended, setIsTraySuspended] = useState<boolean>(() =>
+    typeof document !== 'undefined' && document.visibilityState === 'hidden',
+  );
+
+  useEffect(() => {
+    if (isObsMode) {
+      setIsTraySuspended(false);
+      return undefined;
+    }
+    const syncFromVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        setIsTraySuspended(true);
+      } else {
+        setIsTraySuspended(false);
+      }
+    };
+    document.addEventListener('visibilitychange', syncFromVisibility);
+    const unsubDesktop = window.stagexDesktop?.onWindowHiddenChange?.((hidden) => {
+      setIsTraySuspended(hidden);
+    });
+    return () => {
+      document.removeEventListener('visibilitychange', syncFromVisibility);
+      unsubDesktop?.();
+    };
+  }, [isObsMode]);
 
   useEffect(() => {
     if (isObsMode) {
@@ -270,19 +295,26 @@ function StageXShell() {
     );
   }
 
+  // When the desktop control-room window is minimized or hidden in the system tray,
+  // unmount heavy visible pages and embedded live HUD monitors to drop CPU usage near 0%
+  // while keeping GSI, OBS HUD, Auto-Director, and global hotkeys fully active.
+  const canSuspendInBackground = route !== '/hud' && !isCasterRoute;
+
   return (
-    <div
-      className={`flex min-h-screen w-full ${
-        isTransparentBroadcastRoute
-          ? 'bg-transparent text-slate-900'
-          : route === '/hud' || isCasterRoute
-          ? 'bg-[#07090E] text-slate-100'
-          : 'bg-[#FAFAFA] text-[#0F172A]'
-      }`}
-    >
-      <HudFontsStyleSync />
+    <>
       <GlobalHotkeyManager disabled={route === '/hud' || isCasterRoute} />
-      <TopSwitcherBar
+      {canSuspendInBackground && isTraySuspended ? null : (
+        <div
+          className={`flex min-h-screen w-full ${
+            isTransparentBroadcastRoute
+              ? 'bg-transparent text-slate-900'
+              : route === '/hud' || isCasterRoute
+              ? 'bg-[#07090E] text-slate-100'
+              : 'bg-[#FAFAFA] text-[#0F172A]'
+          }`}
+        >
+          <HudFontsStyleSync />
+          <TopSwitcherBar
         route={route}
         onNavigate={navigate}
         hudBackdrop={hudBackdrop}
@@ -337,7 +369,9 @@ function StageXShell() {
           setCsVersionPromptOpen(false);
         }}
       />
-    </div>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -430,13 +464,22 @@ export default function App() {
     );
   }
 
+  const isObsPureHudRoute =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('obs') === 'true' &&
+    !window.location.pathname.startsWith('/caster');
+
   return (
     <StageXErrorBoundary>
       <StageXProvider>
         <LanguageProvider>
-          <SmartObserverProvider>
+          {isObsPureHudRoute ? (
             <StageXShell />
-          </SmartObserverProvider>
+          ) : (
+            <SmartObserverProvider>
+              <StageXShell />
+            </SmartObserverProvider>
+          )}
         </LanguageProvider>
       </StageXProvider>
     </StageXErrorBoundary>

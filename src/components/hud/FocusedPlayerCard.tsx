@@ -31,6 +31,11 @@ import { buildDemoHudRoster } from '../../utils/demoHudPlayers';
 import { useHudDemoPreview, useHudEmbedded } from './HudModeContext';
 import { HudComponentAnchor } from './HudComponentAnchor';
 import { VdoNinjaCamFrame } from './VdoNinjaCamFrame';
+import {
+  analyzeLoadedAvatarImage,
+  computeFocusedAvatarImgStyle,
+  type AvatarFramingAnalysis,
+} from '../../utils/avatarFraming';
 
 // TODO: Insert Mockplus SVG/CSS layout here - Compact Centered 330px Focused Player Card (11px bottom margin, CT-middle -> T-middle gradient-stroked Avatar Placeholder with bottom-right 20px Ammo + Utility icons, 330x43 CT/T HP-Name-Flag Row with 30px White Text, 26x16 Flag, Red HP-Loss Ghost & Black Behind Layer)
 
@@ -39,6 +44,9 @@ export const FOCUSED_NAMEPLATE_HEIGHT_PX = 43;
 export const FOCUSED_AVATAR_HEIGHT_PX = 185;
 export const FOCUSED_AVATAR_BORDER_PX = 5;
 export const FOCUSED_CARD_BOTTOM_MARGIN_PX = 11;
+
+const FOCUSED_AVATAR_INNER_WIDTH_PX = FOCUSED_CARD_WIDTH_PX - FOCUSED_AVATAR_BORDER_PX * 2;
+const FOCUSED_AVATAR_INNER_HEIGHT_PX = FOCUSED_AVATAR_HEIGHT_PX - FOCUSED_AVATAR_BORDER_PX * 2;
 
 const HP_GHOST_HOLD_MS = 1000;
 const HP_GHOST_TRANSITION = `transform 320ms ${HUD_CUBIC_OUT} ${HP_GHOST_HOLD_MS}ms`;
@@ -147,6 +155,8 @@ export function FocusedPlayerCard({
   const hudTheme = useMemo(() => resolveHudTheme(branding), [branding]);
 
   const [avatarFailed, setAvatarFailed] = useState(false);
+  const [avatarAnalysis, setAvatarAnalysis] = useState<AvatarFramingAnalysis | null>(null);
+  const avatarImgRef = useRef<HTMLImageElement | null>(null);
   const [failedFlagUrl, setFailedFlagUrl] = useState<string | null>(null);
   const [isVdoCamActive, setIsVdoCamActive] = useState(false);
 
@@ -179,6 +189,12 @@ export function FocusedPlayerCard({
 
   useEffect(() => {
     setAvatarFailed(false);
+    setAvatarAnalysis(null);
+    const url = displayPlayer?.avatarUrl;
+    const img = avatarImgRef.current;
+    if (url && img && img.complete && img.naturalWidth > 0) {
+      setAvatarAnalysis(analyzeLoadedAvatarImage(url, img));
+    }
   }, [displayPlayer?.avatarUrl]);
 
   const ctMiddleColor = useMemo(
@@ -227,6 +243,11 @@ export function FocusedPlayerCard({
     focusedTeamMeta?.logoColorMode ?? overlayFlags.mapsPanelLogoMode,
   );
   const focusedPlaceholderFallback = overlayFlags.focusedPlaceholderFallback ?? 'SILHOUETTE';
+  const focusedAvatarImgStyle = computeFocusedAvatarImgStyle(
+    avatarAnalysis,
+    FOCUSED_AVATAR_INNER_WIDTH_PX,
+    FOCUSED_AVATAR_INNER_HEIGHT_PX,
+  );
   const flashOpacity = computeFlashOpacity(currentFlashed);
 
   const cleanWeapon = resolveVpkIconFilename(displayPlayer.activeWeapon);
@@ -400,22 +421,38 @@ export function FocusedPlayerCard({
                   onCamActiveChange={setIsVdoCamActive}
                 />
                 {!isVdoCamActive && displayPlayer.avatarUrl && !avatarFailed ? (
-                  <>
+                  <div
+                    data-testid="focused-player-avatar-bg"
+                    style={{ backgroundColor: '#3E4C54' }}
+                    className="relative h-full w-full overflow-hidden"
+                  >
                     <img
+                      ref={avatarImgRef}
                       data-testid="focused-player-avatar"
+                      data-avatar-shot={avatarAnalysis?.shotType ?? 'DETECTING'}
                       src={displayPlayer.avatarUrl}
                       alt={displayPlayer.alias}
                       referrerPolicy="no-referrer"
+                      onLoad={(e) => {
+                        if (displayPlayer.avatarUrl) {
+                          setAvatarAnalysis(
+                            analyzeLoadedAvatarImage(displayPlayer.avatarUrl, e.currentTarget),
+                          );
+                        }
+                      }}
                       onError={() => setAvatarFailed(true)}
                       style={{
-                        objectFit: 'cover',
-                        objectPosition: 'top center',
+                        ...focusedAvatarImgStyle,
                         opacity: displayPlayer.isAlive ? 1 : 0.42,
                         filter: displayPlayer.isAlive ? 'none' : 'grayscale(1) brightness(0.75)',
                         transition:
                           `opacity 450ms ${HUD_CUBIC_EASE}, filter 450ms ${HUD_CUBIC_EASE}`,
                       }}
-                      className="block h-full w-full"
+                      className={
+                        focusedAvatarImgStyle.position === 'absolute'
+                          ? 'block'
+                          : 'block h-full w-full'
+                      }
                     />
                     <div
                       data-testid="focused-player-avatar-accent-overlay"
@@ -427,7 +464,7 @@ export function FocusedPlayerCard({
                       }}
                       className="pointer-events-none absolute inset-0"
                     />
-                  </>
+                  </div>
                 ) : !isVdoCamActive && focusedPlaceholderFallback === 'TEAM_LOGO' ? (
                   <div
                     data-testid="focused-player-fallback-box"

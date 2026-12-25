@@ -73,7 +73,9 @@ interface HudCanvasProps {
 }
 
 const PASS_THROUGH_WIPE_MS = 1050;
-const TWO_ZONE_WIPE_MS = 1170;
+// 60ms buffer after IemArenaShell's 1160ms settle so the solid black outer frame paints
+// before outgoingScene unmounts (eliminates any 1-frame transparent border flash).
+const TWO_ZONE_WIPE_MS = 1220;
 
 /**
  * Minimalist dark obsidian stage backdrop rendered behind legacy non-HUD scenes.
@@ -383,8 +385,18 @@ export function HudCanvas({
     cancelTransitionTimerRef.current = scheduleUnthrottledTimeout(() => {
       cancelTransitionTimerRef.current = null;
       setOutgoingScene(null);
+      setActiveRailTransitionKind('SETTLED');
     }, transitionMs);
   }, [displayedScene, activeLayerScene, embedded, mapVetoDismissed]);
+
+  useEffect(() => {
+    if (embedded || transitionSeq !== 0 || activeRailTransitionKind === 'SETTLED') {
+      return undefined;
+    }
+    return scheduleUnthrottledTimeout(() => {
+      setActiveRailTransitionKind('SETTLED');
+    }, TWO_ZONE_WIPE_MS);
+  }, [embedded, transitionSeq, activeRailTransitionKind]);
 
   useEffect(() => {
     return () => {
@@ -572,8 +584,17 @@ export function HudCanvas({
   const adaptiveComponentScale = isAdaptiveHudStage ? scale : 1;
   const isAdaptiveComponentLayout = isAdaptiveHudStage && !viewportMetrics.isExact1080p;
 
+  // Always position absolutely even at exact 1920x1080 (OBS default) so outgoing, incoming,
+  // pass-through curtain, and stinger layers stack directly at (0, 0) instead of displacing
+  // each other down to y=1080 (off-screen below overflow-hidden) during scene transitions.
   const centered1080pBoxStyle: React.CSSProperties = viewportMetrics.isExact1080p
-    ? { width: 1920, height: 1080 }
+    ? {
+        width: 1920,
+        height: 1080,
+        position: 'absolute',
+        top: 0,
+        left: 0,
+      }
     : {
         width: 1920,
         height: 1080,
@@ -636,9 +657,7 @@ export function HudCanvas({
               className={
                 useAdaptiveStage && !activeIsHud
                   ? 'z-[2]'
-                  : useAdaptiveStage
-                    ? 'relative z-[2] h-full w-full'
-                    : 'relative z-[2] h-[1080px] w-[1920px]'
+                  : 'absolute inset-0 z-[2] h-full w-full'
               }
             >
               {usePassThroughRailWipe ? (

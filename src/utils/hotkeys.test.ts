@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  buildGlobalDesktopHotkeyPayload,
   DEFAULT_HOTKEYS,
   eventToHotkeyCombo,
   findHotkeyConflicts,
@@ -80,6 +81,28 @@ test('mergeSharedClientPreferencesPatch persists hotkeys cleanly without clobber
   assert.equal(next.hotkeys.swapSides, 'Alt+F');
   assert.equal(next.hotkeys.toggleScoreboard, DEFAULT_HOTKEYS.toggleScoreboard);
   assert.equal(next.globalHotkeysEnabled, false);
+});
+
+test('buildGlobalDesktopHotkeyPayload builds Electron accelerators for startup defaults, custom bindings, unbinds, and toggles', () => {
+  const defaults = buildGlobalDesktopHotkeyPayload(true, true, DEFAULT_HOTKEYS);
+  assert.equal(defaults.swapSides, 'Alt+Y');
+  assert.equal(defaults.toggleHudOverlay, 'CommandOrControl+Shift+O');
+  assert.equal(defaults.forceSyncObs, 'Alt+R');
+  assert.equal(defaults.obsMarkHighlight, 'Alt+Left');
+  assert.equal(defaults.obsSaveReplay, 'Alt+Right');
+  assert.equal(defaults.obsPlayLastReplay, 'Alt+P');
+  assert.equal(defaults.toggleScoreboard, undefined);
+
+  const custom = buildGlobalDesktopHotkeyPayload(true, true, {
+    ...DEFAULT_HOTKEYS,
+    swapSides: 'Alt+F',
+    forceSyncObs: '',
+  });
+  assert.equal(custom.swapSides, 'Alt+F');
+  assert.equal(custom.forceSyncObs, undefined);
+
+  assert.deepEqual(buildGlobalDesktopHotkeyPayload(false, true, DEFAULT_HOTKEYS), {});
+  assert.deepEqual(buildGlobalDesktopHotkeyPayload(true, false, DEFAULT_HOTKEYS), {});
 });
 
 test('evaluateGsiRoundProgression blocks transient Round 18 freezetime <-> Round 17 over flicker but allows sustained demo seeks', () => {

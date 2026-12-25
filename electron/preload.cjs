@@ -28,4 +28,11 @@ contextBridge.exposeInMainWorld('stagexDesktop', {
       ipcRenderer.removeListener('stagex:global-hotkey', handler);
     };
   },
+  onWindowHiddenChange: (callback) => {
+    const handler = (_event, isHidden) => callback(Boolean(isHidden));
+    ipcRenderer.on('stagex:window-hidden', handler);
+    return () => {
+      ipcRenderer.removeListener('stagex:window-hidden', handler);
+    };
+  },
 });

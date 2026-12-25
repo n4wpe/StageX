@@ -337,6 +337,28 @@ export function toElectronAccelerator(combo: string | undefined | null): string 
   return mapped.join('+');
 }
 
+export function buildGlobalDesktopHotkeyPayload(
+  hotkeysEnabled: boolean,
+  globalHotkeysEnabled: boolean,
+  hotkeys?: Partial<HotkeysMap> | null,
+): Partial<Record<HotkeyActionId, string>> {
+  const payload: Partial<Record<HotkeyActionId, string>> = {};
+  if (!hotkeysEnabled || !globalHotkeysEnabled) {
+    return payload;
+  }
+  const source = hotkeys ?? DEFAULT_HOTKEYS;
+  for (const actionId of GLOBAL_DESKTOP_HOTKEY_ACTION_IDS) {
+    const rawCombo = Object.prototype.hasOwnProperty.call(source, actionId)
+      ? source[actionId]
+      : DEFAULT_HOTKEYS[actionId];
+    const accel = toElectronAccelerator(rawCombo);
+    if (accel) {
+      payload[actionId] = accel;
+    }
+  }
+  return payload;
+}
+
 export function formatHotkeyDisplay(combo: string | undefined | null): string {
   const normalized = normalizeHotkeyCombo(combo);
   return normalized || 'Unbound';

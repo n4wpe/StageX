@@ -28,7 +28,7 @@ const RAIL_BOTTOM_OFFSET_PX = 39.7;
 const SUBTITLE_BADGE_HEIGHT_PX = 47.9;
 const SUBTITLE_TO_TITLE_GAP_PX = 18.5;
 const MAX_VERTICAL_TITLE_LEN_PX = 908.3;
-const WIPE_SETTLE_MS = 1170;
+const WIPE_SETTLE_MS = 1160;
 
 export const EslYellowBadge: React.FC<EslYellowBadgeProps> = ({
   children,
@@ -75,7 +75,6 @@ export const IemArenaShell: React.FC<IemArenaShellProps> = ({
   const {
     embedded: isEmbeddedMonitor,
     railTransitionKind,
-    isTransitioning,
   } = useHudTransition();
 
   const isFirstEntry = !isEmbeddedMonitor && railTransitionKind === 'FIRST_ENTRY';
@@ -158,7 +157,7 @@ export const IemArenaShell: React.FC<IemArenaShellProps> = ({
 
   const activeFirstEntry = isFirstEntry && !entranceSettled;
   const activeRailCut = isRailToRail && !entranceSettled;
-  const keepOuterFrameTransparent = isRailToRail && (isTransitioning || !entranceSettled);
+  const keepOuterFrameTransparent = isRailToRail && !entranceSettled;
 
   return (
     <div
@@ -198,7 +197,6 @@ export const IemArenaShell: React.FC<IemArenaShellProps> = ({
               {/* INNER RAIL-TO-RAIL CURTAIN MASK: animates ONLY on RAIL_TO_RAIL cuts */}
               <div
                 data-testid="esl-main-zone-rail-mask"
-                style={{ borderRadius: '5px' }}
                 className={`${
                   activeRailCut ? 'animate-gpu-wipe-in-mask' : ''
                 } relative h-full w-full overflow-hidden`}

@@ -1533,10 +1533,7 @@ export const TopScoreboard: React.FC<TopScoreboardProps> = ({
       }
     };
     syncBarDom();
-    const isOverlayMode =
-      typeof window !== 'undefined' &&
-      new URLSearchParams(window.location.search).get('overlay') === 'true';
-    return subscribeUnthrottledInterval(syncBarDom, isOverlayMode ? 33 : 16);
+    return subscribeUnthrottledInterval(syncBarDom, 33);
   }, [isPlanted, isDefusing]);
 
   const isFreezetime = live.round.phase === 'freezetime';
@@ -2344,7 +2341,7 @@ export const TopScoreboard: React.FC<TopScoreboardProps> = ({
       timeoutFillRef.current.style.transform = `scaleX(${Math.max(0, Math.min(1, pct / 100))})`;
     };
     syncTimeoutBarDom();
-    return subscribeUnthrottledInterval(syncTimeoutBarDom, 16);
+    return subscribeUnthrottledInterval(syncTimeoutBarDom, 33);
   }, [isTimeoutTimerBarVisible, computeTimeoutBarPct]);
 
   const rawSite = (normalizedHud.c4.site || '').trim().toUpperCase();
