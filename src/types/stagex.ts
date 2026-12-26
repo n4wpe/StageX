@@ -1231,6 +1231,7 @@ export interface MatchConfig {
   currentMapName: string;
   vetoSteps: VetoStep[];
   manualSlotMap?: Record<string, number>;
+  coachSteamIds?: string[];
   deciderUsesKnife?: boolean;
   forfeitWinner?: ForfeitWinnerSlot;
   forfeitLabel?: string;

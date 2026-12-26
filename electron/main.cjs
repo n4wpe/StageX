@@ -49,6 +49,16 @@ const DEFAULT_GLOBAL_DESKTOP_HOTKEYS = {
   obsMarkHighlight: 'Alt+Left',
   obsSaveReplay: 'Alt+Right',
   obsPlayLastReplay: 'Alt+P',
+  specPlayer1: '',
+  specPlayer2: '',
+  specPlayer3: '',
+  specPlayer4: '',
+  specPlayer5: '',
+  specPlayer6: '',
+  specPlayer7: '',
+  specPlayer8: '',
+  specPlayer9: '',
+  specPlayer10: '',
 };
 
 const HOTKEY_MODIFIER_ORDER = ['Ctrl', 'Alt', 'Shift', 'Meta'];
@@ -225,7 +235,7 @@ function clearHotkeyRetryTimer() {
 
 function dispatchGlobalHotkey(actionId) {
   if (actionId === 'toggleHudOverlay') {
-    toggleHudOverlayWindow('/hud?obs=true&overlay=true');
+    toggleHudOverlayWindow('/hud?obs=true&overlay=true&scene=IN_GAME_HUD');
     return;
   }
   if (mainWindow && !mainWindow.isDestroyed()) {
@@ -872,7 +882,7 @@ function refreshTrayMenu() {
       label: 'In-Game HUD Overlay',
       type: 'checkbox',
       checked: overlayOpen,
-      click: () => toggleHudOverlayWindow('/hud?obs=true&overlay=true'),
+      click: () => toggleHudOverlayWindow('/hud?obs=true&overlay=true&scene=IN_GAME_HUD'),
     },
     {
       label: 'Open HUD Preview (16:9)',
@@ -993,7 +1003,9 @@ function closeHudOverlayWindow() {
   return { isOpen: false };
 }
 
-function openHudOverlayWindow(routePath = '/hud?obs=true&overlay=true') {
+const HUD_OVERLAY_DEFAULT_ROUTE = '/hud?obs=true&overlay=true&scene=IN_GAME_HUD';
+
+function openHudOverlayWindow(_routePath = HUD_OVERLAY_DEFAULT_ROUTE) {
   if (overlayWindow && !overlayWindow.isDestroyed()) {
     syncOverlayBounds();
     overlayWindow.setAlwaysOnTop(true, 'screen-saver');
@@ -1004,11 +1016,7 @@ function openHudOverlayWindow(routePath = '/hud?obs=true&overlay=true') {
   }
 
   const info = getServerInfo();
-  const safePath =
-    typeof routePath === 'string' && routePath.startsWith('/')
-      ? routePath
-      : '/hud?obs=true&overlay=true';
-  const targetUrl = `${info.baseUrl}${safePath}`;
+  const targetUrl = `${info.baseUrl}${HUD_OVERLAY_DEFAULT_ROUTE}`;
   const { x, y, width, height } = screen.getPrimaryDisplay().bounds;
 
   overlayWindow = new BrowserWindow({
@@ -1066,7 +1074,7 @@ function openHudOverlayWindow(routePath = '/hud?obs=true&overlay=true') {
   return { isOpen: true };
 }
 
-function toggleHudOverlayWindow(routePath = '/hud?obs=true&overlay=true') {
+function toggleHudOverlayWindow(routePath = HUD_OVERLAY_DEFAULT_ROUTE) {
   if (overlayWindow && !overlayWindow.isDestroyed()) {
     return closeHudOverlayWindow();
   }
@@ -1232,7 +1240,7 @@ function installAppMenu() {
         {
           label: 'Toggle In-Game HUD Overlay',
           accelerator: 'CmdOrCtrl+Shift+O',
-          click: () => toggleHudOverlayWindow('/hud?obs=true&overlay=true'),
+          click: () => toggleHudOverlayWindow(HUD_OVERLAY_DEFAULT_ROUTE),
         },
         {
           label: 'Open HUD Preview (16:9)',

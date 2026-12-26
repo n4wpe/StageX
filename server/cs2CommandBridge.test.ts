@@ -22,6 +22,8 @@ test('sanitizeCs2Command accepts allowlisted observer, camera, and demo commands
   const valid = [
     'spec_player 3',
     'spec_player 0',
+    'spec_player_by_name "m0NESY"',
+    'spec_player_by_name PlayerA',
     'spec_autodirector 0; spec_mode 4',
     'spec_autodirector 0; spec_mode 4; spec_player_by_accountid 52079950',
     'spec_replay_autostart 0; spec_mode 4',
@@ -64,6 +66,8 @@ test('sanitizeCs2Command blocks disallowed commands, injection attempts, and inv
     'spec_player "unbalanced',
     'spec_player ""',
     'spec_mode 4; spec_player_by_name "m0NESY"',
+    'spec_player_by_name ""',
+    'spec_player_by_name "bad;quit"',
     'spec_player 3\nquit',
     'spec_player 999',
     'spec_player_by_accountid -5',

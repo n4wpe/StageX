@@ -830,6 +830,32 @@ export function sanitizeTournamentMvpConfig(
   };
 }
 
+export function sanitizeCoachSteamIds(raw?: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const entry of raw) {
+    const clean = typeof entry === 'string' ? entry.trim() : '';
+    if (!clean || clean.length > 64 || seen.has(clean)) continue;
+    seen.add(clean);
+    out.push(clean);
+  }
+  return out;
+}
+
+export function toggleCoachSteamId(
+  current: readonly string[] | undefined,
+  steamId64: string,
+): string[] {
+  const cleanId = typeof steamId64 === 'string' ? steamId64.trim() : '';
+  const sanitized = sanitizeCoachSteamIds(current);
+  if (!cleanId) return sanitized;
+  if (sanitized.includes(cleanId)) {
+    return sanitized.filter((id) => id !== cleanId);
+  }
+  return [...sanitized, cleanId];
+}
+
 export const DEFAULT_MATCH_CONFIG: MatchConfig = {
   teamAId: '',
   teamBId: '',
@@ -843,6 +869,7 @@ export const DEFAULT_MATCH_CONFIG: MatchConfig = {
   currentMapName: 'de_mirage',
   vetoSteps: DEFAULT_VETO_STEPS,
   manualSlotMap: {},
+  coachSteamIds: [],
   deciderUsesKnife: false,
   forfeitWinner: null,
   forfeitLabel: DEFAULT_FORFEIT_LABEL,

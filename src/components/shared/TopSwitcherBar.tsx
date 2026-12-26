@@ -296,7 +296,7 @@ export function TopSwitcherBar({
     }
     setIsTogglingOverlay(true);
     try {
-      const next = await bridge.toggleHudOverlay('/hud?obs=true&overlay=true');
+      const next = await bridge.toggleHudOverlay('/hud?obs=true&overlay=true&scene=IN_GAME_HUD');
       setOverlayWindowOpen(Boolean(next?.isOpen));
       setDbFeedback({
         kind: 'ok',

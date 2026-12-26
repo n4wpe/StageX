@@ -27,7 +27,7 @@ export function GlobalHotkeyManager({ disabled = false }: GlobalHotkeyManagerPro
     updateOverlayFlags,
     forceSyncObs,
   } = useStageX();
-  const { markObsHighlight, saveObsReplay, playObsReplay } = useSmartObserver();
+  const { markObsHighlight, saveObsReplay, playObsReplay, specHudSlot } = useSmartObserver();
 
   const hotkeysEnabled = sharedPreferences.hotkeysEnabled ?? true;
   const globalHotkeysEnabled = sharedPreferences.globalHotkeysEnabled ?? true;
@@ -53,6 +53,7 @@ export function GlobalHotkeyManager({ disabled = false }: GlobalHotkeyManagerPro
     markObsHighlight,
     saveObsReplay,
     playObsReplay,
+    specHudSlot,
   });
   latestRef.current = {
     overlayFlags,
@@ -62,6 +63,7 @@ export function GlobalHotkeyManager({ disabled = false }: GlobalHotkeyManagerPro
     markObsHighlight,
     saveObsReplay,
     playObsReplay,
+    specHudSlot,
   };
 
   const executeHotkeyAction = useCallback((actionId: HotkeyActionId) => {
@@ -73,14 +75,23 @@ export function GlobalHotkeyManager({ disabled = false }: GlobalHotkeyManagerPro
       markObsHighlight: doMarkHighlight,
       saveObsReplay: doSaveReplay,
       playObsReplay: doPlayReplay,
+      specHudSlot: doSpecHudSlot,
     } = latestRef.current;
+
+    if (actionId.startsWith('specPlayer')) {
+      const slotNum = Number(actionId.slice('specPlayer'.length));
+      if (Number.isInteger(slotNum) && slotNum >= 1 && slotNum <= 10) {
+        void doSpecHudSlot(slotNum);
+      }
+      return;
+    }
 
     switch (actionId) {
       case 'swapSides':
         doSwapSides();
         break;
       case 'toggleHudOverlay':
-        void window.stagexDesktop?.toggleHudOverlay('/hud?obs=true&overlay=true');
+        void window.stagexDesktop?.toggleHudOverlay('/hud?obs=true&overlay=true&scene=IN_GAME_HUD');
         break;
       case 'toggleScoreboard':
         patchFlags({ showScoreboard: !(flags.showScoreboard ?? true) });

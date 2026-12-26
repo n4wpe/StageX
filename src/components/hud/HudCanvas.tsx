@@ -6,6 +6,7 @@ import {
   clampHostTimescale,
   computeHudViewportScale,
   isTwoZoneEslScene,
+  resolveDisplayedHudScene,
   resolveSceneWipeTransitionMode,
   resolveVerticalRailTransitionKind,
   type HudViewportScaleMetrics,
@@ -132,7 +133,11 @@ export function HudCanvas({
       new URLSearchParams(window.location.search).get('overlay') === 'true',
     [],
   );
-  const displayedScene = sceneOverride ?? activeScene;
+  const displayedScene = resolveDisplayedHudScene({
+    activeScene,
+    sceneOverride,
+    isOverlayMode,
+  });
   const vetoReplayNonce = overlayFlags.vetoReplayNonce ?? 0;
   const isTransparentCenterScene =
     displayedScene === 'IN_GAME_HUD' ||
@@ -731,19 +736,20 @@ export function HudCanvas({
             </div>
           )}
         </div>
-        {useAdaptiveStage ? (
-          <div style={centered1080pBoxStyle} className="pointer-events-none absolute z-50">
+        {!isOverlayMode &&
+          (useAdaptiveStage ? (
+            <div style={centered1080pBoxStyle} className="pointer-events-none absolute z-50">
+              <HudAudioStingerLayer
+                previewVisualOnly={embedded}
+                isObsMode={keyPrefix === 'obs'}
+              />
+            </div>
+          ) : (
             <HudAudioStingerLayer
-              previewVisualOnly={embedded || isOverlayMode}
-              isObsMode={keyPrefix === 'obs' && !isOverlayMode}
+              previewVisualOnly={embedded}
+              isObsMode={keyPrefix === 'obs'}
             />
-          </div>
-        ) : (
-          <HudAudioStingerLayer
-            previewVisualOnly={embedded || isOverlayMode}
-            isObsMode={keyPrefix === 'obs' && !isOverlayMode}
-          />
-        )}
+          ))}
       </HudLayoutScaleProvider>
     );
   };

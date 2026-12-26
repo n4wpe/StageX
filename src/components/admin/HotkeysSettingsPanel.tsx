@@ -5,6 +5,8 @@ import { useUiTranslation } from '../../context/LanguageContext';
 import {
   DEFAULT_HOTKEYS,
   HOTKEY_ACTION_DEFS,
+  SPEC_PLAYER_FKEY_PRESET,
+  SPEC_PLAYER_HOTKEY_IDS,
   eventToHotkeyCombo,
   findHotkeyConflicts,
   formatHotkeyDisplay,
@@ -16,6 +18,7 @@ import {
 } from '../../utils/hotkeys';
 
 const CATEGORY_ORDER: ReadonlyArray<{ id: HotkeyCategory; label: string; labelZh: string }> = [
+  { id: 'SPECTATING', label: 'Spectating POV (1–10 · CS2 6v6 Safe)', labelZh: '观战视角切换（1–10 · 支持 6v6 跳过教练）' },
   { id: 'MATCH', label: 'Match Controls', labelZh: '比赛控制' },
   { id: 'BROADCAST', label: 'Broadcast & Desktop', labelZh: '直播与桌面' },
   { id: 'HUD_VISIBILITY', label: 'HUD Visibility', labelZh: 'HUD 显示开关' },
@@ -77,6 +80,46 @@ const HOTKEY_ACTION_ZH: Record<HotkeyActionId, { label: string; description: str
   obsPlayLastReplay: {
     label: 'OBS 回放：播放最新片段',
     description: '将刚保存的回放视频载入 OBS 媒体源并切换至回放场景。',
+  },
+  specPlayer1: {
+    label: '观战 HUD 选手 [1]（左侧 #1）',
+    description: '按 Steam AccountID 直接切至左侧第 1 名活跃选手视角（自动跳过教练，绕过 CS2 6v6 限制）。',
+  },
+  specPlayer2: {
+    label: '观战 HUD 选手 [2]（左侧 #2）',
+    description: '按 Steam AccountID 直接切至左侧第 2 名活跃选手视角（自动跳过教练，绕过 CS2 6v6 限制）。',
+  },
+  specPlayer3: {
+    label: '观战 HUD 选手 [3]（左侧 #3）',
+    description: '按 Steam AccountID 直接切至左侧第 3 名活跃选手视角（自动跳过教练，绕过 CS2 6v6 限制）。',
+  },
+  specPlayer4: {
+    label: '观战 HUD 选手 [4]（左侧 #4）',
+    description: '按 Steam AccountID 直接切至左侧第 4 名活跃选手视角（自动跳过教练，绕过 CS2 6v6 限制）。',
+  },
+  specPlayer5: {
+    label: '观战 HUD 选手 [5]（左侧 #5）',
+    description: '按 Steam AccountID 直接切至左侧第 5 名活跃选手视角（自动跳过教练，绕过 CS2 6v6 限制）。',
+  },
+  specPlayer6: {
+    label: '观战 HUD 选手 [6]（右侧 #1）',
+    description: '按 Steam AccountID 直接切至右侧第 1 名活跃选手视角（自动跳过教练，绕过 CS2 6v6 限制）。',
+  },
+  specPlayer7: {
+    label: '观战 HUD 选手 [7]（右侧 #2）',
+    description: '按 Steam AccountID 直接切至右侧第 2 名活跃选手视角（自动跳过教练，绕过 CS2 6v6 限制）。',
+  },
+  specPlayer8: {
+    label: '观战 HUD 选手 [8]（右侧 #3）',
+    description: '按 Steam AccountID 直接切至右侧第 3 名活跃选手视角（自动跳过教练，绕过 CS2 6v6 限制）。',
+  },
+  specPlayer9: {
+    label: '观战 HUD 选手 [9]（右侧 #4）',
+    description: '按 Steam AccountID 直接切至右侧第 4 名活跃选手视角（自动跳过教练，绕过 CS2 6v6 限制）。',
+  },
+  specPlayer10: {
+    label: '观战 HUD 选手 [0]（右侧 #5）',
+    description: '按 Steam AccountID 直接切至右侧第 5 名活跃选手视角（自动跳过教练，绕过 CS2 6v6 限制）。',
   },
 };
 
@@ -163,6 +206,32 @@ export const HotkeysSettingsPanel: React.FC = () => {
       hotkeys: {
         ...hotkeys,
         [def.id]: def.defaultCombo,
+      },
+    });
+  };
+
+  const handleBindSpectateFKeys = () => {
+    setRecordingId(null);
+    setRecordError(null);
+    updateSharedPreferences({
+      hotkeys: {
+        ...hotkeys,
+        ...SPEC_PLAYER_FKEY_PRESET,
+      },
+    });
+  };
+
+  const handleClearSpectateKeys = () => {
+    setRecordingId(null);
+    setRecordError(null);
+    const cleared: Partial<Record<HotkeyActionId, string>> = {};
+    for (const id of SPEC_PLAYER_HOTKEY_IDS) {
+      cleared[id] = '';
+    }
+    updateSharedPreferences({
+      hotkeys: {
+        ...hotkeys,
+        ...cleared,
       },
     });
   };
@@ -276,8 +345,30 @@ export const HotkeysSettingsPanel: React.FC = () => {
           const items = HOTKEY_ACTION_DEFS.filter((def) => def.category === category.id);
           return (
             <div key={category.id} className="space-y-2.5">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                {isZh ? category.labelZh : category.label}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  {isZh ? category.labelZh : category.label}
+                </div>
+                {category.id === 'SPECTATING' && (
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      data-testid="hotkeys-bind-f1-f10-btn"
+                      onClick={handleBindSpectateFKeys}
+                      className="px-2.5 py-1 rounded-md bg-sky-50 hover:bg-sky-100 border border-sky-200 text-[11px] font-semibold text-sky-800 transition-colors cursor-pointer"
+                    >
+                      {tr('Bind F1–F10 (Recommended for 6v6)', '一键绑定 F1–F10（推荐 6v6）')}
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="hotkeys-clear-spectate-btn"
+                      onClick={handleClearSpectateKeys}
+                      className="px-2.5 py-1 rounded-md bg-slate-50 hover:bg-slate-100 border border-slate-200 text-[11px] font-semibold text-slate-600 transition-colors cursor-pointer"
+                    >
+                      {tr('Clear 1–10', '清空 1–10')}
+                    </button>
+                  </div>
+                )}
               </div>
               <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 overflow-hidden">
                 {items.map((def) => {

@@ -28,6 +28,7 @@ import {
   DEFAULT_SCENE_SETTINGS,
   DEFAULT_TOURNAMENT,
   resolveMasterHudBgUrlWithDefaultMigration,
+  sanitizeCoachSteamIds,
   sanitizeFixturesSceneConfig,
   sanitizeOverlayFlags,
   sanitizeSceneSettings,
@@ -721,6 +722,7 @@ export class StageXDatabase {
       activeFixtureId: directorRow?.active_fixture_id ?? null,
       matchConfig: {
         ...baseMatchConfig,
+        coachSteamIds: sanitizeCoachSteamIds(baseMatchConfig.coachSteamIds),
         vetoSteps: vetoSteps.length > 0 ? vetoSteps : baseMatchConfig.vetoSteps,
       },
       overlayFlags: directorRow

@@ -9,6 +9,7 @@ import {
   matchesHotkeyEvent,
   normalizeHotkeyCombo,
   sanitizeHotkeysMap,
+  SPEC_PLAYER_FKEY_PRESET,
   toElectronAccelerator,
 } from './hotkeys';
 import {
@@ -20,6 +21,7 @@ import {
   evaluateGsiRoundProgression,
   ROUND_REGRESSION_CONFIRM_MS,
 } from './stagexLogic';
+import { buildCs2PlayerBindScript, steamId64ToAccountId } from './smartObserverEngine';
 
 test('default swapSides hotkey avoids CS2 Alt+S conflict and uses Alt+Y', () => {
   assert.equal(DEFAULT_HOTKEYS.swapSides, 'Alt+Y');
@@ -164,3 +166,56 @@ test('evaluateGsiRoundProgression blocks transient Round 18 freezetime <-> Round
   assert.equal(res.accepted, true);
   assert.equal(res.reason, 'seek_confirmed');
 });
+
+test('specPlayer1..specPlayer10 stay unbound by default and register cleanly as global F1-F10 desktop hotkeys when bound', () => {
+  assert.equal(DEFAULT_HOTKEYS.specPlayer1, '');
+  assert.equal(DEFAULT_HOTKEYS.specPlayer10, '');
+
+  const defaultPayload = buildGlobalDesktopHotkeyPayload(true, true, DEFAULT_HOTKEYS);
+  assert.equal(defaultPayload.specPlayer1, undefined);
+  assert.equal(defaultPayload.specPlayer10, undefined);
+
+  const boundPayload = buildGlobalDesktopHotkeyPayload(true, true, {
+    ...DEFAULT_HOTKEYS,
+    ...SPEC_PLAYER_FKEY_PRESET,
+  });
+  assert.equal(boundPayload.specPlayer1, 'F1');
+  assert.equal(boundPayload.specPlayer5, 'F5');
+  assert.equal(boundPayload.specPlayer10, 'F10');
+});
+
+test('buildCs2PlayerBindScript generates ordered F1-F10 CS2 binds by name and by Steam AccountID', () => {
+  const players = [
+    { canonicalSlot: 2, alias: 'PlayerB', name: 'PlayerB', steamId64: '76561198000000102' },
+    { canonicalSlot: 1, alias: 'PlayerA', name: 'PlayerA', steamId64: '76561198000000101' },
+    { canonicalSlot: 10, alias: 'DisplacedFive', name: 'DisplacedFive', steamId64: '76561198000000205' },
+  ];
+
+  const byName = buildCs2PlayerBindScript(players, 'name');
+  assert.equal(
+    byName,
+    [
+      'bind "F1" "spec_player_by_name PlayerA"',
+      'bind "F2" "spec_player_by_name PlayerB"',
+      'bind "F10" "spec_player_by_name DisplacedFive"',
+    ].join('\n'),
+  );
+
+  const byAccountId = buildCs2PlayerBindScript(players, 'accountid');
+  assert.ok(
+    byAccountId.includes(
+      `bind "F1" "spec_player_by_accountid ${steamId64ToAccountId('76561198000000101')}"`,
+    ),
+  );
+  assert.ok(
+    byAccountId.includes(
+      `bind "F2" "spec_player_by_accountid ${steamId64ToAccountId('76561198000000102')}"`,
+    ),
+  );
+  assert.ok(
+    byAccountId.includes(
+      `bind "F10" "spec_player_by_accountid ${steamId64ToAccountId('76561198000000205')}"`,
+    ),
+  );
+});
+

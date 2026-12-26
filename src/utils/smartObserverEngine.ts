@@ -864,6 +864,47 @@ export function sanitizeSpecPlayerName(name?: string | null): string | null {
   return cleaned.length > 0 ? cleaned : null;
 }
 
+export interface Cs2BindPlayerEntry {
+  canonicalSlot: number;
+  hotkeyLabel?: string;
+  alias?: string;
+  name: string;
+  steamId64: string;
+}
+
+/**
+ * Generates ready-to-paste CS2 console/autoexec binds (`F1`–`F10`) targeting the exact 10 active
+ * non-coach HUD players by either 32-bit Steam AccountID (`spec_player_by_accountid`) or in-game
+ * name (`spec_player_by_name`), bypassing CS2's broken 6v6 10-slot and `spec_next` alternation.
+ */
+export function buildCs2PlayerBindScript(
+  players: ReadonlyArray<Cs2BindPlayerEntry>,
+  mode: 'accountid' | 'name' = 'accountid',
+): string {
+  const ordered = [...players]
+    .filter((p) => Number.isInteger(p.canonicalSlot) && p.canonicalSlot >= 1 && p.canonicalSlot <= 10)
+    .sort((a, b) => a.canonicalSlot - b.canonicalSlot);
+
+  const lines: string[] = [];
+  for (const player of ordered) {
+    const key = `F${player.canonicalSlot}`;
+    const accountId = steamId64ToAccountId(player.steamId64);
+    const rawInGameName = (player.name || player.alias || '').replace(/["\\;\r\n\t]/g, '').trim();
+    const safeAsciiName = sanitizeSpecPlayerName(player.name) ?? sanitizeSpecPlayerName(player.alias);
+
+    if (mode === 'accountid' && accountId !== null) {
+      lines.push(`bind "${key}" "spec_player_by_accountid ${accountId}" // ${player.alias || player.name}`);
+    } else if (rawInGameName) {
+      lines.push(`bind "${key}" "spec_player_by_name ${rawInGameName}"`);
+    } else if (accountId !== null) {
+      lines.push(`bind "${key}" "spec_player_by_accountid ${accountId}"`);
+    } else if (safeAsciiName) {
+      lines.push(`bind "${key}" "spec_player_by_name ${safeAsciiName}"`);
+    }
+  }
+  return lines.join('\n');
+}
+
 export function strengthenObserverCommand(options: {
   cmd: string;
   isCsgoLegacy: boolean;

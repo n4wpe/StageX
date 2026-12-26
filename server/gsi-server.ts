@@ -169,6 +169,7 @@ import {
   ensureBuiltInStartRoundTracks,
   resolveMasterHudBgUrlWithDefaultMigration,
   resolveOnFireChromaKeyWithBuiltinUpgrade,
+  sanitizeCoachSteamIds,
   sanitizeFixturesSceneConfig,
   sanitizeOverlayFlags,
   sanitizeSceneSettings,
@@ -2082,6 +2083,7 @@ function sanitizeIncomingSnapshot(snapshot: StageXDatabaseSnapshot): StageXDatab
     matchConfig: {
       ...snapshot.matchConfig,
       hudTeamOrder: normalizeHudTeamOrder(snapshot.matchConfig?.hudTeamOrder),
+      coachSteamIds: sanitizeCoachSteamIds(snapshot.matchConfig?.coachSteamIds),
       teamAId: LEGACY_SEED_TEAM_IDS.has(snapshot.matchConfig?.teamAId ?? '')
         ? ''
         : snapshot.matchConfig.teamAId,

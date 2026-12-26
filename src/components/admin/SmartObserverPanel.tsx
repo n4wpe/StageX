@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Camera,
   Crosshair,
@@ -85,7 +85,7 @@ export function SmartObserverPanel({
   onNavigate?: (next: StageXRoute) => void;
 }) {
   const { t, ui } = useTranslation();
-  const { live, matchConfig, players } = useStageX();
+  const { live, matchConfig, players, normalizedHud } = useStageX();
   const {
     config,
     updateConfig,
@@ -187,13 +187,23 @@ export function SmartObserverPanel({
     }, 6500);
   };
 
+  const hudPlayerBySteamId = useMemo(() => {
+    const map = new Map<string, { canonicalSlot: number; hotkeyLabel: string }>();
+    for (const p of normalizedHud.players1To10) {
+      map.set(p.steamId64, { canonicalSlot: p.canonicalSlot, hotkeyLabel: p.hotkeyLabel });
+    }
+    return map;
+  }, [normalizedHud.players1To10]);
+
   const handleWatchPlayer = async (slot: number, label: string, steamId64?: string) => {
     setWatchFeedback(null);
-    const res = await specPlayer(slot, label, steamId64);
+    const hudMeta = steamId64 ? hudPlayerBySteamId.get(steamId64) : undefined;
+    const displayKey = hudMeta?.hotkeyLabel ?? (slot === 10 ? '0' : String(slot));
+    const res = await specPlayer(hudMeta?.canonicalSlot ?? slot, label, steamId64);
     if (res.ok) {
-      showWatchFeedback('ok', `Switched POV to ${label} (slot ${slot})`);
+      showWatchFeedback('ok', `Switched POV to [${displayKey}] ${label}`);
     } else {
-      showWatchFeedback('err', res.error || `Failed to switch POV to ${label} (slot ${slot})`);
+      showWatchFeedback('err', res.error || `Failed to switch POV to [${displayKey}] ${label}`);
     }
   };
 
@@ -337,19 +347,29 @@ export function SmartObserverPanel({
         return;
       }
 
-      if (e.key >= '1' && e.key <= '9') {
+      const resolveSlotFromKey = (): number | null => {
+        if (e.key >= '1' && e.key <= '9') return Number(e.key);
+        if (e.key === '0') return 10;
+        const fMatch = /^F([1-9]|10)$/i.exec(e.key);
+        if (fMatch) return Number(fMatch[1]);
+        return null;
+      };
+
+      const requestedHudSlot = resolveSlotFromKey();
+      if (requestedHudSlot !== null) {
         e.preventDefault();
-        const slot = Number(e.key);
-        const match = decision.candidates.find((c) => c.specSlot === slot);
-        const alias = match ? playerAliasMap.get(match.steamId64) || match.name : `Slot ${slot}`;
-        void handleWatchPlayer(slot, alias, match?.steamId64);
-        return;
-      }
-      if (e.key === '0') {
-        e.preventDefault();
-        const match = decision.candidates.find((c) => c.specSlot === 10);
-        const alias = match ? playerAliasMap.get(match.steamId64) || match.name : 'Slot 10';
-        void handleWatchPlayer(10, alias, match?.steamId64);
+        const hudMatch =
+          normalizedHud.players1To10.find((p) => p.canonicalSlot === requestedHudSlot) ?? null;
+        if (hudMatch) {
+          const alias = playerAliasMap.get(hudMatch.steamId64) || hudMatch.alias || hudMatch.name;
+          void handleWatchPlayer(hudMatch.canonicalSlot, alias, hudMatch.steamId64);
+          return;
+        }
+        const candMatch = decision.candidates.find((c) => c.specSlot === requestedHudSlot);
+        const alias = candMatch
+          ? playerAliasMap.get(candMatch.steamId64) || candMatch.name
+          : `Slot ${requestedHudSlot === 10 ? '0' : requestedHudSlot}`;
+        void handleWatchPlayer(requestedHudSlot, alias, candMatch?.steamId64);
         return;
       }
       const lower = e.key.toLowerCase();
@@ -357,7 +377,7 @@ export function SmartObserverPanel({
         e.preventDefault();
         const top = decision.topCandidate;
         void handleWatchPlayer(
-          top.specSlot,
+          hudPlayerBySteamId.get(top.steamId64)?.canonicalSlot ?? top.specSlot,
           playerAliasMap.get(top.steamId64) || top.name,
           top.steamId64,
         );
@@ -392,6 +412,8 @@ export function SmartObserverPanel({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
     hotkeysEnabled,
+    normalizedHud.players1To10,
+    hudPlayerBySteamId,
     decision.candidates,
     decision.topCandidate,
     decision.manualOverrideRemainingSec,
@@ -600,7 +622,7 @@ export function SmartObserverPanel({
                   ? 'bg-slate-900 border-slate-900 text-white'
                   : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50'
               }`}
-              title="Keyboard Hotkeys: 1-0 = Spec Player, P = Watch #1, Space = Toggle Auto/Suggest, X = Toggle X-Ray, R = Resume Auto"
+              title="Keyboard Hotkeys: 1-0 / F1-F10 = Spec HUD Player 1–10 (6v6 Safe), P = Watch #1, Space = Toggle Auto/Suggest, X = Toggle X-Ray, R = Resume Auto"
             >
               <Keyboard className="w-3.5 h-3.5" />
               <span>{t('smartObsHotkeys')}</span>
@@ -934,7 +956,7 @@ export function SmartObserverPanel({
                 data-testid="smart-observer-watch-top-btn"
                 onClick={() =>
                   void handleWatchPlayer(
-                    topCandidate.specSlot,
+                    hudPlayerBySteamId.get(topCandidate.steamId64)?.canonicalSlot ?? topCandidate.specSlot,
                     playerAliasMap.get(topCandidate.steamId64) || topCandidate.name,
                     topCandidate.steamId64,
                   )
@@ -942,7 +964,11 @@ export function SmartObserverPanel({
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-semibold transition-colors cursor-pointer shrink-0"
               >
                 <Eye className="w-3.5 h-3.5" />
-                <span>spec_player {topCandidate.specSlot}</span>
+                <span>
+                  {isCsgoLegacy
+                    ? `spec_player ${topCandidate.specSlot}`
+                    : `Watch [${hudPlayerBySteamId.get(topCandidate.steamId64)?.hotkeyLabel ?? (topCandidate.specSlot === 10 ? '0' : topCandidate.specSlot)}]`}
+                </span>
               </button>
             </div>
           ) : (
@@ -957,6 +983,10 @@ export function SmartObserverPanel({
             <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
               {decision.candidates.map((cand, index) => {
                 const alias = playerAliasMap.get(cand.steamId64) || cand.name;
+                const hudSlotInfo = hudPlayerBySteamId.get(cand.steamId64);
+                const displaySlotKey =
+                  hudSlotInfo?.hotkeyLabel ?? (cand.specSlot === 10 ? '0' : String(cand.specSlot));
+                const watchSlotNum = hudSlotInfo?.canonicalSlot ?? cand.specSlot;
                 const scorePct = Math.min(100, Math.round((cand.score / maxScore) * 100));
                 const sideColor =
                   cand.teamSide === 'CT'
@@ -981,11 +1011,15 @@ export function SmartObserverPanel({
                       </span>
                       <button
                         type="button"
-                        onClick={() => void handleWatchPlayer(cand.specSlot, alias, cand.steamId64)}
-                        title={`Switch camera to ${alias} (spec_player ${cand.specSlot})`}
+                        onClick={() => void handleWatchPlayer(watchSlotNum, alias, cand.steamId64)}
+                        title={
+                          isCsgoLegacy
+                            ? `Switch camera to ${alias} (spec_player ${cand.specSlot})`
+                            : `Switch camera to [${displaySlotKey}] ${alias} via Steam AccountID (6v6 safe)`
+                        }
                         className={`w-7 h-7 mt-0.5 rounded-md border font-mono-tabular text-xs font-bold tabular-nums flex items-center justify-center shrink-0 cursor-pointer hover:opacity-80 ${sideColor}`}
                       >
-                        {cand.specSlot}
+                        {displaySlotKey}
                       </button>
 
                       <div className="min-w-0 flex-1">
@@ -1086,7 +1120,7 @@ export function SmartObserverPanel({
 
                       <button
                         type="button"
-                        onClick={() => void handleWatchPlayer(cand.specSlot, alias, cand.steamId64)}
+                        onClick={() => void handleWatchPlayer(watchSlotNum, alias, cand.steamId64)}
                         className="px-2.5 py-1.5 rounded-md border border-slate-200 bg-white hover:bg-slate-100 text-[11px] font-semibold text-slate-700 cursor-pointer"
                       >
                         Watch

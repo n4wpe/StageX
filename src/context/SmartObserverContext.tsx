@@ -24,6 +24,7 @@ import {
   parseFreezetimeCameraCoords,
   resolveLivePlayerForDemoTarget,
   resolveSpecPlayerSlot,
+  sanitizeSpecPlayerName,
   steamId64ToAccountId,
   strengthenObserverCommand,
   strengthenTakeoverCommand,
@@ -39,6 +40,7 @@ import type {
   DirectorTimeline,
 } from '../types/directorTimeline';
 import { normalizeMapKey } from '../utils/stagexLogic';
+import { sanitizeCoachSteamIds } from '../utils/defaultData';
 import {
   fetchCommandBridgeStatus,
   postCs2ConsoleCommand,
@@ -271,6 +273,7 @@ export interface SmartObserverContextValue {
   ) => Promise<Cs2CommandDispatchResult>;
   disableAutodirector: () => Promise<Cs2CommandDispatchResult>;
   specPlayer: (slot: number, playerName?: string, steamId64?: string) => Promise<Cs2CommandDispatchResult>;
+  specHudSlot: (hudSlot1To10: number) => Promise<Cs2CommandDispatchResult>;
   triggerFreezetimeCam: (preset?: FreezetimeCamPreset) => Promise<Cs2CommandDispatchResult>;
   returnToPlayerPov: () => Promise<Cs2CommandDispatchResult>;
   clearManualOverride: () => void;
@@ -328,6 +331,7 @@ export function SmartObserverProvider({ children }: { children: React.ReactNode 
   const {
     live,
     matchConfig,
+    normalizedHud,
     directorTimeline,
     demoAnalysisProgress,
     setDirectorTimeline,
@@ -373,6 +377,22 @@ export function SmartObserverProvider({ children }: { children: React.ReactNode 
   const manualWatchVerifyTimerRef = useRef<number | null>(null);
   const focusedSteamId64Ref = useRef<string | null>(live.focusedSteamId64);
   focusedSteamId64Ref.current = live.focusedSteamId64;
+  const coachSteamIdSet = useMemo(
+    () => new Set(sanitizeCoachSteamIds(matchConfig.coachSteamIds)),
+    [matchConfig.coachSteamIds],
+  );
+  const observerLive = useMemo(
+    () =>
+      coachSteamIdSet.size === 0
+        ? live
+        : {
+            ...live,
+            players: live.players.filter((p) => !coachSteamIdSet.has(p.steamId64)),
+          },
+    [coachSteamIdSet, live],
+  );
+  const hasExtraCoachOrOverflowPlayers =
+    live.players.length > 10 || coachSteamIdSet.size > 0;
   const playersRef = useRef(live.players);
   playersRef.current = live.players;
   const lastAutoCmdRef = useRef<{ cmd: string; sentAtMs: number }>({ cmd: '', sentAtMs: 0 });
@@ -1040,7 +1060,7 @@ export function SmartObserverProvider({ children }: { children: React.ReactNode 
       }
 
       const hasPovSwitch = cleanCommands.some((c) =>
-        /\b(spec_player|spec_player_by_accountid|spec_next)\b/i.test(c),
+        /\b(spec_player|spec_player_by_accountid|spec_player_by_name|spec_next)\b/i.test(c),
       );
 
       if (cleanCommands.length === 1) {
@@ -1152,16 +1172,23 @@ export function SmartObserverProvider({ children }: { children: React.ReactNode 
 
     // On CS2: if camera is detached / on ground-cam (no alive focused player) and not in scenic freezetime,
     // immediately attach to an alive player alongside autodirector disable + first-person eye lock.
-    const focusedAlive = live.focusedSteamId64
-      ? live.players.find(
-          (p) => p.steamId64 === live.focusedSteamId64 && p.isAlive && p.hp > 0,
+    const focusedAlive = observerLive.focusedSteamId64
+      ? observerLive.players.find(
+          (p) => p.steamId64 === observerLive.focusedSteamId64 && p.isAlive && p.hp > 0,
         ) ?? null
       : null;
     const fallbackAlive =
       !focusedAlive && !inScenicFreezetime
-        ? live.players.find((p) => p.isAlive && p.hp > 0) ?? null
+        ? observerLive.players.find((p) => p.isAlive && p.hp > 0) ?? null
         : null;
     const fallbackSlot = fallbackAlive ? resolveSpecPlayerSlot(fallbackAlive) : null;
+    const fallbackAccountId = fallbackAlive ? steamId64ToAccountId(fallbackAlive.steamId64) : null;
+    const fallbackSpecCmd =
+      fallbackAlive && hasExtraCoachOrOverflowPlayers && fallbackAccountId !== null
+        ? `spec_player_by_accountid ${fallbackAccountId}`
+        : fallbackSlot !== null
+        ? `spec_player ${fallbackSlot}`
+        : null;
 
     if (fallbackAlive) {
       trackerRef.current = {
@@ -1176,7 +1203,7 @@ export function SmartObserverProvider({ children }: { children: React.ReactNode 
       takeover.cmd,
       `cl_spec_mode ${firstPerson}`,
       ...(xrayOnCmd ? [xrayOnCmd] : []),
-      ...(fallbackSlot !== null ? [`spec_mode ${firstPerson}`, `spec_player ${fallbackSlot}`] : []),
+      ...(fallbackSpecCmd !== null ? [`spec_mode ${firstPerson}`, fallbackSpecCmd] : []),
       eyeLockCmd,
     ];
     return sendCommandSequence(
@@ -1189,10 +1216,13 @@ export function SmartObserverProvider({ children }: { children: React.ReactNode 
   }, [
     config.autoXray,
     config.cinematicFreezetime,
+    hasExtraCoachOrOverflowPlayers,
     isCsgoLegacy,
     live.focusedSteamId64,
     live.players,
     live.round.phase,
+    observerLive.focusedSteamId64,
+    observerLive.players,
     sendCommandSequence,
   ]);
 
@@ -1203,11 +1233,21 @@ export function SmartObserverProvider({ children }: { children: React.ReactNode 
       steamId64?: string,
     ): Promise<Cs2CommandDispatchResult> => {
       const cleanSlot = Math.max(0, Math.min(64, Math.round(slot)));
+      const hudCanonicalSlot = cleanSlot === 0 ? 10 : cleanSlot;
+      const hudMatched =
+        (steamId64
+          ? normalizedHud.players1To10.find((p) => p.steamId64 === steamId64)
+          : undefined) ??
+        normalizedHud.players1To10.find((p) => p.canonicalSlot === hudCanonicalSlot) ??
+        null;
       const matchedPlayer =
         (steamId64 ? live.players.find((p) => p.steamId64 === steamId64) : undefined) ??
+        (hudMatched ? live.players.find((p) => p.steamId64 === hudMatched.steamId64) : undefined) ??
+        observerLive.players.find((p) => resolveSpecPlayerSlot(p) === cleanSlot) ??
         live.players.find((p) => resolveSpecPlayerSlot(p) === cleanSlot) ??
         null;
       const effectiveSlot = matchedPlayer ? resolveSpecPlayerSlot(matchedPlayer) : cleanSlot;
+      const displaySlotLabel = hudMatched?.hotkeyLabel ?? String(effectiveSlot === 10 ? 0 : effectiveSlot);
       const nowMs = Date.now();
       const manualHoldSec =
         config.mode === 'AUTO'
@@ -1224,7 +1264,7 @@ export function SmartObserverProvider({ children }: { children: React.ReactNode 
 
       trackerRef.current = {
         ...trackerRef.current,
-        lastCommandedSteamId64: matchedPlayer?.steamId64 ?? steamId64 ?? null,
+        lastCommandedSteamId64: matchedPlayer?.steamId64 ?? hudMatched?.steamId64 ?? steamId64 ?? null,
         lastCommandedAtMs: nowMs,
         lastSwitchAtMs: nowMs,
         observedDiedAtMs: null,
@@ -1246,12 +1286,27 @@ export function SmartObserverProvider({ children }: { children: React.ReactNode 
       };
       setTickNowMs(nowMs);
 
-      const baseCmd = strengthenObserverCommand({
-        cmd: buildSpecPlayerCommand(effectiveSlot, isCsgoLegacy),
-        isCsgoLegacy,
-        targetSteamId64: matchedPlayer?.steamId64 ?? steamId64,
-        targetPlayerName: matchedPlayer?.name ?? playerName,
-      });
+      const targetSidForCmd = matchedPlayer?.steamId64 ?? hudMatched?.steamId64 ?? steamId64 ?? null;
+      const targetAccountIdForCmd =
+        !isCsgoLegacy && targetSidForCmd ? steamId64ToAccountId(targetSidForCmd) : null;
+      const safeInGameName =
+        sanitizeSpecPlayerName(matchedPlayer?.name) ??
+        sanitizeSpecPlayerName(hudMatched?.name) ??
+        sanitizeSpecPlayerName(playerName);
+      // On CS2, always target by 32-bit Steam AccountID directly when available so manual POV
+      // clicks (Caster buttons, Smart Observer Watch, Live buttons, and Spectating Hotkeys)
+      // work identically in 5v5 and 6v6 without relying on CS2's fragile 10-slot numbering.
+      const usedAccountIdPrimary = !isCsgoLegacy && targetAccountIdForCmd !== null;
+      const baseCmd = usedAccountIdPrimary
+        ? `spec_player_by_accountid ${targetAccountIdForCmd}`
+        : !isCsgoLegacy && safeInGameName && hasExtraCoachOrOverflowPlayers
+          ? `spec_player_by_name "${safeInGameName}"`
+          : strengthenObserverCommand({
+              cmd: buildSpecPlayerCommand(effectiveSlot, isCsgoLegacy),
+              isCsgoLegacy,
+              targetSteamId64: targetSidForCmd,
+              targetPlayerName: matchedPlayer?.name ?? playerName,
+            });
       const { firstPerson } = getObserverSpecModes(isCsgoLegacy);
       const eyeLockCmd = buildFirstPersonEyeLockCommand(isCsgoLegacy);
       const commandBatch = isCsgoLegacy
@@ -1264,23 +1319,21 @@ export function SmartObserverProvider({ children }: { children: React.ReactNode 
             eyeLockCmd,
           ];
 
+      const resolvedLabel = playerName || hudMatched?.alias || matchedPlayer?.name || `Slot ${displaySlotLabel}`;
       const result = await sendCommandSequence(
         commandBatch,
         'manual',
-        playerName
-          ? `Manual POV -> [${effectiveSlot}] ${playerName}`
-          : `Manual POV -> Slot ${effectiveSlot}`,
+        `Manual POV -> [${displaySlotLabel}] ${resolvedLabel}`,
       );
 
       const settledWatchGen = manualIntentGenRef.current;
-      const targetSid = matchedPlayer?.steamId64 ?? steamId64 ?? null;
+      const targetSid = targetSidForCmd;
       if (
         result.ok &&
         typeof window !== 'undefined' &&
         targetSid &&
         (!matchedPlayer || (matchedPlayer.isAlive && matchedPlayer.hp > 0))
       ) {
-        const targetLabel = playerName || matchedPlayer?.name || `Slot ${effectiveSlot}`;
         const accountId = steamId64ToAccountId(targetSid);
         manualWatchVerifyTimerRef.current = window.setTimeout(() => {
           manualWatchVerifyTimerRef.current = null;
@@ -1289,7 +1342,18 @@ export function SmartObserverProvider({ children }: { children: React.ReactNode 
           if (liveMatch && (!liveMatch.isAlive || liveMatch.hp <= 0)) return;
           if (focusedSteamId64Ref.current === targetSid) return;
 
-          if (!isCsgoLegacyRef.current && accountId !== null) {
+          const retryName = sanitizeSpecPlayerName(liveMatch?.name) ?? safeInGameName;
+          if (!isCsgoLegacyRef.current && usedAccountIdPrimary && retryName) {
+            void sendCommandSequence(
+              [
+                'spec_autodirector 0',
+                `spec_player_by_name "${retryName}"`,
+                buildFirstPersonEyeLockCommand(false),
+              ],
+              'manual_retry',
+              `Watch Name Fallback -> [${displaySlotLabel}] ${resolvedLabel}`,
+            );
+          } else if (!isCsgoLegacyRef.current && accountId !== null) {
             void sendCommandSequence(
               [
                 'spec_autodirector 0',
@@ -1297,7 +1361,7 @@ export function SmartObserverProvider({ children }: { children: React.ReactNode 
                 buildFirstPersonEyeLockCommand(false),
               ],
               'manual_retry',
-              `Watch AccountID Verify -> [${effectiveSlot}] ${targetLabel}`,
+              `Watch AccountID Verify -> [${displaySlotLabel}] ${resolvedLabel}`,
             );
           } else {
             const fallbackSlot = effectiveSlot === 10 ? 0 : effectiveSlot;
@@ -1307,7 +1371,7 @@ export function SmartObserverProvider({ children }: { children: React.ReactNode 
                 ? [`spec_player ${fallbackSlot}`, retryEye]
                 : ['spec_autodirector 0', `spec_player ${fallbackSlot}`, retryEye],
               'manual_retry',
-              `Watch Slot Fallback -> [${fallbackSlot}] ${targetLabel}`,
+              `Watch Slot Fallback -> [${fallbackSlot}] ${resolvedLabel}`,
             );
           }
         }, 280);
@@ -1320,10 +1384,26 @@ export function SmartObserverProvider({ children }: { children: React.ReactNode 
       cancelPendingManualWatchVerify,
       config.manualOverridePauseSec,
       config.mode,
+      hasExtraCoachOrOverflowPlayers,
       isCsgoLegacy,
       live.players,
+      normalizedHud.players1To10,
+      observerLive.players,
       sendCommandSequence,
     ],
+  );
+
+  const specHudSlot = useCallback(
+    async (hudSlot1To10: number): Promise<Cs2CommandDispatchResult> => {
+      const canonicalSlot = hudSlot1To10 === 0 ? 10 : Math.max(1, Math.min(10, Math.round(hudSlot1To10)));
+      const hudPlayer =
+        normalizedHud.players1To10.find((p) => p.canonicalSlot === canonicalSlot) ?? null;
+      if (hudPlayer) {
+        return specPlayer(canonicalSlot, hudPlayer.alias || hudPlayer.name, hudPlayer.steamId64);
+      }
+      return specPlayer(canonicalSlot, `Slot ${canonicalSlot === 10 ? '0' : canonicalSlot}`);
+    },
+    [normalizedHud.players1To10, specPlayer],
   );
 
   const activeMapName = live.map.name || matchConfig.currentMapName || 'de_mirage';
@@ -1875,16 +1955,16 @@ export function SmartObserverProvider({ children }: { children: React.ReactNode 
 
   // Evaluate Smart Observer decision whenever telemetry, timeline, or tick changes
   const decision = useMemo(() => {
-    const nowMs = Math.max(tickNowMs, live.updatedAt ?? 0);
+    const nowMs = Math.max(tickNowMs, observerLive.updatedAt ?? 0);
     return evaluateSmartObserverTick(
-      live,
+      observerLive,
       config,
       trackerRef.current,
       nowMs,
       directorTimeline,
       isCsgoLegacy,
     );
-  }, [live, config, tickNowMs, directorTimeline, isCsgoLegacy]);
+  }, [observerLive, config, tickNowMs, directorTimeline, isCsgoLegacy]);
 
   // Commit tracker updates and dispatch automatic commands (on whichever non-OBS tab holds leadership)
   useEffect(() => {
@@ -2145,15 +2225,25 @@ export function SmartObserverProvider({ children }: { children: React.ReactNode 
     const escalatedFallbackMode =
       nextEscalatedStage >= 1 && commandedSlot === 10 ? 'slot_zero' : 'slot_only';
 
-    const cmd = strengthenObserverCommand({
+    const baseCmd = strengthenObserverCommand({
       cmd: decision.commandToSend,
       isCsgoLegacy,
       targetSteamId64: resolvedTargetSteamId64,
       targetPlayerName: targetPlayer?.name,
       fallbackMode: escalatedFallbackMode,
     });
-
+    const autoTargetAccountId =
+      !isCsgoLegacy && resolvedTargetSteamId64
+        ? steamId64ToAccountId(resolvedTargetSteamId64)
+        : null;
     const isSpecPlayerCommand = commandedSlot !== null;
+    const cmd =
+      !isCsgoLegacy &&
+      isSpecPlayerCommand &&
+      hasExtraCoachOrOverflowPlayers &&
+      autoTargetAccountId !== null
+        ? `spec_player_by_accountid ${autoTargetAccountId}`
+        : baseCmd;
     const { firstPerson: firstPersonMode } = getObserverSpecModes(isCsgoLegacy);
     const exitingFreeRoamOrGround = Boolean(
       isSpecPlayerCommand &&
@@ -2262,7 +2352,7 @@ export function SmartObserverProvider({ children }: { children: React.ReactNode 
         inFlightAutoStartedAtRef.current = 0;
         setTickNowMs(Date.now());
       });
-  }, [config.mode, decision, isCsgoLegacy, live.focusedSteamId64, live.map.name, live.map.round, live.players, live.round.phase, sendCommand, sendCommandSequence]);
+  }, [config.mode, decision, hasExtraCoachOrOverflowPlayers, isCsgoLegacy, live.focusedSteamId64, live.map.name, live.map.round, live.players, live.round.phase, sendCommand, sendCommandSequence]);
 
   const value = useMemo<SmartObserverContextValue>(
     () => ({
@@ -2292,6 +2382,7 @@ export function SmartObserverProvider({ children }: { children: React.ReactNode 
       sendCommand,
       disableAutodirector,
       specPlayer,
+      specHudSlot,
       triggerFreezetimeCam,
       returnToPlayerPov,
       clearManualOverride,
@@ -2348,6 +2439,7 @@ export function SmartObserverProvider({ children }: { children: React.ReactNode 
       sendCommand,
       disableAutodirector,
       specPlayer,
+      specHudSlot,
       triggerFreezetimeCam,
       returnToPlayerPov,
       clearManualOverride,

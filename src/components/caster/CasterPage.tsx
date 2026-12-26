@@ -6,7 +6,6 @@ import type { TeamSide, WorldVec3 } from '../../types/stagex';
 import { MAP_DISPLAY_NAMES } from '../../utils/defaultData';
 import { buildDemoHudRoster } from '../../utils/demoHudPlayers';
 import type { NormalizedPlayer } from '../../utils/gsiDataHandler';
-import { resolveSpecPlayerSlot } from '../../utils/smartObserverEngine';
 import {
   buildHudFontCssVars,
   hasCustomHudFonts,
@@ -650,9 +649,7 @@ export const CasterPage: React.FC = () => {
         return;
       }
       setFocusedPlayer(player.steamId64);
-      const liveMatch = live.players.find((p) => p.steamId64 === player.steamId64);
-      const specSlot = liveMatch ? resolveSpecPlayerSlot(liveMatch) : player.canonicalSlot;
-      const res = await specPlayer(specSlot, player.alias, player.steamId64);
+      const res = await specPlayer(player.canonicalSlot, player.alias, player.steamId64);
       if (res.ok) {
         showCasterFeedback(true, `POV -> [${player.hotkeyLabel}] ${player.alias}`);
       } else {
@@ -662,7 +659,7 @@ export const CasterPage: React.FC = () => {
         );
       }
     },
-    [live.players, setFocusedPlayer, showCasterFeedback, specPlayer, usingPreviewRoster],
+    [setFocusedPlayer, showCasterFeedback, specPlayer, usingPreviewRoster],
   );
 
   const handleCasterTestNetcon = useCallback(async () => {
@@ -678,7 +675,7 @@ export const CasterPage: React.FC = () => {
     }
   }, [showCasterFeedback, testNetconConnection]);
 
-  // 1-0 keyboard hotkeys on Caster Desk to switch active CS2/CS:GO player camera
+  // 1-0 and F1-F10 keyboard hotkeys on Caster Desk to switch active CS2/CS:GO player camera
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.ctrlKey || event.metaKey || event.altKey) return;
@@ -692,11 +689,20 @@ export const CasterPage: React.FC = () => {
       ) {
         return;
       }
+      let canonicalSlot: number | null = null;
       if (/^[0-9]$/.test(event.key)) {
-        const canonicalSlot = event.key === '0' ? 10 : Number(event.key);
+        canonicalSlot = event.key === '0' ? 10 : Number(event.key);
+      } else {
+        const fMatch = /^F([1-9]|10)$/i.exec(event.key);
+        if (fMatch) {
+          canonicalSlot = Number(fMatch[1]);
+        }
+      }
+      if (canonicalSlot !== null) {
+        const hotkeyChar = canonicalSlot === 10 ? '0' : String(canonicalSlot);
         const matched =
           allDisplayPlayers.find((p) => p.canonicalSlot === canonicalSlot) ??
-          allDisplayPlayers.find((p) => p.hotkeyLabel === event.key);
+          allDisplayPlayers.find((p) => p.hotkeyLabel === hotkeyChar);
         if (matched) {
           event.preventDefault();
           void handleCasterSelectPlayer(matched);
@@ -989,7 +995,7 @@ export const CasterPage: React.FC = () => {
             data-testid="caster-netcon-status-btn"
             disabled={isTestingCasterNetcon}
             onClick={() => void handleCasterTestNetcon()}
-            title="Click to test CS2 NetCon connection. Click any player row, radar dot, or press keys 1-0 to switch camera."
+            title="Click to test CS2 NetCon connection. Click any player row, radar dot, or press 1-0 / F1-F10 to switch camera (uses Steam AccountID in CS2, 6v6 safe)."
             className={`flex h-7 items-center gap-1.5 rounded border px-2.5 text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer disabled:opacity-60 ${
               isCasterBridgeLive
                 ? 'border-emerald-400/35 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'

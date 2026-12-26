@@ -467,6 +467,7 @@ const ALLOWED_HLAE_COMMANDS = new Set<string>([
   'spec_goto',
   'spec_player',
   'spec_player_by_accountid',
+  'spec_player_by_name',
   'spec_next',
   'spec_prev',
   'spec_lock_to_accountid',

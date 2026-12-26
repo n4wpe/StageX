@@ -1,11 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
+  AlertTriangle,
   Check,
   Clock,
   Copy,
   Database,
   FileCode2,
+  Headphones,
+  HelpCircle,
+  Info,
   Radio,
   RefreshCw,
   RotateCcw,
@@ -21,8 +25,15 @@ import { useStageX } from '../../context/StageXContext';
 import { useSmartObserver } from '../../context/SmartObserverContext';
 import { useUiTranslation } from '../../context/LanguageContext';
 import type { LivePlayerState, PlayerMetadata, TeamSide } from '../../types/stagex';
-import { MAP_DISPLAY_NAMES } from '../../utils/defaultData';
-import { resolveSpecPlayerSlot } from '../../utils/smartObserverEngine';
+import {
+  MAP_DISPLAY_NAMES,
+  sanitizeCoachSteamIds,
+  toggleCoachSteamId,
+} from '../../utils/defaultData';
+import {
+  buildCs2PlayerBindScript,
+  resolveSpecPlayerSlot,
+} from '../../utils/smartObserverEngine';
 import {
   buildPlayerLookupIndex,
   resolveRegisteredPlayerForLive,
@@ -63,8 +74,10 @@ export function LivePage() {
     players,
     teams,
     matchConfig,
+    updateMatchConfig,
     hydratedTeamA,
     hydratedTeamB,
+    normalizedHud,
     gsiLastPacketMs,
     gsiDebugLogs,
     clearGsiDebugLogs,
@@ -82,6 +95,12 @@ export function LivePage() {
   const { config: smartObserverConfig, decision: smartObserverDecision, specPlayer } =
     useSmartObserver();
   const { ui, tr } = useUiTranslation();
+
+  const coachSteamIds = useMemo(
+    () => sanitizeCoachSteamIds(matchConfig.coachSteamIds),
+    [matchConfig.coachSteamIds],
+  );
+  const coachSteamIdSet = useMemo(() => new Set(coachSteamIds), [coachSteamIds]);
 
   const [activeDeck, setActiveDeck] = usePersistedSubTab<LiveDeckId>(
     'live',
@@ -136,23 +155,34 @@ export function LivePage() {
       live.gameSource,
     );
     const slotMap = new Map<string, number>();
+    const sortWeightMap = new Map<string, number>();
     for (const p of live.players) {
+      const raw = typeof p.rawObserverSlot === 'number' ? Math.trunc(p.rawObserverSlot) : undefined;
       const slot =
-        isZeroIndexed && typeof p.rawObserverSlot === 'number'
-          ? resolveCanonicalObserverSlot(p.rawObserverSlot, true, p.observerSlot)
+        isZeroIndexed && raw !== undefined
+          ? resolveCanonicalObserverSlot(raw, true, p.observerSlot)
           : normalizeObserverSlot(p.observerSlot);
       slotMap.set(p.steamId64, slot);
+      const isOverflowSlot =
+        (isZeroIndexed && raw !== undefined && (raw < 0 || raw >= 10)) ||
+        (!isZeroIndexed && raw !== undefined && (raw < 0 || raw > 10)) ||
+        (typeof p.observerSlot === 'number' && p.observerSlot > 10);
+      sortWeightMap.set(
+        p.steamId64,
+        isOverflowSlot ? 100 + Math.max(0, raw ?? Math.trunc(p.observerSlot)) : slot,
+      );
     }
     const sorted = [...live.players].sort(
       (a, b) =>
-        (slotMap.get(a.steamId64) ?? normalizeObserverSlot(a.observerSlot)) -
-        (slotMap.get(b.steamId64) ?? normalizeObserverSlot(b.observerSlot)),
+        (sortWeightMap.get(a.steamId64) ?? normalizeObserverSlot(a.observerSlot)) -
+        (sortWeightMap.get(b.steamId64) ?? normalizeObserverSlot(b.observerSlot)),
     );
     return {
       teamAPlayers: sorted.filter((p) => p.teamSide === hydratedTeamA.side),
       teamBPlayers: sorted.filter((p) => p.teamSide === hydratedTeamB.side),
       unregisteredPlayers: sorted.filter(
         (p) =>
+          !coachSteamIdSet.has(p.steamId64) &&
           !resolveRegisteredPlayerForLive(
             { steamId64: p.steamId64, name: p.name, teamSide: p.teamSide },
             playerLookupIndex,
@@ -161,7 +191,44 @@ export function LivePage() {
       ),
       canonicalSlotBySteamId: slotMap,
     };
-  }, [live.players, live.gameSource, playerLookupIndex, matchConfig, hydratedTeamA.side, hydratedTeamB.side]);
+  }, [
+    live.players,
+    live.gameSource,
+    playerLookupIndex,
+    matchConfig,
+    hydratedTeamA.side,
+    hydratedTeamB.side,
+    coachSteamIdSet,
+  ]);
+
+  const hasOverflowOrCoachMatch =
+    teamAPlayers.length > 5 ||
+    teamBPlayers.length > 5 ||
+    live.players.length > 10 ||
+    coachSteamIds.length > 0;
+
+  const handleToggleCoach = (lp: LivePlayerState) => {
+    const wasCoach = coachSteamIdSet.has(lp.steamId64);
+    const nextCoachSteamIds = toggleCoachSteamId(coachSteamIds, lp.steamId64);
+    updateMatchConfig({ coachSteamIds: nextCoachSteamIds });
+    setToastMessage(
+      wasCoach
+        ? tr(
+            `Removed Coach flag from ${lp.name} — restored to HUD lineup`,
+            `已取消 ${lp.name} 的教练标记 — 已恢复至 HUD 阵容`,
+          )
+        : tr(
+            `Marked ${lp.name} as Coach — removed from HUD player bars`,
+            `已将 ${lp.name} 标记为教练 — 已从 HUD 血条中移除`,
+          ),
+    );
+  };
+
+  const handleClearAllCoaches = () => {
+    if (coachSteamIds.length === 0) return;
+    updateMatchConfig({ coachSteamIds: [] });
+    setToastMessage(tr('Cleared all Coach flags', '已清除所有教练标记'));
+  };
 
   const getAssignedTeamId = (livePlayer: LivePlayerState): string => {
     if (Object.prototype.hasOwnProperty.call(teamOverrides, livePlayer.steamId64)) {
@@ -271,6 +338,18 @@ export function LivePage() {
         ? 'bg-sky-50 text-[#0284C7] border-sky-300'
         : 'bg-amber-50 text-[#B45309] border-amber-300';
 
+    const activeTeamPlayers = sidePlayers.filter((p) => !coachSteamIdSet.has(p.steamId64));
+    const coachCount = sidePlayers.length - activeTeamPlayers.length;
+    const activeAliveCount = activeTeamPlayers.filter((p) => p.isAlive).length;
+    const hasTeamOverflow = activeTeamPlayers.length > 5;
+    const activeOrderBySteamId = new Map(
+      activeTeamPlayers.map((p, index) => [p.steamId64, index]),
+    );
+    const coachColumnTooltip = tr(
+      'Mark coaches occupying a CT/T player slot in 6v6 matches. Marked coaches are removed from the left/right HUD player bars so the displaced 5th active player fills the normal 5v5 slot. In CS2 6v6, use StageX Live/Caster/Watch buttons, F1–F10 spectate hotkeys, or the CS2 F1–F10 bind generator below (spec_player_by_accountid / spec_player_by_name).',
+      '在 6v6 比赛中标记占据选手槽位的教练。设为教练后将自动从左右 HUD 选手血条中移除，让被挤出的第 5 名主力选手补入正常 5v5 槽位。在 CS2 6v6 中，请直接使用 StageX 观战按钮、F1–F10 观战快捷键或下方一键复制的 CS2 F1–F10 绑定（spec_player_by_accountid / spec_player_by_name）。',
+    );
+
     return (
       <section
         data-testid={`live-roster-${teamSlot.toLowerCase()}`}
@@ -282,16 +361,31 @@ export function LivePage() {
           <div className="flex items-center gap-3">
             <TeamLogo team={teamView.meta} size={30} />
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className={`px-2 py-0.5 rounded border text-[10px] font-mono-tabular font-bold ${sideBadge}`}>
                   {side}
                 </span>
                 <h2 className="text-base font-bold text-[#0F172A] uppercase tracking-wide">
                   {teamView.meta.name}
                 </h2>
+                {hasTeamOverflow && (
+                  <span
+                    data-testid={`live-team-overflow-badge-${teamSlot.toLowerCase()}`}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-50 border border-amber-300 text-[10px] font-semibold text-amber-800"
+                  >
+                    <AlertTriangle className="w-3 h-3 shrink-0" />
+                    <span>
+                      {tr(
+                        `${activeTeamPlayers.length} Active — Mark Coach to restore 5v5 HUD`,
+                        `当前 ${activeTeamPlayers.length} 名活跃选手 — 请标记教练以恢复 5v5 HUD`,
+                      )}
+                    </span>
+                  </span>
+                )}
               </div>
               <p className="text-[11px] font-mono-tabular text-[#475569] tabular-nums">
-                {sidePlayers.filter((p) => p.isAlive).length} {tr('Alive', '存活')} · {sidePlayers.length} {tr('Connected', '已连接')}
+                {activeAliveCount} {tr('Alive', '存活')} · {activeTeamPlayers.length} {tr('Active', '主力')}
+                {coachCount > 0 ? ` · ${coachCount} ${tr('Coach', '教练')}` : ''} · {sidePlayers.length} {tr('Connected', '已连接')}
               </p>
             </div>
           </div>
@@ -307,6 +401,15 @@ export function LivePage() {
               <tr className="border-b border-slate-200 bg-[#F1F5F9] text-[10px] font-mono-tabular text-[#475569] uppercase">
                 <th className="py-2.5 px-3">{tr('Slot', '槽位')}</th>
                 <th className="py-2.5 px-3">{tr('Player', '选手')}</th>
+                <th className="py-2.5 px-2.5 text-center">
+                  <span
+                    title={coachColumnTooltip}
+                    className="inline-flex items-center justify-center gap-1 cursor-help"
+                  >
+                    <span>{tr('Coach', '教练')}</span>
+                    <HelpCircle className="w-3 h-3 text-slate-400" />
+                  </span>
+                </th>
                 <th className="py-2.5 px-3">SteamID64</th>
                 <th className="py-2.5 px-2.5 text-right">K / D / A</th>
                 <th className="py-2.5 px-2.5 text-right">K/D</th>
@@ -325,12 +428,16 @@ export function LivePage() {
             <tbody>
               {sidePlayers.length === 0 ? (
                 <tr>
-                  <td colSpan={15} className="py-8 text-center text-xs text-slate-500">
+                  <td colSpan={16} className="py-8 text-center text-xs text-slate-500">
                     {tr(`No ${side} players connected yet.`, `暂无 ${side} 阵营选手连接。`)}
                   </td>
                 </tr>
               ) : (
                 sidePlayers.map((p, idx) => {
+                  const isCoach = coachSteamIdSet.has(p.steamId64);
+                  const activeOrderIdx = activeOrderBySteamId.get(p.steamId64);
+                  const isOverflowDisplaced =
+                    !isCoach && typeof activeOrderIdx === 'number' && activeOrderIdx >= 5;
                   const ledger = liveLedger[p.steamId64];
                   const resolvedDbMatch = resolveRegisteredPlayerForLive(
                     { steamId64: p.steamId64, name: p.name, teamSide: p.teamSide },
@@ -341,7 +448,13 @@ export function LivePage() {
                   const dbTeam = dbPlayer?.teamId ? teamById.get(dbPlayer.teamId) : undefined;
                   const canonicalSlot =
                     canonicalSlotBySteamId.get(p.steamId64) ?? p.observerSlot;
-                  const slotLabel = formatObserverHotkey(canonicalSlot, idx, teamSlot === 'A');
+                  const slotLabel = isCoach
+                    ? 'C'
+                    : formatObserverHotkey(
+                        canonicalSlot,
+                        typeof activeOrderIdx === 'number' ? activeOrderIdx : idx,
+                        teamSlot === 'A',
+                      );
                   const kills = ledger?.kills ?? p.kills;
                   const deaths = ledger?.deaths ?? p.deaths;
                   const assists = ledger?.assists ?? p.assists;
@@ -374,6 +487,7 @@ export function LivePage() {
                   const isCopied = copiedSteamId === p.steamId64;
 
                   const isSmartRec =
+                    !isCoach &&
                     smartObserverConfig.mode !== 'OFF' &&
                     smartObserverDecision.topCandidate?.steamId64 === p.steamId64;
                   const specSlot = resolveSpecPlayerSlot(p);
@@ -382,8 +496,11 @@ export function LivePage() {
                     <tr
                       key={p.steamId64}
                       data-testid={`live-player-row-${p.steamId64}`}
+                      data-coach={isCoach ? 'true' : 'false'}
                       className={`border-b border-slate-200 ${
-                        isSmartRec
+                        isCoach
+                          ? 'bg-violet-50/60 text-slate-500'
+                          : isSmartRec
                           ? 'bg-sky-50/60'
                           : p.isAlive
                           ? 'bg-transparent'
@@ -399,14 +516,38 @@ export function LivePage() {
                               void specPlayer(specSlot, label, p.steamId64).then((res) => {
                                 setToastMessage(
                                   res.ok
-                                    ? tr(`Switched POV to ${label} (slot ${specSlot})`, `已切换视角至 ${label}（槽位 ${specSlot}）`)
-                                    : res.error || tr(`Failed to switch POV to ${label} (slot ${specSlot})`, `无法切换视角至 ${label}（槽位 ${specSlot}）`),
+                                    ? hasOverflowOrCoachMatch && live.gameSource !== 'CSGO_LEGACY'
+                                      ? tr(
+                                          `Switched POV to ${label} (via SteamID)`,
+                                          `已切换视角至 ${label}（通过 SteamID）`,
+                                        )
+                                      : tr(
+                                          `Switched POV to ${label} (slot ${specSlot})`,
+                                          `已切换视角至 ${label}（槽位 ${specSlot}）`,
+                                        )
+                                    : res.error ||
+                                      tr(
+                                        `Failed to switch POV to ${label} (slot ${specSlot})`,
+                                        `无法切换视角至 ${label}（槽位 ${specSlot}）`,
+                                      ),
                                 );
                               });
                             }}
-                            title={tr(`Spectate ${dbPlayer?.alias || p.name} (spec_player ${specSlot})`, `观战 ${dbPlayer?.alias || p.name} (spec_player ${specSlot})`)}
+                            title={
+                              live.gameSource !== 'CSGO_LEGACY'
+                                ? tr(
+                                    `Spectate ${dbPlayer?.alias || p.name} by SteamID (spec_player_by_accountid, 6v6 safe)`,
+                                    `按 SteamID 观战 ${dbPlayer?.alias || p.name}（spec_player_by_accountid，支持 6v6）`,
+                                  )
+                                : tr(
+                                    `Spectate ${dbPlayer?.alias || p.name} (spec_player ${specSlot})`,
+                                    `观战 ${dbPlayer?.alias || p.name} (spec_player ${specSlot})`,
+                                  )
+                            }
                             className={`w-6 h-6 rounded border flex items-center justify-center font-bold transition-colors cursor-pointer ${
-                              isSmartRec
+                              isCoach
+                                ? 'bg-violet-100 hover:bg-violet-200 border-violet-300 text-violet-700'
+                                : isSmartRec
                                 ? 'bg-[#0284C7] border-[#0284C7] text-white'
                                 : 'bg-[#F8FAFC] hover:bg-slate-200 border-slate-300 text-slate-700'
                             }`}
@@ -424,9 +565,29 @@ export function LivePage() {
 
                       <td className="py-2.5 px-3">
                         <div className="flex items-center gap-1.5">
-                          <span className="font-semibold text-[#0F172A] truncate max-w-[140px]">
+                          <span
+                            className={`font-semibold truncate max-w-[140px] ${
+                              isCoach ? 'text-slate-500 line-through' : 'text-[#0F172A]'
+                            }`}
+                          >
                             {p.name}
                           </span>
+                          {isCoach && (
+                            <span className="px-1.5 py-0.5 rounded bg-violet-100 border border-violet-300 text-violet-800 text-[9px] font-bold uppercase tracking-wide shrink-0">
+                              {tr('HUD HIDDEN', 'HUD 隐藏')}
+                            </span>
+                          )}
+                          {isOverflowDisplaced && (
+                            <span
+                              title={tr(
+                                'Displaced outside the 5-player HUD bar because >5 active players are on this team. Mark the coach to promote this player into the HUD.',
+                                '因本队活跃选手超过 5 人而被挤出 HUD 血条。请标记教练以让该选手自动补入 HUD。',
+                              )}
+                              className="px-1.5 py-0.5 rounded bg-amber-100 border border-amber-300 text-amber-800 text-[9px] font-bold uppercase tracking-wide shrink-0"
+                            >
+                              {tr('DISPLACED', '被挤出')}
+                            </span>
+                          )}
                           {isSmartRec && (
                             <span className="px-1.5 py-0.5 rounded bg-[#0284C7] text-white text-[9px] font-bold uppercase tracking-wide shrink-0">
                               REC
@@ -439,6 +600,34 @@ export function LivePage() {
                             {dbTeam ? ` · ${dbTeam.shortName}` : ''}
                           </div>
                         )}
+                      </td>
+
+                      <td className="py-2.5 px-2.5 text-center">
+                        <button
+                          type="button"
+                          data-testid={`live-toggle-coach-${p.steamId64}`}
+                          aria-pressed={isCoach}
+                          onClick={() => handleToggleCoach(p)}
+                          title={
+                            isCoach
+                              ? tr(
+                                  `Unmark ${p.name} as Coach (restore to HUD player bars)`,
+                                  `取消 ${p.name} 的教练标记（恢复显示到 HUD 血条）`,
+                                )
+                              : tr(
+                                  `Mark ${p.name} as Coach (remove from HUD player bars so the displaced active player fills the 5v5 slot)`,
+                                  `将 ${p.name} 标记为教练（从 HUD 血条移除，让被挤出的主力选手补入 5v5 槽位）`,
+                                )
+                          }
+                          className={`inline-flex items-center justify-center gap-1 px-2 py-1 rounded border text-[10px] font-bold uppercase tracking-wide transition-colors cursor-pointer whitespace-nowrap ${
+                            isCoach
+                              ? 'bg-violet-600 hover:bg-violet-700 border-violet-600 text-white shadow-xs'
+                              : 'bg-white hover:bg-violet-50 border-slate-300 hover:border-violet-300 text-slate-600 hover:text-violet-700'
+                          }`}
+                        >
+                          <Headphones className="w-3 h-3 shrink-0" />
+                          <span>{isCoach ? tr('Coach', '教练') : tr('Set Coach', '设为教练')}</span>
+                        </button>
                       </td>
 
                       <td className="py-2.5 px-3 font-mono-tabular tabular-nums">
@@ -623,6 +812,23 @@ export function LivePage() {
               </span>
             )}
 
+            {coachSteamIds.length > 0 && (
+              <button
+                type="button"
+                data-testid="live-clear-coaches-btn"
+                onClick={handleClearAllCoaches}
+                className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-violet-50 hover:bg-violet-100 border border-violet-300 text-xs font-semibold text-violet-800 transition-colors cursor-pointer"
+              >
+                <Headphones className="w-3.5 h-3.5" />
+                <span>
+                  {tr(
+                    `Clear Coaches (${coachSteamIds.length})`,
+                    `清除教练标记 (${coachSteamIds.length})`,
+                  )}
+                </span>
+              </button>
+            )}
+
             <label className="flex items-center gap-2 px-3 py-2 rounded-lg bg-white shadow-sm border border-slate-200 text-xs font-semibold text-[#0F172A] cursor-pointer">
               <input
                 type="checkbox"
@@ -780,6 +986,94 @@ export function LivePage() {
           {renderTeamTable('A', teamAPlayers)}
           {renderTeamTable('B', teamBPlayers)}
         </div>
+
+        {/* OB Operator Note: CS2 6v6 Coach Slot Limitation & Perspective Switching Guidance */}
+        <section
+          data-testid="live-coach-ob-operator-note"
+          className={`rounded-xl border px-5 py-3.5 flex items-start gap-3 text-xs ${
+            hasOverflowOrCoachMatch
+              ? 'bg-amber-50/80 border-amber-300 text-amber-950'
+              : 'bg-sky-50/60 border-sky-200 text-slate-700'
+          }`}
+        >
+          <Info
+            className={`w-4 h-4 shrink-0 mt-0.5 ${
+              hasOverflowOrCoachMatch ? 'text-amber-600' : 'text-[#0284C7]'
+            }`}
+          />
+          <div className="space-y-2 leading-relaxed flex-1">
+            <div className="font-bold uppercase tracking-wide text-[11px] text-[#0F172A]">
+              {tr(
+                'OB Operator Note · CS2 Coach Slots (6v6) & Perspective Switching',
+                'OB 导播提示 · CS2 教练占位（6v6）与视角切换说明',
+              )}
+            </div>
+            <p>
+              {tr(
+                'In matches where coaches occupy official CT/T slots at start (6v6) and self-kill after freeze time, mark each coach with the Coach button above to remove them from the left/right HUD player bars so the displaced active player automatically fills the normal 5v5 lineup.',
+                '在教练开局占据正式 CT/T 槽位（6v6）并在冻结时间结束后自杀进入替补席的比赛中，请在上方点击「设为教练」按钮：系统会自动将其从左右 HUD 选手血条中移除，并让被挤出的主力选手补入正常 5v5 阵容。',
+              )}
+            </p>
+            <p className="text-[11px] opacity-90">
+              {tr(
+                'CS2 6v6 Limitation: CS2 only supports 10 standard slot hotkeys (1–0), and spec_next alternates left-to-right (1→6→2→7→3→8→4→9→5→10) instead of cycling 1→12. StageX automatically targets players directly by Steam AccountID (spec_player_by_accountid, with spec_player_by_name fallback) when you click Live POV buttons, Caster Desk buttons, Smart Observer Watch buttons, or press StageX Spectate Hotkeys (1–0 / F1–F10, configurable as global in-game hotkeys in Settings → Hotkeys).',
+                'CS2 6v6 观战限制：CS2 原生仅支持 10 个数字键槽位（1–0），且 spec_next 会左右交替切换（1→6→2→7→3→8→4→9→5→10）而无法按 1→12 顺序切换。在 StageX 中点击本页观战按钮、解说台选手按钮、Smart Observer 的 Watch 按钮，或使用 StageX 观战快捷键（1–0 / F1–F10，可在「设置 → 快捷键」一键绑定全局 F1–F10），都会自动通过 Steam AccountID（spec_player_by_accountid，辅以 spec_player_by_name 兜底）精准切到对应主力选手。',
+              )}
+            </p>
+            <div className="flex flex-wrap items-center gap-2 pt-0.5">
+              <button
+                type="button"
+                data-testid="live-copy-cs2-name-binds-btn"
+                disabled={normalizedHud.players1To10.length === 0}
+                onClick={() => {
+                  const script = buildCs2PlayerBindScript(normalizedHud.players1To10, 'name');
+                  if (!script) return;
+                  void navigator.clipboard?.writeText(script);
+                  setToastMessage(
+                    tr(
+                      `Copied ${normalizedHud.players1To10.length} CS2 F1–F10 name binds (spec_player_by_name) to clipboard`,
+                      `已复制 ${normalizedHud.players1To10.length} 条 CS2 F1–F10 名称观战绑定（spec_player_by_name）`,
+                    ),
+                  );
+                }}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white hover:bg-slate-50 border border-slate-300 text-[11px] font-semibold text-[#0F172A] transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+              >
+                <Copy className="w-3 h-3" />
+                <span>
+                  {tr(
+                    'Copy CS2 F1–F10 Binds (spec_player_by_name)',
+                    '复制 CS2 F1–F10 绑定（按名称）',
+                  )}
+                </span>
+              </button>
+              <button
+                type="button"
+                data-testid="live-copy-cs2-accountid-binds-btn"
+                disabled={normalizedHud.players1To10.length === 0}
+                onClick={() => {
+                  const script = buildCs2PlayerBindScript(normalizedHud.players1To10, 'accountid');
+                  if (!script) return;
+                  void navigator.clipboard?.writeText(script);
+                  setToastMessage(
+                    tr(
+                      `Copied ${normalizedHud.players1To10.length} CS2 F1–F10 SteamID binds (spec_player_by_accountid) to clipboard`,
+                      `已复制 ${normalizedHud.players1To10.length} 条 CS2 F1–F10 SteamID 观战绑定（spec_player_by_accountid）`,
+                    ),
+                  );
+                }}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white hover:bg-slate-50 border border-slate-300 text-[11px] font-semibold text-[#0F172A] transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+              >
+                <Copy className="w-3 h-3" />
+                <span>
+                  {tr(
+                    'Copy CS2 F1–F10 Binds (spec_player_by_accountid)',
+                    '复制 CS2 F1–F10 绑定（按 SteamID）',
+                  )}
+                </span>
+              </button>
+            </div>
+          </div>
+        </section>
 
         {/* SX Rating 2.0 (GSI Edition) Formula & Telemetry Reference Card (Collapsed by default) */}
         <details

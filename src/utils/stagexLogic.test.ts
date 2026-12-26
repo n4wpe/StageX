@@ -27,10 +27,12 @@ import {
   DEFAULT_TEAMS,
   DEFAULT_TOURNAMENT,
   DEFAULT_VETO_STEPS,
+  sanitizeCoachSteamIds,
   sanitizeFixturesSceneConfig,
   sanitizeOverlayFlags,
   TBD_TEAM_DISPLAY_NAME,
   TBD_TEAM_ID,
+  toggleCoachSteamId,
 } from './defaultData';
 import {
   advanceLiveLedgerFromTelemetry,
@@ -123,6 +125,7 @@ import {
   isStageChampionshipMatch,
   isTeamOnMapPoint,
   resolveDefaultTeamForLivePlayer,
+  resolveDisplayedHudScene,
   resolveEffectiveBrollPlaylist,
   resolveEffectiveHlaeGame,
   resolveEffectiveSponsorLogos,
@@ -153,7 +156,11 @@ import {
   WING_TEXT_FADE_OUT_MS,
 } from './stagexLogic';
 import { getVpkIconUrl, resolveVpkIconFilename, selectHolsteredSecondaryWeapon } from './vpkIcons';
-import { advanceRoundDamageTracker, createInitialRoundDamageTracker } from './gsiDataHandler';
+import {
+  advanceRoundDamageTracker,
+  buildNormalizedHudState,
+  createInitialRoundDamageTracker,
+} from './gsiDataHandler';
 
 const TEST_TEAMS: TeamMetadata[] = [
   { id: 'team-alpha', name: 'Alpha Squad', shortName: 'ALP', logoUrl: '', primaryColor: '#38BDF8', country: 'EU' },
@@ -6761,5 +6768,203 @@ test('parseRawGsiPayload preserves Round 1 0-0 bomb & round stats across partial
   );
   assert.equal(parsed.players.length, 2);
 });
+
+test('resolveDisplayedHudScene locks desktop overlay mode strictly to IN_GAME_HUD regardless of active broadcast scene', () => {
+  assert.equal(
+    resolveDisplayedHudScene({
+      activeScene: 'STARTING_SOON',
+      isOverlayMode: true,
+    }),
+    'IN_GAME_HUD',
+  );
+  assert.equal(
+    resolveDisplayedHudScene({
+      activeScene: 'POST_MAP',
+      sceneOverride: 'MAP_VETO',
+      isOverlayMode: true,
+    }),
+    'IN_GAME_HUD',
+  );
+  assert.equal(
+    resolveDisplayedHudScene({
+      activeScene: 'HALFTIME_SCORE',
+      isOverlayMode: false,
+    }),
+    'HALFTIME_SCORE',
+  );
+  assert.equal(
+    resolveDisplayedHudScene({
+      activeScene: 'IN_GAME_HUD',
+      sceneOverride: 'MATCHUP_VS',
+      isOverlayMode: false,
+    }),
+    'MATCHUP_VS',
+  );
+});
+
+test('sanitizeCoachSteamIds and toggleCoachSteamId deduplicate, trim, and toggle SteamID64 entries cleanly', () => {
+  assert.deepEqual(
+    sanitizeCoachSteamIds([' 76561198000000099 ', '', null, 123, '76561198000000099', '76561198000000098']),
+    ['76561198000000099', '76561198000000098'],
+  );
+  assert.deepEqual(sanitizeCoachSteamIds(undefined), []);
+
+  const added = toggleCoachSteamId([], ' 76561198000000099 ');
+  assert.deepEqual(added, ['76561198000000099']);
+
+  const addedSecond = toggleCoachSteamId(added, '76561198000000098');
+  assert.deepEqual(addedSecond, ['76561198000000099', '76561198000000098']);
+
+  const removedFirst = toggleCoachSteamId(addedSecond, '76561198000000099');
+  assert.deepEqual(removedFirst, ['76561198000000098']);
+});
+
+test('6v6 coach marking excludes dead coaches from HUD player bars and promotes displaced active players into normal 5v5 slots', () => {
+  const makePlayer = (
+    steamId64: string,
+    name: string,
+    teamSide: 'CT' | 'T',
+    observerSlot: number,
+    isAlive: boolean,
+  ) => ({
+    steamId64,
+    name,
+    teamSide,
+    hp: isAlive ? 100 : 0,
+    armor: isAlive ? 100 : 0,
+    helmet: isAlive,
+    money: isAlive ? 4200 : 800,
+    kills: isAlive ? 5 : 0,
+    deaths: isAlive ? 2 : 1,
+    assists: 1,
+    adr: isAlive ? 85 : 0,
+    hsPercent: 50,
+    activeWeapon: isAlive ? (teamSide === 'CT' ? 'weapon_m4a1_silencer' : 'weapon_ak47') : '',
+    weapons: isAlive ? [teamSide === 'CT' ? 'weapon_m4a1_silencer' : 'weapon_ak47'] : [],
+    utility: [] as ('smoke' | 'flash' | 'he' | 'molotov' | 'decoy')[],
+    hasDefuseKit: teamSide === 'CT' && isAlive,
+    hasBomb: false,
+    ammoClip: isAlive ? 25 : 0,
+    ammoReserve: isAlive ? 75 : 0,
+    isAlive,
+    observerSlot,
+    rawObserverSlot: observerSlot,
+  });
+
+  const ctCoachId = '76561198000000100';
+  const ctDisplacedId = '76561198000000105';
+  const tCoachId = '76561198000000200';
+  const tDisplacedId = '76561198000000205';
+
+  const baseLive = createInitialLiveTelemetry('de_nuke');
+  const live6v6 = {
+    ...baseLive,
+    gameSource: 'CS2' as const,
+    players: [
+      // CT: dead coach occupies slot 1, 5 active players occupy slots 2..5 and overflow slot 11
+      makePlayer(ctCoachId, '新用户03725', 'CT', 1, false),
+      makePlayer('76561198000000101', 'CT_One', 'CT', 2, true),
+      makePlayer('76561198000000102', 'CT_Two', 'CT', 3, true),
+      makePlayer('76561198000000103', 'CT_Three', 'CT', 4, true),
+      makePlayer('76561198000000104', 'CT_Four', 'CT', 5, true),
+      makePlayer(ctDisplacedId, 'CT_Five_Displaced', 'CT', 11, true),
+      // T: dead coach occupies slot 6, 5 active players occupy slots 7..10 and overflow slot 12
+      makePlayer(tCoachId, 'Coach_T', 'T', 6, false),
+      makePlayer('76561198000000201', 'T_One', 'T', 7, true),
+      makePlayer('76561198000000202', 'T_Two', 'T', 8, true),
+      makePlayer('76561198000000203', 'T_Three', 'T', 9, true),
+      makePlayer('76561198000000204', 'T_Four', 'T', 10, true),
+      makePlayer(tDisplacedId, 'T_Five_Displaced', 'T', 12, true),
+    ],
+    focusedSteamId64: ctDisplacedId,
+  };
+
+  // Before marking coaches: dead coaches stay in the 5-player sidebar and 6th active players are sliced off
+  const beforeHydrated = hydratePlayersAndTeams(live6v6, TEST_TEAMS, [], {
+    ...TEST_MATCH_CONFIG,
+    teamASide: 'CT',
+    coachSteamIds: [],
+  });
+  assert.equal(beforeHydrated.hydratedTeamA.players.length, 5);
+  assert.equal(beforeHydrated.hydratedTeamB.players.length, 5);
+  assert.equal(
+    beforeHydrated.hydratedTeamA.players.some((p) => p.steamId64 === ctCoachId),
+    true,
+  );
+  assert.equal(
+    beforeHydrated.hydratedTeamA.players.some((p) => p.steamId64 === ctDisplacedId),
+    false,
+  );
+  assert.equal(
+    beforeHydrated.hydratedTeamB.players.some((p) => p.steamId64 === tDisplacedId),
+    false,
+  );
+
+  // After marking both coaches: coaches disappear and both displaced active players fill the 5v5 HUD lineup
+  const coachConfig: MatchConfig = {
+    ...TEST_MATCH_CONFIG,
+    teamASide: 'CT',
+    coachSteamIds: [ctCoachId, tCoachId],
+  };
+  const afterHydrated = hydratePlayersAndTeams(live6v6, TEST_TEAMS, [], coachConfig);
+  assert.equal(afterHydrated.hydratedTeamA.players.length, 5);
+  assert.equal(afterHydrated.hydratedTeamB.players.length, 5);
+  assert.equal(
+    afterHydrated.hydratedTeamA.players.some((p) => p.steamId64 === ctCoachId),
+    false,
+  );
+  assert.equal(
+    afterHydrated.hydratedTeamA.players.some((p) => p.steamId64 === ctDisplacedId),
+    true,
+  );
+  assert.equal(
+    afterHydrated.hydratedTeamB.players.some((p) => p.steamId64 === tCoachId),
+    false,
+  );
+  assert.equal(
+    afterHydrated.hydratedTeamB.players.some((p) => p.steamId64 === tDisplacedId),
+    true,
+  );
+  assert.equal(afterHydrated.focusedPlayer?.steamId64, ctDisplacedId);
+
+  // Normalized HUD state assigns clean unique 1..5 and 6..10 slots across left/right team bars
+  const normalized = buildNormalizedHudState(live6v6, TEST_TEAMS, [], coachConfig);
+  assert.equal(normalized.leftTeam.players.length, 5);
+  assert.equal(normalized.rightTeam.players.length, 5);
+  assert.equal(normalized.leftTeam.players.filter((p) => p.isAlive).length, 5);
+  assert.equal(normalized.rightTeam.players.filter((p) => p.isAlive).length, 5);
+  assert.equal(
+    normalized.players1To10.some((p) => p.steamId64 === ctCoachId || p.steamId64 === tCoachId),
+    false,
+  );
+  assert.equal(
+    normalized.players1To10.some((p) => p.steamId64 === ctDisplacedId),
+    true,
+  );
+  assert.equal(
+    normalized.players1To10.some((p) => p.steamId64 === tDisplacedId),
+    true,
+  );
+  assert.deepEqual(
+    normalized.leftTeam.players.map((p) => p.observerSlot),
+    [1, 2, 3, 4, 5],
+  );
+  assert.deepEqual(
+    normalized.rightTeam.players.map((p) => p.observerSlot),
+    [6, 7, 8, 9, 10],
+  );
+  assert.equal(normalized.focusedPlayer?.steamId64, ctDisplacedId);
+
+  // Spectating a marked coach does not render them as the active focused player card
+  const focusedCoachHydrated = hydratePlayersAndTeams(
+    { ...live6v6, focusedSteamId64: ctCoachId },
+    TEST_TEAMS,
+    [],
+    coachConfig,
+  );
+  assert.equal(focusedCoachHydrated.focusedPlayer, null);
+});
+
+
 
 

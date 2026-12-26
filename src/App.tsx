@@ -39,6 +39,7 @@ import {
   hasCustomHudFontScales,
   resolveHudFonts,
 } from './utils/hudFonts';
+import { resolveDisplayedHudScene } from './utils/stagexLogic';
 
 function resolveRoute(pathname: string): StageXRoute {
   if (pathname.startsWith('/copilot')) return '/copilot';
@@ -84,6 +85,10 @@ function StageXShell() {
   const [isObsMode, setIsObsMode] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     return new URLSearchParams(window.location.search).get('obs') === 'true';
+  });
+  const [isOverlayMode, setIsOverlayMode] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return new URLSearchParams(window.location.search).get('overlay') === 'true';
   });
   const [sceneQuery, setSceneQuery] = useState<BroadcastScene | undefined>(() => {
     if (typeof window === 'undefined') return undefined;
@@ -182,13 +187,18 @@ function StageXShell() {
       setRoute(resolveRoute(window.location.pathname));
       const params = new URLSearchParams(window.location.search);
       setIsObsMode(params.get('obs') === 'true');
+      setIsOverlayMode(params.get('overlay') === 'true');
       setSceneQuery((params.get('scene') as BroadcastScene) || undefined);
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
-  const effectiveScene = sceneQuery ?? activeScene;
+  const effectiveScene = resolveDisplayedHudScene({
+    activeScene,
+    sceneOverride: sceneQuery,
+    isOverlayMode,
+  });
   const isCasterRoute = route === '/caster' || route === '/minimap';
   const isTransparentBroadcastRoute =
     (isObsMode && route !== '/caster') ||
@@ -280,7 +290,11 @@ function StageXShell() {
     return (
       <>
         <HudFontsStyleSync />
-        <HudCanvas key={`obs-hud-${forceRefreshNonce}`} isObsMode sceneOverride={sceneQuery} />
+        <HudCanvas
+          key={`obs-hud-${forceRefreshNonce}`}
+          isObsMode
+          sceneOverride={isOverlayMode ? 'IN_GAME_HUD' : sceneQuery}
+        />
       </>
     );
   }

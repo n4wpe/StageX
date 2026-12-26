@@ -12,9 +12,19 @@ export type HotkeyActionId =
   | 'retriggerAllHud'
   | 'obsMarkHighlight'
   | 'obsSaveReplay'
-  | 'obsPlayLastReplay';
+  | 'obsPlayLastReplay'
+  | 'specPlayer1'
+  | 'specPlayer2'
+  | 'specPlayer3'
+  | 'specPlayer4'
+  | 'specPlayer5'
+  | 'specPlayer6'
+  | 'specPlayer7'
+  | 'specPlayer8'
+  | 'specPlayer9'
+  | 'specPlayer10';
 
-export type HotkeyCategory = 'MATCH' | 'HUD_VISIBILITY' | 'BROADCAST';
+export type HotkeyCategory = 'SPECTATING' | 'MATCH' | 'HUD_VISIBILITY' | 'BROADCAST';
 
 export interface HotkeyActionDef {
   id: HotkeyActionId;
@@ -138,7 +148,48 @@ export const HOTKEY_ACTION_DEFS: ReadonlyArray<HotkeyActionDef> = [
     defaultCombo: 'Alt+C',
     supportsGlobalDesktop: false,
   },
+  ...(
+    [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const
+  ).map<HotkeyActionDef>((slot) => {
+    const hudKey = slot === 10 ? '0' : String(slot);
+    const sideLabel = slot <= 5 ? 'Left Team' : 'Right Team';
+    const indexInTeam = slot <= 5 ? slot : slot - 5;
+    return {
+      id: `specPlayer${slot}` as HotkeyActionId,
+      label: `Spectate HUD Player [${hudKey}] (${sideLabel} #${indexInTeam})`,
+      description: `Switch CS2 camera directly to active HUD slot ${hudKey} via Steam AccountID (excludes coaches, bypasses 6v6 10-slot limit).`,
+      category: 'SPECTATING',
+      defaultCombo: '',
+      supportsGlobalDesktop: true,
+    };
+  }),
 ];
+
+export const SPEC_PLAYER_HOTKEY_IDS: ReadonlyArray<HotkeyActionId> = [
+  'specPlayer1',
+  'specPlayer2',
+  'specPlayer3',
+  'specPlayer4',
+  'specPlayer5',
+  'specPlayer6',
+  'specPlayer7',
+  'specPlayer8',
+  'specPlayer9',
+  'specPlayer10',
+];
+
+export const SPEC_PLAYER_FKEY_PRESET: Partial<HotkeysMap> = {
+  specPlayer1: 'F1',
+  specPlayer2: 'F2',
+  specPlayer3: 'F3',
+  specPlayer4: 'F4',
+  specPlayer5: 'F5',
+  specPlayer6: 'F6',
+  specPlayer7: 'F7',
+  specPlayer8: 'F8',
+  specPlayer9: 'F9',
+  specPlayer10: 'F10',
+};
 
 export type HotkeysMap = Record<HotkeyActionId, string>;
 

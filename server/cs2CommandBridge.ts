@@ -201,6 +201,7 @@ const ALLOWED_CS2_COMMANDS = new Set<string>([
   // Spectator POV & camera
   'spec_player',
   'spec_player_by_accountid',
+  'spec_player_by_name',
   'spec_mode',
   'spec_goto',
   'spec_next',
@@ -375,6 +376,17 @@ export function sanitizeCs2Command(
           error: 'spec_player_by_accountid requires a valid 32-bit Steam AccountID integer.',
         };
       }
+    } else if (commandName === 'spec_player_by_name') {
+      const unquoted =
+        argsStr.startsWith('"') && argsStr.endsWith('"') && argsStr.length >= 2
+          ? argsStr.slice(1, -1).trim()
+          : argsStr.trim();
+      if (!unquoted || unquoted.length > 64 || /[";\r\n\t`$<>|]/.test(unquoted)) {
+        return {
+          ok: false,
+          error: 'spec_player_by_name requires a non-empty player name without quotes or control characters.',
+        };
+      }
     } else if (commandName === 'spec_mode') {
       const mode = Number(argsStr);
       if (!Number.isInteger(mode) || mode < 0 || mode > 7) {
@@ -425,11 +437,14 @@ export function sanitizeCs2Command(
 
   if (
     normalizedParts.length > 1 &&
-    normalizedParts.some((part) => part.split(/\s+/)[0].toLowerCase() === 'spec_player')
+    normalizedParts.some((part) => {
+      const cmd = part.split(/\s+/)[0].toLowerCase();
+      return cmd === 'spec_player' || cmd === 'spec_player_by_name';
+    })
   ) {
     return {
       ok: false,
-      error: 'spec_player must be dispatched as a single command at a time (slot number only).',
+      error: 'spec_player and spec_player_by_name must be dispatched as a single command at a time.',
     };
   }
 

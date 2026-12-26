@@ -96,6 +96,7 @@ import {
   resolveMasterHudBgUrlWithDefaultMigration,
   resolveOnFireChromaKeyWithBuiltinUpgrade,
   sanitizeFixturesSceneConfig,
+  sanitizeCoachSteamIds,
   sanitizeOverlayFlags,
   sanitizeSceneSettings,
   SIGNATURE_WEAPON_OPTIONS,
@@ -156,6 +157,17 @@ export function sanitizeBroadcastScene(raw: unknown): BroadcastScene {
 export function sanitizeHudMode(raw: unknown): HudMode {
   if (typeof raw !== 'string') return 'LIVE';
   return raw.trim().toUpperCase() === 'REPLAY' ? 'REPLAY' : 'LIVE';
+}
+
+export function resolveDisplayedHudScene(params: {
+  activeScene: BroadcastScene;
+  sceneOverride?: BroadcastScene;
+  isOverlayMode: boolean;
+}): BroadcastScene {
+  if (params.isOverlayMode) {
+    return 'IN_GAME_HUD';
+  }
+  return params.sceneOverride ?? params.activeScene;
 }
 
 export function isTwoZoneEslScene(scene: BroadcastScene): boolean {
@@ -603,31 +615,47 @@ export function hydratePlayersAndTeams(
     };
   };
 
+  const coachSteamIdSet = new Set(sanitizeCoachSteamIds(matchConfig.coachSteamIds));
   const allHydrated = live.players.map(hydrate);
+  const activeHydrated =
+    coachSteamIdSet.size > 0
+      ? allHydrated.filter((p) => !coachSteamIdSet.has(p.steamId64))
+      : allHydrated;
+  const slotSampleSource = activeHydrated.length > 0 ? activeHydrated : allHydrated;
   const isZeroIndexed = detectZeroIndexedObserverSlots(
-    allHydrated.map((p) => ({
+    slotSampleSource.map((p) => ({
       teamSide: p.teamSide,
       rawSlot: typeof p.rawObserverSlot === 'number' ? p.rawObserverSlot : p.observerSlot,
     })),
     live.gameSource,
   );
-  const sortSlotWeight = (p: HydratedPlayer) =>
-    isZeroIndexed && typeof p.rawObserverSlot === 'number'
-      ? resolveCanonicalObserverSlot(p.rawObserverSlot, true, p.observerSlot)
-      : normalizeObserverSlot(p.observerSlot);
+  const sortSlotWeight = (p: HydratedPlayer) => {
+    const raw = typeof p.rawObserverSlot === 'number' ? Math.trunc(p.rawObserverSlot) : undefined;
+    if (isZeroIndexed && raw !== undefined) {
+      if (raw < 0 || raw >= 10) return 100 + Math.max(0, raw);
+      return resolveCanonicalObserverSlot(raw, true, p.observerSlot);
+    }
+    if (raw !== undefined && (raw < 0 || raw > 10)) {
+      return 100 + Math.max(0, raw);
+    }
+    if (typeof p.observerSlot === 'number' && p.observerSlot > 10) {
+      return 100 + Math.trunc(p.observerSlot);
+    }
+    return normalizeObserverSlot(p.observerSlot);
+  };
 
-  const teamAPlayers = allHydrated
+  const teamAPlayers = activeHydrated
     .filter((p) => p.teamSide === teamASide)
     .sort((a, b) => sortSlotWeight(a) - sortSlotWeight(b))
     .slice(0, 5);
 
-  const teamBPlayers = allHydrated
+  const teamBPlayers = activeHydrated
     .filter((p) => p.teamSide === teamBSide)
     .sort((a, b) => sortSlotWeight(a) - sortSlotWeight(b))
     .slice(0, 5);
 
   const focusedPlayer = live.focusedSteamId64
-    ? allHydrated.find((p) => p.steamId64 === live.focusedSteamId64) ?? null
+    ? activeHydrated.find((p) => p.steamId64 === live.focusedSteamId64) ?? null
     : null;
 
   return {
