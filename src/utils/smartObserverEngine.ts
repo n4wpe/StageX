@@ -207,7 +207,7 @@ export const DEFAULT_SMART_OBSERVER_CONFIG: SmartObserverConfig = {
   manualOverridePauseSec: 4,
   cinematicFreezetime: false,
   cinematicPause: true,
-  cinematicStackCams: true,
+  cinematicStackCams: false,
   pauseCamRotateSec: 8,
   freezetimeCycleSec: 4.0,
   freezetimeCutBackSec: 3.0,
@@ -809,16 +809,17 @@ export function getObserverSpecModes(isCsgoLegacy: boolean): ObserverSpecModeMap
 }
 
 /**
- * In Source 1 CS:GO (2017 Scaleform & Legacy), `SetObserverMode(4)` early-returns as a no-op
- * when `m_iObserverMode` is already `4`, leaving cameras stuck at the target player's feet (`z=0` origin)
- * after PVS entry, deathcam breaks, or `spec_mode 6` freezetime/stack cuts.
- * Dispatching `cl_spec_mode 4; spec_mode 5; spec_mode 4` atomically forces `OBS_MODE_CHASE -> OBS_MODE_IN_EYE`
- * inside a single `Cbuf_Execute` frame so `m_vecViewOffset` (`+64u` eye height) re-latches cleanly.
- *
- * In Source 2 CS2, `OBS_MODE_IN_EYE` is `spec_mode 2` (whereas `spec_mode 4` is `OBS_MODE_ROAMING` / Free Roam).
+ * Forces an atomic `OBS_MODE_CHASE -> OBS_MODE_IN_EYE` transition inside a single `Cbuf_Execute` frame
+ * alongside the engine-appropriate `cl_spec_mode` default (`4` on Source 1 CS:GO, `2` on Source 2 CS2).
+ * Because `SetObserverMode(IN_EYE)` early-returns as a no-op when `m_iObserverMode` is already `IN_EYE`
+ * (leaving cameras stuck at the target player's feet / ground `z=0` origin after PVS entry, deathcam breaks,
+ * or free-roam `spec_goto` cutbacks), pairing `CHASE -> IN_EYE` atomically re-latches `m_vecViewOffset`
+ * (`+64u` eye height) with zero 3rd-person flicker.
  */
 export function buildFirstPersonEyeLockCommand(isCsgoLegacy: boolean): string {
-  return isCsgoLegacy ? 'cl_spec_mode 4; spec_mode 5; spec_mode 4' : 'spec_mode 2';
+  return isCsgoLegacy
+    ? 'cl_spec_mode 4; spec_mode 5; spec_mode 4'
+    : 'cl_spec_mode 2; spec_mode 3; spec_mode 2';
 }
 
 export function buildFreeRoamGotoCommand(
@@ -3793,14 +3794,17 @@ export function evaluateSmartObserverTick(
 
     const lastRrMs = nextTracker.freezetimeRoundRobinLastSwitchAtMs ?? 0;
     const isInitialRr = lastRrMs === 0;
+    const isDetachedInFreezetime =
+      !currObserved && nowMs - tracker.lastCommandedAtMs >= 900;
     const dueForRr =
       nonExcludedCandidates.length > 1 &&
       nowMs - lastRrMs >= FREEZETIME_ROUND_ROBIN_INTERVAL_MS;
 
-    if (isInitialRr || dueForRr) {
-      const nextIdx = isInitialRr
-        ? 0
-        : ((nextTracker.freezetimeRoundRobinIndex ?? 0) + 1) % nonExcludedCandidates.length;
+    if (isInitialRr || isDetachedInFreezetime || dueForRr) {
+      const nextIdx =
+        isInitialRr || isDetachedInFreezetime
+          ? (nextTracker.freezetimeRoundRobinIndex ?? 0) % nonExcludedCandidates.length
+          : ((nextTracker.freezetimeRoundRobinIndex ?? 0) + 1) % nonExcludedCandidates.length;
       const target = nonExcludedCandidates[nextIdx];
       nextTracker.freezetimeRoundRobinIndex = nextIdx;
       nextTracker.freezetimeRoundRobinLastSwitchAtMs = nowMs;
@@ -3908,7 +3912,7 @@ export function evaluateSmartObserverTick(
   }
 
   if (
-    config.cinematicStackCams !== false &&
+    config.cinematicStackCams === true &&
     live.round.phase === 'live' &&
     hasPlayerPositions &&
     Boolean(observedRawPlayer && !isObservedDead) &&

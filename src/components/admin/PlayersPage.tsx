@@ -1121,7 +1121,7 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
                     : 'text-slate-700 hover:text-[#0F172A]'
                 }`}
               >
-                {tr('Roster & Editor', '阵容与编辑')}
+                {tr('Roster & Editor', '阵容与编辑')} ({players.length})
               </button>
               <button
                 type="button"
@@ -1154,7 +1154,13 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
         {rosterSubView === 'scanner' ? (
           <LiveGsiPlayerScanner />
         ) : rosterSubView === 'demo' ? (
-          <DemoPlayerRosterImporter />
+          <DemoPlayerRosterImporter
+            onViewDirectory={() => {
+              setTeamFilter('ALL');
+              setSearchQuery('');
+              setRosterSubView('directory');
+            }}
+          />
         ) : (
         <div className="space-y-6">
           <CsvRosterImportBar mode="players" testIdPrefix="players-csv" />

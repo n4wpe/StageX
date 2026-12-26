@@ -288,9 +288,9 @@ export const HLAE_GAME_START_COMMANDS: readonly string[] = [
   'snd_mute_losefocus 0',
   'engine_no_focus_sleep 0',
   'cl_obs_interp_enable 0',
-  'cl_spec_mode 4',
   'spec_autodirector 0',
   'spec_replay_autostart 0',
+  'spec_show_xray 1',
   'viewmodel_fov 68',
   'viewmodel_offset_x 2.5',
   'viewmodel_offset_y 2',
@@ -305,9 +305,9 @@ const HLAE_STARTUP_CVAR_PAIRS: ReadonlyArray<readonly [string, string]> = [
   ['snd_mute_losefocus', '0'],
   ['engine_no_focus_sleep', '0'],
   ['cl_obs_interp_enable', '0'],
-  ['cl_spec_mode', '4'],
   ['spec_autodirector', '0'],
   ['spec_replay_autostart', '0'],
+  ['spec_show_xray', '1'],
   ['viewmodel_fov', '68'],
   ['viewmodel_offset_x', '2.5'],
   ['viewmodel_offset_y', '2'],
@@ -315,11 +315,21 @@ const HLAE_STARTUP_CVAR_PAIRS: ReadonlyArray<readonly [string, string]> = [
 ];
 
 export const CS2_ONLY_GAME_START_COMMANDS: readonly string[] = [
+  'cl_spec_mode 2',
   'cl_trueview_show_status 0',
 ];
 
+export const CSGO_ONLY_GAME_START_COMMANDS: readonly string[] = [
+  'cl_spec_mode 4',
+];
+
 const CS2_ONLY_STARTUP_CVAR_PAIRS: ReadonlyArray<readonly [string, string]> = [
+  ['cl_spec_mode', '2'],
   ['cl_trueview_show_status', '0'],
+];
+
+const CSGO_ONLY_STARTUP_CVAR_PAIRS: ReadonlyArray<readonly [string, string]> = [
+  ['cl_spec_mode', '4'],
 ];
 
 export function hasToolsLaunchFlag(extraArgs: string): boolean {
@@ -419,18 +429,21 @@ export function buildHlaeStartupCommands(
 
   if (game === 'CSGO_LEGACY') {
     const profile = getCsgoBuildProfile(csgoBuild);
-    const cmds = HLAE_GAME_START_COMMANDS.filter((cmd) => {
-      if (!profile.supportsObsInterpCvar && cmd.startsWith('cl_obs_interp_enable ')) {
-        return false;
-      }
-      if (
-        !profile.supportsForceDeathnoticesCvar &&
-        cmd.startsWith('cl_drawhud_force_deathnotices ')
-      ) {
-        return false;
-      }
-      return true;
-    });
+    const cmds = [
+      ...HLAE_GAME_START_COMMANDS.filter((cmd) => {
+        if (!profile.supportsObsInterpCvar && cmd.startsWith('cl_obs_interp_enable ')) {
+          return false;
+        }
+        if (
+          !profile.supportsForceDeathnoticesCvar &&
+          cmd.startsWith('cl_drawhud_force_deathnotices ')
+        ) {
+          return false;
+        }
+        return true;
+      }),
+      ...CSGO_ONLY_GAME_START_COMMANDS,
+    ];
     if (profile.supportsCrosshairCode) {
       cmds.push(CSGO_STARTUP_CROSSHAIR_COMMAND);
     }
@@ -1719,7 +1732,13 @@ function appendStartupCvarFlags(
       cmdParts.push(`+${cvar}`, val);
     }
   }
-  if (!profile) {
+  if (profile) {
+    for (const [cvar, val] of CSGO_ONLY_STARTUP_CVAR_PAIRS) {
+      if (!hasCvarFlag(cvar)) {
+        cmdParts.push(`+${cvar}`, val);
+      }
+    }
+  } else {
     for (const [cvar, val] of CS2_ONLY_STARTUP_CVAR_PAIRS) {
       if (!hasCvarFlag(cvar)) {
         cmdParts.push(`+${cvar}`, val);

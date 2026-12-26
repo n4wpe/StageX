@@ -150,7 +150,7 @@ function pickObserverDraft(cfg: SmartObserverConfig): ObserverDraft {
     focusBias: cfg.focusBias,
     cinematicFreezetime: cfg.cinematicFreezetime,
     cinematicPause: cfg.cinematicPause,
-    cinematicStackCams: cfg.cinematicStackCams !== false,
+    cinematicStackCams: Boolean(cfg.cinematicStackCams),
     autoXray: cfg.autoXray,
     prioritizeUtilityThrows: cfg.prioritizeUtilityThrows,
     enableCombatLock: cfg.enableCombatLock,

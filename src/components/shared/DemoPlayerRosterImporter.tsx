@@ -1,6 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
+  ArrowRight,
   Check,
   CheckCircle2,
   Copy,
@@ -56,7 +57,13 @@ function formatWeaponDisplay(weapon: string | null): string {
   return upperMap[weapon.toLowerCase()] ?? weapon.toUpperCase();
 }
 
-export function DemoPlayerRosterImporter() {
+export interface DemoPlayerRosterImporterProps {
+  onViewDirectory?: () => void;
+}
+
+export function DemoPlayerRosterImporter({
+  onViewDirectory,
+}: DemoPlayerRosterImporterProps = {}) {
   const { players, teams, matchConfig, upsertPlayersBatch } = useStageX();
   const { config, commandToken, pickLocalDemoFile } = useSmartObserver();
   const { tr } = useUiTranslation();
@@ -73,6 +80,7 @@ export function DemoPlayerRosterImporter() {
   const [selectedSteamIds, setSelectedSteamIds] = useState<Set<string>>(new Set());
   const [aliasOverrides, setAliasOverrides] = useState<Record<string, string>>({});
   const [teamOverrides, setTeamOverrides] = useState<Record<string, string>>({});
+  const [autoImportOnExtract, setAutoImportOnExtract] = useState(true);
   const [hideBots, setHideBots] = useState(true);
   const [updateExistingStats, setUpdateExistingStats] = useState(true);
   const [updateExistingTeam, setUpdateExistingTeam] = useState(false);
@@ -119,6 +127,56 @@ export function DemoPlayerRosterImporter() {
     setTeamOverrides({});
     setImportNotice(null);
     const extracted = extractDemoPlayerCandidates(parsed, players, matchConfig, teams);
+    const nonBotCandidates = extracted.filter((c) => !c.isBot);
+
+    if (extracted.length === 0) {
+      setSelectedSteamIds(new Set());
+      setErrorMessage(
+        tr(
+          `Demo parsed (${parsed.matchMetadata.mapName}, ${parsed.matchMetadata.engine}), but no player records were found in this .dem file.`,
+          `录像已解析（${parsed.matchMetadata.mapName}，${parsed.matchMetadata.engine}），但未在该 .dem 文件中找到选手记录。`,
+        ),
+      );
+      return;
+    }
+
+    if (autoImportOnExtract && nonBotCandidates.length > 0) {
+      const autoSelected = new Set(nonBotCandidates.map((c) => c.steamId64));
+      const { batch, createdCount, updatedCount, linkedAltIdCount } =
+        buildDemoImportPlayersBatch({
+          candidates: nonBotCandidates,
+          selectedSteamIds: autoSelected,
+          aliasOverrides: {},
+          teamOverrides: {},
+          existingPlayers: players,
+          updateExistingStats,
+          updateExistingTeam,
+        });
+
+      if (batch.length > 0) {
+        upsertPlayersBatch(batch);
+        const parts: string[] = [];
+        if (createdCount > 0) {
+          parts.push(tr(`${createdCount} added`, `新增 ${createdCount} 名`));
+        }
+        if (updatedCount > 0) {
+          parts.push(tr(`${updatedCount} updated`, `更新 ${updatedCount} 名`));
+        }
+        if (linkedAltIdCount > 0) {
+          parts.push(tr(`${linkedAltIdCount} alt ID linked`, `关联 ${linkedAltIdCount} 个备用 ID`));
+        }
+        setImportNotice(
+          tr(
+            `Extracted & saved ${batch.length} player${batch.length === 1 ? '' : 's'} to Player Directory (${parts.join(', ')}). You can still edit aliases/teams below and re-apply.`,
+            `已提取并自动保存 ${batch.length} 名选手至选手目录（${parts.join('，')}）。您仍可在下方修改昵称或战队并重新应用。`,
+          ),
+        );
+      }
+      // Keep all extracted non-bot players selected so the operator can easily tweak teams/aliases and click Apply again
+      setSelectedSteamIds(autoSelected);
+      return;
+    }
+
     const defaults = new Set<string>();
     for (const c of extracted) {
       if (!c.isBot && !c.existingPlayer) {
@@ -446,6 +504,29 @@ export function DemoPlayerRosterImporter() {
             />
           </div>
         )}
+        <div className="mt-3 pt-3 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-2">
+          <label className="inline-flex items-center gap-2 text-xs text-[#0F172A] font-medium cursor-pointer select-none">
+            <input
+              type="checkbox"
+              data-testid="demo-player-auto-import-toggle"
+              checked={autoImportOnExtract}
+              onChange={(e) => setAutoImportOnExtract(e.target.checked)}
+              className="rounded border-slate-300 text-emerald-600"
+            />
+            <span>
+              {tr(
+                'Automatically add extracted players to Player Directory',
+                '提取完成后自动将选手保存到选手目录',
+              )}
+            </span>
+          </label>
+          <span className="text-[11px] text-[#475569]">
+            {tr(
+              'Preserves existing avatars, roles, countries & VDO.Ninja links',
+              '自动保留已有头像、位置、国家及 VDO.Ninja 链接',
+            )}
+          </span>
+        </div>
       </div>
 
       {/* Notices */}
@@ -462,10 +543,23 @@ export function DemoPlayerRosterImporter() {
       {importNotice && (
         <div
           data-testid="demo-player-import-notice"
-          className="flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-800"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-800"
         >
-          <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
-          <span>{importNotice}</span>
+          <div className="flex items-start gap-2 min-w-0 flex-1">
+            <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
+            <span>{importNotice}</span>
+          </div>
+          {onViewDirectory && (
+            <button
+              type="button"
+              data-testid="demo-player-view-directory-btn"
+              onClick={onViewDirectory}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-colors shrink-0 cursor-pointer"
+            >
+              <span>{tr('View in Directory', '前往选手目录')}</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
       )}
 
@@ -621,10 +715,30 @@ export function DemoPlayerRosterImporter() {
 
           {/* Player Candidates List */}
           {visibleCandidates.length === 0 ? (
-            <div className="py-8 px-4 rounded-lg bg-[#F8FAFC] border border-dashed border-slate-300 text-center text-xs text-[#475569]">
-              {tr(
-                'No players found in this .dem file.',
-                '未在此 .dem 文件中检测到选手记录。',
+            <div className="py-8 px-4 rounded-lg bg-[#F8FAFC] border border-dashed border-slate-300 text-center text-xs text-[#475569] space-y-2">
+              {candidates.length > 0 && hideBots ? (
+                <>
+                  <div>
+                    {tr(
+                      `Found ${candidates.length} bot player${candidates.length === 1 ? '' : 's'} (currently hidden by "Hide Bots").`,
+                      `检测到 ${candidates.length} 名 Bot 选手（当前被“隐藏 Bot”过滤）。`,
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setHideBots(false)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-xs font-semibold text-[#0F172A] transition-colors cursor-pointer"
+                  >
+                    {tr('Show Bots', '显示 Bot')}
+                  </button>
+                </>
+              ) : (
+                <div>
+                  {tr(
+                    'No players found in this .dem file.',
+                    '未在此 .dem 文件中检测到选手记录。',
+                  )}
+                </div>
               )}
             </div>
           ) : (

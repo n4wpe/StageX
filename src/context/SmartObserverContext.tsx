@@ -18,6 +18,7 @@ import {
   createInitialSmartObserverTracker,
   evaluateSmartObserverTick,
   getFreezetimePresetsForMap,
+  getObserverSpecModes,
   isCsgoLegacyTarget,
   normalizeFreeRoamSpecModeCommand,
   parseFreezetimeCameraCoords,
@@ -394,7 +395,9 @@ export function SmartObserverProvider({ children }: { children: React.ReactNode 
   const prevRoundPhaseTakeoverRef = useRef<string>(live.round.phase);
   const autodirectorClearedRoundRef = useRef<string | null>(null);
   const postSwitchEyeLatchTimerRef = useRef<number | null>(null);
+  const postSwitchSecondLatchTimerRef = useRef<number | null>(null);
   const eyeLatchGenerationRef = useRef<number>(0);
+  const manualXrayDisabledRef = useRef<boolean>(false);
   const liveRoundPhaseRef = useRef(live.round.phase);
   liveRoundPhaseRef.current = live.round.phase;
   const cinematicFreezetimeRef = useRef(config.cinematicFreezetime);
@@ -413,6 +416,10 @@ export function SmartObserverProvider({ children }: { children: React.ReactNode 
       window.clearTimeout(postSwitchEyeLatchTimerRef.current);
       postSwitchEyeLatchTimerRef.current = null;
     }
+    if (postSwitchSecondLatchTimerRef.current !== null) {
+      window.clearTimeout(postSwitchSecondLatchTimerRef.current);
+      postSwitchSecondLatchTimerRef.current = null;
+    }
   }, []);
 
   useEffect(() => {
@@ -420,6 +427,10 @@ export function SmartObserverProvider({ children }: { children: React.ReactNode 
       if (postSwitchEyeLatchTimerRef.current !== null) {
         window.clearTimeout(postSwitchEyeLatchTimerRef.current);
         postSwitchEyeLatchTimerRef.current = null;
+      }
+      if (postSwitchSecondLatchTimerRef.current !== null) {
+        window.clearTimeout(postSwitchSecondLatchTimerRef.current);
+        postSwitchSecondLatchTimerRef.current = null;
       }
       if (manualWatchVerifyTimerRef.current !== null) {
         window.clearTimeout(manualWatchVerifyTimerRef.current);
@@ -888,6 +899,11 @@ export function SmartObserverProvider({ children }: { children: React.ReactNode 
       if (source === 'manual' || source === 'hotkey') {
         manualIntentGenRef.current += 1;
         cancelPendingManualWatchVerify();
+        if (/\bspec_show_xray\s+0\b/i.test(cmd)) {
+          manualXrayDisabledRef.current = true;
+        } else if (/\bspec_show_xray\s+[12]\b/i.test(cmd)) {
+          manualXrayDisabledRef.current = false;
+        }
       }
       const dispatchSource = isInternalEyeLatch ? 'smart_observer' : source;
       inFlightSendCountRef.current += 1;
@@ -947,21 +963,46 @@ export function SmartObserverProvider({ children }: { children: React.ReactNode 
 
   const schedulePostSwitchEyeLatch = useCallback(
     (delayMs = 190) => {
-      if (typeof window === 'undefined' || !isCsgoLegacyRef.current) return;
+      if (typeof window === 'undefined') return;
       cancelPendingEyeLatch();
       const generation = eyeLatchGenerationRef.current;
-      postSwitchEyeLatchTimerRef.current = window.setTimeout(() => {
-        postSwitchEyeLatchTimerRef.current = null;
+
+      const dispatchEyeLatchPulse = (attempt: number, label: string) => {
         if (generation !== eyeLatchGenerationRef.current) return;
-        if (inFlightAutoRef.current) return;
         if (trackerRef.current.liveStackCamActive || trackerRef.current.pauseCamActive) return;
         if (liveRoundPhaseRef.current === 'freezetime' && cinematicFreezetimeRef.current) return;
-        void sendCommand(
-          'spec_mode 5; spec_mode 4',
-          'eye_latch',
-          'Post-Switch Eye-Level Re-Latch (CS:GO PVS Settle)',
+        if (inFlightAutoRef.current) {
+          if (attempt < 3) {
+            postSwitchEyeLatchTimerRef.current = window.setTimeout(() => {
+              postSwitchEyeLatchTimerRef.current = null;
+              dispatchEyeLatchPulse(attempt + 1, label);
+            }, 120);
+          }
+          return;
+        }
+        const latchCmd = isCsgoLegacyRef.current
+          ? 'spec_mode 5; spec_mode 4'
+          : 'spec_mode 3; spec_mode 2';
+        void sendCommand(latchCmd, 'eye_latch', label);
+      };
+
+      postSwitchEyeLatchTimerRef.current = window.setTimeout(() => {
+        postSwitchEyeLatchTimerRef.current = null;
+        dispatchEyeLatchPulse(
+          0,
+          isCsgoLegacyRef.current
+            ? 'Post-Switch Eye-Level Re-Latch (CS:GO PVS Settle)'
+            : 'Post-Switch Eye-Level Re-Latch (CS2 Eye-Height Settle)',
         );
       }, delayMs);
+
+      // Second PVS-settle pulse on Source 1 CS:GO Legacy for cross-map switches that finish loading after 200ms
+      if (isCsgoLegacyRef.current) {
+        postSwitchSecondLatchTimerRef.current = window.setTimeout(() => {
+          postSwitchSecondLatchTimerRef.current = null;
+          dispatchEyeLatchPulse(0, 'Post-Switch Eye-Level Re-Latch #2 (CS:GO Late PVS Settle)');
+        }, Math.max(delayMs + 270, 460));
+      }
     },
     [cancelPendingEyeLatch, sendCommand],
   );
@@ -1017,6 +1058,12 @@ export function SmartObserverProvider({ children }: { children: React.ReactNode 
       if (source === 'manual' || source === 'hotkey') {
         manualIntentGenRef.current += 1;
         cancelPendingManualWatchVerify();
+        const joinedBatch = cleanCommands.join('; ');
+        if (/\bspec_show_xray\s+0\b/i.test(joinedBatch)) {
+          manualXrayDisabledRef.current = true;
+        } else if (/\bspec_show_xray\s+[12]\b/i.test(joinedBatch)) {
+          manualXrayDisabledRef.current = false;
+        }
       }
       const dispatchSource = isInternalEyeLatch ? 'smart_observer' : source;
       inFlightSendCountRef.current += 1;
@@ -1076,28 +1123,78 @@ export function SmartObserverProvider({ children }: { children: React.ReactNode 
       players: live.players,
       focusedSteamId64: live.focusedSteamId64,
     });
-    if (takeover.targetSteamId64) {
+    const eyeLockCmd = buildFirstPersonEyeLockCommand(isCsgoLegacy);
+    const inScenicFreezetime = config.cinematicFreezetime && live.round.phase === 'freezetime';
+    const xrayOnCmd =
+      !manualXrayDisabledRef.current && !(config.autoXray && inScenicFreezetime)
+        ? 'spec_show_xray 1'
+        : null;
+    const { firstPerson } = getObserverSpecModes(isCsgoLegacy);
+
+    if (isCsgoLegacy) {
+      if (takeover.targetSteamId64) {
+        trackerRef.current = {
+          ...trackerRef.current,
+          lastCommandedSteamId64: takeover.targetSteamId64,
+          lastCommandedAtMs: Date.now(),
+        };
+      }
+      pendingTargetSyncRef.current = null;
+      const cmds = [
+        'cl_obs_interp_enable 0',
+        `cl_spec_mode ${firstPerson}`,
+        ...(xrayOnCmd ? [xrayOnCmd] : []),
+        takeover.cmd,
+        eyeLockCmd,
+      ];
+      return sendCommandSequence(cmds, 'smart_observer', takeover.reason);
+    }
+
+    // On CS2: if camera is detached / on ground-cam (no alive focused player) and not in scenic freezetime,
+    // immediately attach to an alive player alongside autodirector disable + first-person eye lock.
+    const focusedAlive = live.focusedSteamId64
+      ? live.players.find(
+          (p) => p.steamId64 === live.focusedSteamId64 && p.isAlive && p.hp > 0,
+        ) ?? null
+      : null;
+    const fallbackAlive =
+      !focusedAlive && !inScenicFreezetime
+        ? live.players.find((p) => p.isAlive && p.hp > 0) ?? null
+        : null;
+    const fallbackSlot = fallbackAlive ? resolveSpecPlayerSlot(fallbackAlive) : null;
+
+    if (fallbackAlive) {
       trackerRef.current = {
         ...trackerRef.current,
-        lastCommandedSteamId64: takeover.targetSteamId64,
+        lastCommandedSteamId64: fallbackAlive.steamId64,
         lastCommandedAtMs: Date.now(),
       };
     }
     pendingTargetSyncRef.current = null;
-    const eyeLockCmd = buildFirstPersonEyeLockCommand(isCsgoLegacy);
-    if (isCsgoLegacy) {
-      return sendCommandSequence(
-        ['cl_obs_interp_enable 0', takeover.cmd, eyeLockCmd],
-        'smart_observer',
-        takeover.reason,
-      );
-    }
+
+    const cs2Cmds = [
+      takeover.cmd,
+      `cl_spec_mode ${firstPerson}`,
+      ...(xrayOnCmd ? [xrayOnCmd] : []),
+      ...(fallbackSlot !== null ? [`spec_mode ${firstPerson}`, `spec_player ${fallbackSlot}`] : []),
+      eyeLockCmd,
+    ];
     return sendCommandSequence(
-      [takeover.cmd, eyeLockCmd],
+      cs2Cmds,
       'smart_observer',
-      takeover.reason,
+      fallbackAlive
+        ? `${takeover.reason} -> [${fallbackSlot}] ${fallbackAlive.name}`
+        : takeover.reason,
     );
-  }, [isCsgoLegacy, live.focusedSteamId64, live.players, sendCommandSequence]);
+  }, [
+    config.autoXray,
+    config.cinematicFreezetime,
+    isCsgoLegacy,
+    live.focusedSteamId64,
+    live.players,
+    live.round.phase,
+    sendCommandSequence,
+  ]);
 
   const specPlayer = useCallback(
     async (
@@ -1155,10 +1252,17 @@ export function SmartObserverProvider({ children }: { children: React.ReactNode 
         targetSteamId64: matchedPlayer?.steamId64 ?? steamId64,
         targetPlayerName: matchedPlayer?.name ?? playerName,
       });
+      const { firstPerson } = getObserverSpecModes(isCsgoLegacy);
       const eyeLockCmd = buildFirstPersonEyeLockCommand(isCsgoLegacy);
       const commandBatch = isCsgoLegacy
-        ? [baseCmd, eyeLockCmd]
-        : ['spec_autodirector 0', baseCmd, eyeLockCmd];
+        ? [`cl_spec_mode ${firstPerson}`, `spec_mode ${firstPerson}`, baseCmd, eyeLockCmd]
+        : [
+            'spec_autodirector 0',
+            `cl_spec_mode ${firstPerson}`,
+            `spec_mode ${firstPerson}`,
+            baseCmd,
+            eyeLockCmd,
+          ];
 
       const result = await sendCommandSequence(
         commandBatch,
@@ -1261,9 +1365,32 @@ export function SmartObserverProvider({ children }: { children: React.ReactNode 
       targetSteamId64: target?.steamId64,
       targetPlayerName: target?.name,
     });
+    const { firstPerson } = getObserverSpecModes(isCsgoLegacy);
     const eyeLockCmd = buildFirstPersonEyeLockCommand(isCsgoLegacy);
+    const xrayRestoreCmd = !manualXrayDisabledRef.current ? 'spec_show_xray 1' : null;
+    trackerRef.current = {
+      ...trackerRef.current,
+      liveStackCamActive: false,
+      pauseCamActive: false,
+      ...(target ? { lastCommandedSteamId64: target.steamId64, lastCommandedAtMs: Date.now() } : {}),
+    };
     return sendCommandSequence(
-      isCsgoLegacy ? [cmd, eyeLockCmd] : ['spec_autodirector 0', cmd, eyeLockCmd],
+      isCsgoLegacy
+        ? [
+            ...(xrayRestoreCmd ? [xrayRestoreCmd] : []),
+            `cl_spec_mode ${firstPerson}`,
+            `spec_mode ${firstPerson}`,
+            cmd,
+            eyeLockCmd,
+          ]
+        : [
+            'spec_autodirector 0',
+            ...(xrayRestoreCmd ? [xrayRestoreCmd] : []),
+            `cl_spec_mode ${firstPerson}`,
+            `spec_mode ${firstPerson}`,
+            cmd,
+            eyeLockCmd,
+          ],
       'freezetime',
       target ? `Cut Back to POV -> [${slot}] ${target.name}` : `Cut Back to POV -> Slot ${slot}`,
     );
@@ -1705,15 +1832,19 @@ export function SmartObserverProvider({ children }: { children: React.ReactNode 
     if (shouldTakeover) {
       void disableAutodirector();
     } else if (isCsgoLegacy && prevRoundKey !== currentRoundKey) {
+      const xrayOnRoundStart = !manualXrayDisabledRef.current ? ['spec_show_xray 1'] : [];
       if (!config.cinematicFreezetime || live.round.phase === 'live') {
         void sendCommandSequence(
-          ['cl_obs_interp_enable 0', buildFirstPersonEyeLockCommand(true)],
+          ['cl_obs_interp_enable 0', ...xrayOnRoundStart, buildFirstPersonEyeLockCommand(true)],
           'smart_observer',
           'Round Start -> First-Person Eye Lock & Disable Observer Interpolation',
         );
       } else {
-        void sendCommand(
-          'cl_obs_interp_enable 0',
+        void sendCommandSequence(
+          [
+            'cl_obs_interp_enable 0',
+            ...(!config.autoXray ? xrayOnRoundStart : []),
+          ],
           'smart_observer',
           'Round Start -> Disable Observer Interpolation (First-Person Lock)',
         );
@@ -1721,6 +1852,7 @@ export function SmartObserverProvider({ children }: { children: React.ReactNode 
     }
   }, [
     bridgeStatus?.netconConnected,
+    config.autoXray,
     config.cinematicFreezetime,
     config.mode,
     disableAutodirector,
@@ -1728,7 +1860,6 @@ export function SmartObserverProvider({ children }: { children: React.ReactNode 
     live.map.name,
     live.map.round,
     live.round.phase,
-    sendCommand,
     sendCommandSequence,
   ]);
 
@@ -2023,11 +2154,27 @@ export function SmartObserverProvider({ children }: { children: React.ReactNode 
     });
 
     const isSpecPlayerCommand = commandedSlot !== null;
+    const { firstPerson: firstPersonMode } = getObserverSpecModes(isCsgoLegacy);
+    const exitingFreeRoamOrGround = Boolean(
+      isSpecPlayerCommand &&
+        (prevTracker.liveStackCamActive ||
+          prevTracker.pauseCamActive ||
+          decision.commandSource === 'freezetime' ||
+          decision.commandSource === 'stack_cam' ||
+          isCurrentlyWatchingDeadOrMissing),
+    );
+    const preExitRoamCmds = exitingFreeRoamOrGround
+      ? [
+          ...(!manualXrayDisabledRef.current ? ['spec_show_xray 1'] : []),
+          `cl_spec_mode ${firstPersonMode}`,
+          `spec_mode ${firstPersonMode}`,
+        ]
+      : [];
     const baseAutoCommands =
       !isCsgoLegacy && isSpecPlayerCommand && !/\bspec_autodirector\b/i.test(cmd)
-        ? ['spec_autodirector 0', cmd, eyeLockCmd]
+        ? ['spec_autodirector 0', ...preExitRoamCmds, cmd, eyeLockCmd]
         : isSpecPlayerCommand
-        ? [cmd, eyeLockCmd]
+        ? [...preExitRoamCmds, cmd, eyeLockCmd]
         : [cmd];
     const dispatchBatch =
       existingSyncSameTarget && isSpecPlayerCommand && resolvedTargetSteamId64

@@ -1091,12 +1091,15 @@ export class Cs2CommandBridge {
     for (let i = 0; i < lines.length; i += 1) {
       const current = lines[i];
       const next = lines[i + 1];
-      // Execute `spec_mode 5` -> `spec_mode 4` in the exact same Source engine Cbuf_Execute frame
-      // so `SetObserverMode(4)` never early-returns as a no-op AND never renders a 3rd-person frame.
+      // Execute chase -> in-eye (`spec_mode 5` -> `spec_mode 4` on Source 1 CS:GO,
+      // `spec_mode 3` -> `spec_mode 2` on Source 2 CS2) in the exact same Cbuf_Execute frame
+      // so `SetObserverMode(IN_EYE)` never early-returns as a no-op AND never renders a 3rd-person frame.
+      const currLower = current.toLowerCase();
+      const nextLower = next?.toLowerCase();
       if (
         next &&
-        current.toLowerCase() === 'spec_mode 5' &&
-        next.toLowerCase() === 'spec_mode 4'
+        ((currLower === 'spec_mode 5' && nextLower === 'spec_mode 4') ||
+          (currLower === 'spec_mode 3' && nextLower === 'spec_mode 2'))
       ) {
         await this.writeSingleNetconLine(socket, `${current}\n${next}`);
         i += 1;

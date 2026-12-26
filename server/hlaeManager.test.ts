@@ -563,16 +563,21 @@ describe('HLAE Manager & Installer Security/Behavior', () => {
   });
 
   it('includes all game-start cvars and conditional crosshair commands for CS:GO and CS2 -tools without duplicating extraArgs', () => {
+    assert.equal(DEFAULT_HLAE_CONFIG.xray.mode, 'BOTH');
+
     const cs2Args = buildHlaeLaunchArguments({
       hookSource2DllPath: 'C:\\HLAE\\x64\\AfxHookSource2.dll',
       cs2ExePath: 'C:\\CS2\\game\\bin\\win64\\cs2.exe',
       launchArgs: DEFAULT_HLAE_CONFIG.launchArgs,
     });
     const cs2CmdLine = cs2Args[cs2Args.indexOf('-cmdLine') + 1];
+    assert.ok(!cs2CmdLine.includes('+cl_spec_mode 4'), `CS2 must not pass +cl_spec_mode 4 (Free Roam): ${cs2CmdLine}`);
     for (const pair of [
       '+cl_drawhud 1',
       '+cl_draw_only_deathnotices 1',
       '+cl_drawhud_force_deathnotices -1',
+      '+cl_spec_mode 2',
+      '+spec_show_xray 1',
       '+cl_trueview_show_status 0',
       '+fps_max 0',
       '+snd_mute_losefocus 0',
@@ -593,10 +598,13 @@ describe('HLAE Manager & Installer Security/Behavior', () => {
     });
     const csgoCmdLine = csgoArgs[csgoArgs.indexOf('-customLaunchOptions') + 1];
     assert.ok(!csgoCmdLine.includes('cl_trueview_show_status'));
+    assert.ok(!csgoCmdLine.includes('+cl_spec_mode 2'));
     for (const pair of [
       '+cl_drawhud 1',
       '+cl_draw_only_deathnotices 1',
       '+cl_drawhud_force_deathnotices -1',
+      '+cl_spec_mode 4',
+      '+spec_show_xray 1',
       '+fps_max 0',
       '+snd_mute_losefocus 0',
       '+engine_no_focus_sleep 0',
@@ -626,15 +634,23 @@ describe('HLAE Manager & Installer Security/Behavior', () => {
 
     const csgoStartup = buildHlaeStartupCommands('CSGO_LEGACY', { extraArgs: '' });
     assert.ok(csgoStartup.includes(CSGO_STARTUP_CROSSHAIR_COMMAND));
+    assert.ok(csgoStartup.includes('cl_spec_mode 4'));
+    assert.ok(csgoStartup.includes('spec_show_xray 1'));
+    assert.ok(!csgoStartup.includes('cl_spec_mode 2'));
     assert.ok(!csgoStartup.includes(CS2_TOOLS_STARTUP_CROSSHAIR_COMMAND));
     assert.ok(!csgoStartup.includes('cl_trueview_show_status 0'));
 
     const cs2PlainStartup = buildHlaeStartupCommands('CS2', { extraArgs: '-novid' });
+    assert.ok(cs2PlainStartup.includes('cl_spec_mode 2'));
+    assert.ok(cs2PlainStartup.includes('spec_show_xray 1'));
+    assert.ok(!cs2PlainStartup.includes('cl_spec_mode 4'));
     assert.ok(cs2PlainStartup.includes('cl_trueview_show_status 0'));
     assert.ok(!cs2PlainStartup.includes(CS2_TOOLS_STARTUP_CROSSHAIR_COMMAND));
     assert.ok(!cs2PlainStartup.includes(CSGO_STARTUP_CROSSHAIR_COMMAND));
 
     const cs2ToolsStartup = buildHlaeStartupCommands('CS2', { extraArgs: '-tools -novid' });
+    assert.ok(cs2ToolsStartup.includes('cl_spec_mode 2'));
+    assert.ok(cs2ToolsStartup.includes('spec_show_xray 1'));
     assert.ok(cs2ToolsStartup.includes('cl_trueview_show_status 0'));
     assert.ok(cs2ToolsStartup.includes(CS2_TOOLS_STARTUP_CROSSHAIR_COMMAND));
     assert.ok(!cs2ToolsStartup.includes(CSGO_STARTUP_CROSSHAIR_COMMAND));

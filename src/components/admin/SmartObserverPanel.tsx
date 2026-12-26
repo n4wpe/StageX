@@ -565,16 +565,16 @@ export function SmartObserverPanel({
             <button
               type="button"
               data-testid="smart-observer-stack-cam-toggle"
-              onClick={() => updateConfig({ cinematicStackCams: config.cinematicStackCams === false })}
+              onClick={() => updateConfig({ cinematicStackCams: !Boolean(config.cinematicStackCams) })}
               className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
-                config.cinematicStackCams !== false
+                Boolean(config.cinematicStackCams)
                   ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
                   : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
               }`}
               title="Automatically cue brief callout overview cameras when 3+ Ts or CTs stack a map zone without active gunfire"
             >
               <Camera className="w-3.5 h-3.5" />
-              <span>{t('smartObsStackCams')}: {config.cinematicStackCams !== false ? 'ON' : 'OFF'}</span>
+              <span>{t('smartObsStackCams')}: {Boolean(config.cinematicStackCams) ? 'ON' : 'OFF'}</span>
             </button>
 
             <button

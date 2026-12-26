@@ -1180,21 +1180,61 @@ async function enrichSource2WithDemoParser2(
     }
   }
 
-  const playerInfo = dp.parsePlayerInfo(demoPath) ?? [];
-  const rosterSeeds: RosterSeedPlayer[] = [];
+  let playerInfo: Array<Record<string, unknown>> = [];
+  try {
+    playerInfo = dp.parsePlayerInfo(demoPath) ?? [];
+  } catch (err) {
+    console.warn('[StageX DemoParser2] parsePlayerInfo failed; falling back to event/tick discovery:', err);
+  }
+  const rosterSeedMap = new Map<string, RosterSeedPlayer>();
   const nameBySteam = new Map<string, string>();
   const teamBySteamFromEvents = new Map<string, TeamSide | 'SPEC'>();
+
+  const normalizeSteamIdField = (raw: unknown): string => {
+    if (typeof raw === 'bigint') return raw > 0n ? String(raw) : '';
+    if (typeof raw === 'number') return Number.isFinite(raw) && raw > 0 ? String(Math.trunc(raw)) : '';
+    const s = String(raw ?? '').trim();
+    return s && s !== '0' && s !== 'null' && s !== 'undefined' ? s : '';
+  };
+
+  const upsertRosterSeed = (
+    rawSteam: unknown,
+    rawName: unknown,
+    team: TeamSide | 'SPEC',
+    isBot = false,
+  ) => {
+    const steam = normalizeSteamIdField(rawSteam);
+    if (!steam) return;
+    const cleanName = typeof rawName === 'string' ? rawName.trim() : '';
+    if (cleanName) nameBySteam.set(steam, cleanName);
+    const existing = rosterSeedMap.get(steam);
+    if (!existing) {
+      rosterSeedMap.set(steam, {
+        steamId64: steam,
+        name: cleanName || nameBySteam.get(steam) || steam,
+        isBot: Boolean(isBot),
+        team,
+      });
+    } else {
+      if (cleanName && (!existing.name || existing.name === steam)) {
+        existing.name = cleanName;
+      }
+      if (team !== 'SPEC' && existing.team === 'SPEC') {
+        existing.team = team;
+      }
+      if (isBot) existing.isBot = true;
+    }
+  };
+
   for (const pi of playerInfo) {
-    const steam = String(pi.steamid ?? '').trim();
-    const name = String(pi.name ?? '').trim();
-    if (!steam || steam === '0') continue;
-    nameBySteam.set(steam, name || steam);
-    rosterSeeds.push({
-      steamId64: steam,
-      name: name || steam,
-      isBot: Boolean(pi.is_bot),
-      team: teamNumberToSide(pi.team_number ?? pi.team_num),
-    });
+    const steam = normalizeSteamIdField(pi.steamid ?? pi.steamid64 ?? pi.xuid);
+    if (!steam) continue;
+    upsertRosterSeed(
+      steam,
+      pi.name,
+      teamNumberToSide(pi.team_number ?? pi.team_num),
+      Boolean(pi.is_bot),
+    );
   }
 
   const sortedEvents = sortDemoEventsChronologically(
@@ -1259,13 +1299,21 @@ async function enrichSource2WithDemoParser2(
       });
     }
 
+    const userSteam = normalizeSteamIdField(ev.user_steamid);
     const userTeam = teamNumberToSide(ev.user_team_num ?? ev.team_num);
-    if (ev.user_steamid && userTeam !== 'SPEC') {
-      teamBySteamFromEvents.set(String(ev.user_steamid), userTeam);
+    if (userSteam) {
+      if (userTeam !== 'SPEC') teamBySteamFromEvents.set(userSteam, userTeam);
+      upsertRosterSeed(userSteam, ev.user_name, userTeam);
     }
+    const attSteam = normalizeSteamIdField(ev.attacker_steamid);
     const attTeam = teamNumberToSide(ev.attacker_team_num);
-    if (ev.attacker_steamid && attTeam !== 'SPEC') {
-      teamBySteamFromEvents.set(String(ev.attacker_steamid), attTeam);
+    if (attSteam) {
+      if (attTeam !== 'SPEC') teamBySteamFromEvents.set(attSteam, attTeam);
+      upsertRosterSeed(attSteam, ev.attacker_name, attTeam);
+    }
+    const assSteam = normalizeSteamIdField(ev.assister_steamid);
+    if (assSteam) {
+      upsertRosterSeed(assSteam, ev.assister_name, 'SPEC');
     }
 
     if (name === 'round_announce_warmup') {
@@ -1282,7 +1330,7 @@ async function enrichSource2WithDemoParser2(
     if (name === 'player_spawn') {
       engineSignals.playerSpawns.push({
         tick,
-        steamId64: ev.user_steamid ? String(ev.user_steamid) : null,
+        steamId64: userSteam || null,
         team: userTeam,
       });
       continue;
@@ -1555,6 +1603,7 @@ async function enrichSource2WithDemoParser2(
     }
   }
 
+  const rosterSeeds = Array.from(rosterSeedMap.values());
   const preRoster = rosterSeeds.map((r) => ({
     ...r,
     team: r.team !== 'SPEC' ? r.team : teamBySteamFromEvents.get(r.steamId64) ?? 'SPEC',
@@ -1709,9 +1758,52 @@ async function enrichSource2WithDemoParser2(
   for (const tf of telemetryFrames) {
     if (tf.team !== 'SPEC') teamFromTelemetry.set(tf.steamId64, tf.team);
   }
-  const mergedRoster = preRoster.map((r) => ({
+
+  // When telemetry sampling is disabled (e.g. fast roster extraction) or parsePlayerInfo returned
+  // incomplete teams/players, probe a few representative ticks so every connected player and side is recovered.
+  const needsLightweightRosterProbe =
+    preRoster.length === 0 ||
+    (!includeTelemetry && preRoster.some((r) => r.team === 'SPEC'));
+  if (needsLightweightRosterProbe) {
+    try {
+      const probeTicksSet = new Set<number>();
+      for (const r of liveRounds.slice(0, 4)) {
+        if (r.freezeEndTick > 0) probeTicksSet.add(r.freezeEndTick);
+      }
+      if (liveRounds.length > 0) {
+        const lastRound = liveRounds[liveRounds.length - 1];
+        if (lastRound.freezeEndTick > 0) probeTicksSet.add(lastRound.freezeEndTick);
+      }
+      if (probeTicksSet.size === 0 && maxTick > 0) {
+        for (const frac of [0.15, 0.35, 0.6, 0.85]) {
+          probeTicksSet.add(Math.max(1, Math.round(maxTick * frac)));
+        }
+      }
+      const probeTicks = Array.from(probeTicksSet).sort((a, b) => a - b);
+      if (probeTicks.length > 0) {
+        const tickRosterRows = dp.parseTicks(demoPath, ['team_num'], probeTicks);
+        for (const row of tickRosterRows) {
+          const steam = normalizeSteamIdField(row.steamid ?? row.steamid64 ?? row.xuid);
+          if (!steam) continue;
+          const side = teamNumberToSide(row.team_num);
+          if (side !== 'SPEC') teamFromTelemetry.set(steam, side);
+          upsertRosterSeed(steam, row.name, side);
+        }
+      }
+    } catch {
+      // non-fatal
+    }
+  }
+
+  const finalRosterSeeds = Array.from(rosterSeedMap.values());
+  const mergedRoster = finalRosterSeeds.map((r) => ({
     ...r,
-    team: r.team !== 'SPEC' ? r.team : teamFromTelemetry.get(r.steamId64) ?? 'SPEC',
+    team:
+      r.team !== 'SPEC'
+        ? r.team
+        : teamBySteamFromEvents.get(r.steamId64) ??
+          teamFromTelemetry.get(r.steamId64) ??
+          'SPEC',
   }));
 
   const players = computePlayerMatchStats({
@@ -1750,7 +1842,7 @@ async function enrichSource2WithDemoParser2(
       ...baseReport.diagnostics,
       nativeBackendUsed: 'demoparser2_hybrid',
       gameEventsDecoded: Math.max(baseReport.diagnostics.gameEventsDecoded, rawEvents.length),
-      userInfoCount: Math.max(baseReport.diagnostics.userInfoCount, rosterSeeds.length),
+      userInfoCount: Math.max(baseReport.diagnostics.userInfoCount, finalRosterSeeds.length),
     },
   };
 }
@@ -2179,6 +2271,7 @@ export async function parseDemoFileToReport(options: {
     );
   if (
     report.rounds.length === 0 ||
+    report.players.length === 0 ||
     (fileBuf.length > 64 * 1024 &&
       (report.combatEvents.length === 0 || report.playerTelemetry.length === 0 || allMissingEconomy))
   ) {
@@ -2188,8 +2281,9 @@ export async function parseDemoFileToReport(options: {
       } else {
         report = await enrichSource1WithDemofile(fileBuf, report, parseOpts);
       }
-    } catch {
+    } catch (err) {
       // Keep pure TypeScript report if native package cannot decode a synthetic or partial file
+      console.warn('[StageX DemoParser] Native hybrid enrichment failed; using pure TS report:', err);
     }
   }
 

@@ -548,6 +548,22 @@ test('Cs2CommandBridge sends spec_mode 5 and spec_mode 4 atomically in one TCP p
       receivedChunks.some((chunk) => chunk.includes('spec_mode 5\nspec_mode 4\n')),
       `Expected spec_mode 5 + spec_mode 4 in single TCP write, got chunks: ${JSON.stringify(receivedChunks)}`,
     );
+
+    receivedChunks.length = 0;
+    const cs2Res = await bridge.executeCommand(
+      'cl_spec_mode 2; spec_mode 3; spec_mode 2',
+      'smart_observer',
+      'CS2',
+    );
+    assert.equal(cs2Res.ok, true);
+    await new Promise((r) => setTimeout(r, 70));
+
+    const cs2Combined = receivedChunks.join('');
+    assert.equal(cs2Combined, 'cl_spec_mode 2\nspec_mode 3\nspec_mode 2\n');
+    assert.ok(
+      receivedChunks.some((chunk) => chunk.includes('spec_mode 3\nspec_mode 2\n')),
+      `Expected spec_mode 3 + spec_mode 2 in single TCP write, got chunks: ${JSON.stringify(receivedChunks)}`,
+    );
   } finally {
     bridge.destroyNetconSocket();
     for (const s of sockets) s.destroy();

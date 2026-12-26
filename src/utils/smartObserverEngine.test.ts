@@ -2744,7 +2744,15 @@ test('buildFirstPersonEyeLockCommand and observer spec_mode helpers map Source 2
     buildFirstPersonEyeLockCommand(true),
     'cl_spec_mode 4; spec_mode 5; spec_mode 4',
   );
-  assert.equal(buildFirstPersonEyeLockCommand(false), 'spec_mode 2');
+  assert.equal(
+    buildFirstPersonEyeLockCommand(false),
+    'cl_spec_mode 2; spec_mode 3; spec_mode 2',
+  );
+
+  // Defaults stay in first-person POV with X-Ray ON (autoXray=false skips auto-hiding X-Ray during scenic flyovers) and no unrequested mid-round ground/stack cams
+  assert.equal(DEFAULT_SMART_OBSERVER_CONFIG.autoXray, false);
+  assert.equal(DEFAULT_SMART_OBSERVER_CONFIG.cinematicFreezetime, false);
+  assert.equal(DEFAULT_SMART_OBSERVER_CONFIG.cinematicStackCams, false);
 
   assert.deepEqual(getObserverSpecModes(false), { firstPerson: 2, thirdPerson: 3, freeRoam: 4 });
   assert.deepEqual(getObserverSpecModes(true), { firstPerson: 4, thirdPerson: 5, freeRoam: 6 });

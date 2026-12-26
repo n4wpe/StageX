@@ -3298,13 +3298,16 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
         snapshotStateRef.current.players,
         incomingPlayers,
       );
-      snapshotStateRef.current = {
+      const nextSnapshotState = {
         ...snapshotStateRef.current,
         players: next,
       };
+      snapshotStateRef.current = nextSnapshotState;
+      lastLocalEditAtMsRef.current = Date.now();
       setPlayers(next);
       if (!isObsMode) {
         saveToStorage(STORAGE_KEYS.PLAYERS, next);
+        void saveSnapshotMirrorToIndexedDb(buildExportTournamentDb(nextSnapshotState));
       }
       broadcastSync('PLAYERS', next);
       void syncSnapshotNow({ players: next });
