@@ -239,6 +239,31 @@ const ALLOWED_CS2_COMMANDS = new Set<string>([
   'hud_scaling',
   'net_graph',
   'apply_crosshair_code',
+  'cl_crosshair_drawoutline',
+  'cl_crosshair_outlinethickness',
+  'cl_crosshair_dynamic_maxdist_splitratio',
+  'cl_crosshair_dynamic_splitalpha_innermod',
+  'cl_crosshair_dynamic_splitalpha_outermod',
+  'cl_crosshair_dynamic_splitdist',
+  'cl_crosshair_dynamic_spread_limit',
+  'cl_crosshair_gap',
+  'cl_crosshairgap',
+  'cl_crosshair_length',
+  'cl_crosshairsize',
+  'cl_crosshair_recoil',
+  'cl_crosshair_screen_height',
+  'cl_crosshair_t',
+  'cl_crosshair_thickness',
+  'cl_crosshairthickness',
+  'cl_crosshaircolor',
+  'cl_crosshaircolor_a',
+  'cl_crosshaircolor_b',
+  'cl_crosshaircolor_g',
+  'cl_crosshaircolor_r',
+  'cl_crosshairusealpha',
+  'cl_crosshairalpha',
+  'cl_crosshairdot',
+  'cl_crosshairstyle',
   'viewmodel_fov',
   'viewmodel_offset_x',
   'viewmodel_offset_y',
@@ -675,6 +700,7 @@ export class Cs2CommandBridge {
   private lastKnownObserverSteamId: string | null = null;
   private rconRequestCounter = 100;
   private netconLineListeners = new Set<(line: string) => void>();
+  private netconConnectListeners = new Set<() => void>();
 
   private pendingStartupCommands: string[] = [];
   private startupReapplyCommands: string[] = [];
@@ -786,6 +812,13 @@ export class Cs2CommandBridge {
     this.netconLineListeners.add(listener);
     return () => {
       this.netconLineListeners.delete(listener);
+    };
+  }
+
+  public onNetconConnect(listener: () => void): () => void {
+    this.netconConnectListeners.add(listener);
+    return () => {
+      this.netconConnectListeners.delete(listener);
     };
   }
 
@@ -1029,6 +1062,13 @@ export class Cs2CommandBridge {
         this.netconSocketPort = port;
         this.netconLastSuccessAtMs = Date.now();
         this.netconLastError = null;
+        for (const listener of this.netconConnectListeners) {
+          try {
+            listener();
+          } catch {
+            // Isolate listener errors from socket readiness
+          }
+        }
         resolve(socket);
       });
 

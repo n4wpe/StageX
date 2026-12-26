@@ -126,6 +126,7 @@ import {
   isTeamOnMapPoint,
   resolveDefaultTeamForLivePlayer,
   resolveDisplayedHudScene,
+  resolveGsiRoundSyncPolicy,
   resolveEffectiveBrollPlaylist,
   resolveEffectiveHlaeGame,
   resolveEffectiveSponsorLogos,
@@ -6964,6 +6965,81 @@ test('6v6 coach marking excludes dead coaches from HUD player bars and promotes 
   );
   assert.equal(focusedCoachHydrated.focusedPlayer, null);
 });
+
+test('resolveGsiRoundSyncPolicy avoids full-DB sync blasts on routine round wins and skips no-op freezetime history emits', () => {
+  // Routine round win: streak changes & round is recorded in history -> NO full stagex:sync, YES match_history + immediate gsi:payload
+  assert.deepEqual(
+    resolveGsiRoundSyncPolicy({
+      autoSideSwapped: false,
+      didAutoSeriesOrVetoChange: false,
+      streakChanged: true,
+      timeoutChanged: false,
+      recordedHistoryRound: true,
+      matchHistoryChanged: true,
+      mapPhase: 'live',
+    }),
+    {
+      emitAuthoritativeSync: false,
+      emitMatchHistory: true,
+      forceImmediateGsiBroadcast: true,
+    },
+  );
+
+  // over -> freezetime transition with no newly recorded round: must not emit full sync or redundant match_history
+  assert.deepEqual(
+    resolveGsiRoundSyncPolicy({
+      autoSideSwapped: false,
+      didAutoSeriesOrVetoChange: false,
+      streakChanged: false,
+      timeoutChanged: false,
+      recordedHistoryRound: false,
+      matchHistoryChanged: false,
+      mapPhase: 'live',
+    }),
+    {
+      emitAuthoritativeSync: false,
+      emitMatchHistory: false,
+      forceImmediateGsiBroadcast: false,
+    },
+  );
+
+  // Halftime side swap: structural change requires full stagex:sync + immediate GSI flush
+  assert.deepEqual(
+    resolveGsiRoundSyncPolicy({
+      autoSideSwapped: true,
+      didAutoSeriesOrVetoChange: false,
+      streakChanged: false,
+      timeoutChanged: false,
+      recordedHistoryRound: false,
+      matchHistoryChanged: false,
+      mapPhase: 'live',
+    }),
+    {
+      emitAuthoritativeSync: true,
+      emitMatchHistory: false,
+      forceImmediateGsiBroadcast: true,
+    },
+  );
+
+  // Map-end series / veto progression: requires full stagex:sync + match_history + immediate GSI flush
+  assert.deepEqual(
+    resolveGsiRoundSyncPolicy({
+      autoSideSwapped: false,
+      didAutoSeriesOrVetoChange: true,
+      streakChanged: true,
+      timeoutChanged: false,
+      recordedHistoryRound: false,
+      matchHistoryChanged: true,
+      mapPhase: 'gameover',
+    }),
+    {
+      emitAuthoritativeSync: true,
+      emitMatchHistory: true,
+      forceImmediateGsiBroadcast: true,
+    },
+  );
+});
+
 
 
 

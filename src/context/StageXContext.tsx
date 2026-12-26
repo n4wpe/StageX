@@ -1126,30 +1126,31 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
     mapPhase: live.map.phase,
   });
 
-  // Persist slices to localStorage (Operator tabs only — OBS/receiver routes stay stateless against server)
+  // Persist slices to localStorage (Operator tabs only — /hud & OBS receiver routes stay stateless against server)
+  const shouldPersistLocalSlices = !isObsMode && !isHudReceiverRoute;
   useEffect(() => {
-    if (!isObsMode) saveToStorage(STORAGE_KEYS.TOURNAMENT, tournament);
-  }, [isObsMode, tournament]);
+    if (shouldPersistLocalSlices) saveToStorage(STORAGE_KEYS.TOURNAMENT, tournament);
+  }, [shouldPersistLocalSlices, tournament]);
   useEffect(() => {
-    if (!isObsMode) saveToStorage(STORAGE_KEYS.TEAMS, teams);
-  }, [isObsMode, teams]);
+    if (shouldPersistLocalSlices) saveToStorage(STORAGE_KEYS.TEAMS, teams);
+  }, [shouldPersistLocalSlices, teams]);
   useEffect(() => {
-    if (!isObsMode) saveToStorage(STORAGE_KEYS.PLAYERS, players);
-  }, [isObsMode, players]);
+    if (shouldPersistLocalSlices) saveToStorage(STORAGE_KEYS.PLAYERS, players);
+  }, [shouldPersistLocalSlices, players]);
   useEffect(() => {
-    if (!isObsMode) saveToStorage(STORAGE_KEYS.FIXTURES, fixtures);
-  }, [isObsMode, fixtures]);
+    if (shouldPersistLocalSlices) saveToStorage(STORAGE_KEYS.FIXTURES, fixtures);
+  }, [shouldPersistLocalSlices, fixtures]);
   useEffect(() => {
-    if (!isObsMode) saveToStorage(STORAGE_KEYS.ACTIVE_FIXTURE, activeFixtureId);
-  }, [isObsMode, activeFixtureId]);
+    if (shouldPersistLocalSlices) saveToStorage(STORAGE_KEYS.ACTIVE_FIXTURE, activeFixtureId);
+  }, [shouldPersistLocalSlices, activeFixtureId]);
   useEffect(() => {
-    if (!isObsMode) saveToStorage(STORAGE_KEYS.MATCH_CONFIG, matchConfig);
-  }, [isObsMode, matchConfig]);
+    if (shouldPersistLocalSlices) saveToStorage(STORAGE_KEYS.MATCH_CONFIG, matchConfig);
+  }, [shouldPersistLocalSlices, matchConfig]);
   useEffect(() => {
-    if (!isObsMode) saveToStorage(STORAGE_KEYS.OVERLAY_FLAGS, overlayFlags);
-  }, [isObsMode, overlayFlags]);
+    if (shouldPersistLocalSlices) saveToStorage(STORAGE_KEYS.OVERLAY_FLAGS, overlayFlags);
+  }, [shouldPersistLocalSlices, overlayFlags]);
   useEffect(() => {
-    if (isObsMode) return;
+    if (!shouldPersistLocalSlices) return;
     const cleanPlaylist = (Array.isArray(branding.brollPlaylist) ? branding.brollPlaylist : []).filter(
       (item) => item && typeof item.url === 'string' && !item.url.startsWith('blob:'),
     );
@@ -1190,24 +1191,24 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
       ),
     };
     saveToStorage(STORAGE_KEYS.BRANDING, persistable);
-  }, [isObsMode, branding]);
+  }, [shouldPersistLocalSlices, branding]);
   useEffect(() => {
-    if (!isObsMode) saveToStorage(STORAGE_KEYS.AUTO_DIRECTOR, autoDirector);
-  }, [isObsMode, autoDirector]);
+    if (shouldPersistLocalSlices) saveToStorage(STORAGE_KEYS.AUTO_DIRECTOR, autoDirector);
+  }, [shouldPersistLocalSlices, autoDirector]);
   useEffect(() => {
-    if (!isObsMode) saveToStorage(STORAGE_KEYS.ACTIVE_SCENE, activeScene);
-  }, [isObsMode, activeScene]);
+    if (shouldPersistLocalSlices) saveToStorage(STORAGE_KEYS.ACTIVE_SCENE, activeScene);
+  }, [shouldPersistLocalSlices, activeScene]);
   useEffect(() => {
-    if (!isObsMode) saveToStorage(STORAGE_KEYS.BREAK_TIMER, breakTimer);
-  }, [isObsMode, breakTimer]);
+    if (shouldPersistLocalSlices) saveToStorage(STORAGE_KEYS.BREAK_TIMER, breakTimer);
+  }, [shouldPersistLocalSlices, breakTimer]);
   useEffect(() => {
-    if (!isObsMode) saveToStorage(STORAGE_KEYS.SCENE_SETTINGS, sceneSettings);
-  }, [isObsMode, sceneSettings]);
+    if (shouldPersistLocalSlices) saveToStorage(STORAGE_KEYS.SCENE_SETTINGS, sceneSettings);
+  }, [shouldPersistLocalSlices, sceneSettings]);
   useEffect(() => {
-    if (!isObsMode) saveToStorage(STORAGE_KEYS.FIXTURES_SCENE, fixturesScene);
-  }, [isObsMode, fixturesScene]);
+    if (shouldPersistLocalSlices) saveToStorage(STORAGE_KEYS.FIXTURES_SCENE, fixturesScene);
+  }, [shouldPersistLocalSlices, fixturesScene]);
   useEffect(() => {
-    if (isObsMode) return;
+    if (!shouldPersistLocalSlices) return;
     const persistable: AudioDirectorConfig = {
       ...audioConfig,
       tracks: audioConfig.tracks.filter((t) => !t.url.startsWith('blob:')),
@@ -1215,16 +1216,16 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
       stingerFileName: audioConfig.stingerVideoUrl.startsWith('blob:') ? '' : audioConfig.stingerFileName,
     };
     saveToStorage(STORAGE_KEYS.AUDIO_CONFIG, persistable);
-  }, [isObsMode, audioConfig]);
+  }, [shouldPersistLocalSlices, audioConfig]);
   useEffect(() => {
-    if (!isObsMode) saveToStorage(STORAGE_KEYS.AUTO_SYNC_LIVE_STATS, autoSyncLiveStatsToDb);
-  }, [isObsMode, autoSyncLiveStatsToDb]);
+    if (shouldPersistLocalSlices) saveToStorage(STORAGE_KEYS.AUTO_SYNC_LIVE_STATS, autoSyncLiveStatsToDb);
+  }, [shouldPersistLocalSlices, autoSyncLiveStatsToDb]);
   useEffect(() => {
-    if (!isObsMode) {
+    if (shouldPersistLocalSlices) {
       saveToStorage(STORAGE_KEYS.MATCH_HISTORY, matchHistory);
       void saveMatchHistoryMirrorToIndexedDb(matchHistory);
     }
-  }, [isObsMode, matchHistory]);
+  }, [shouldPersistLocalSlices, matchHistory]);
 
   const applyIncomingPreferences = useCallback((incomingRaw: unknown) => {
     const incoming = sanitizeSharedClientPreferences(incomingRaw, sharedPreferencesRef.current);
@@ -2696,7 +2697,7 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
         }
       }
       applySnapshot(snap);
-      if (!isObsMode) {
+      if (!isObsMode && !isHudReceiverRouteRef.current) {
         void saveSnapshotMirrorToIndexedDb(snap);
       }
       setIsServerHydrated(true);
@@ -2730,19 +2731,21 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
 
     socket.on('stagex:match_history', (nextHistory: MatchHistoryDatabase) => {
       if (cancelled || !nextHistory) return;
+      // Floating in-game overlay (?overlay=true) is locked strictly to IN_GAME_HUD and never
+      // renders history/stats scenes; skip full-context matchHistory re-renders on round end.
+      if (isOverlayMode) return;
       const sanitized = sanitizeMatchHistoryDatabase(nextHistory);
       setMatchHistory(sanitized);
-      broadcastSync('MATCH_HISTORY', sanitized);
     });
 
     socket.on('stagex:profiles_sync', (payload: TournamentProfilesPayload) => {
       if (cancelled || !payload || !Array.isArray(payload.profiles)) return;
+      if (isOverlayMode) return;
       setTournamentProfiles(payload.profiles);
       setActiveProfileId(payload.activeProfileId ?? null);
-      if (!isObsMode) {
+      if (!isObsMode && !isHudReceiverRouteRef.current) {
         saveToStorage(STORAGE_KEYS.ACTIVE_PROFILE_ID, payload.activeProfileId ?? null);
       }
-      broadcastSync('PROFILES_SYNC', payload);
     });
 
     socket.on('stagex:audio_command', (cmd: BroadcastAudioCommand) => {
@@ -5948,9 +5951,10 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
     return updatedCount;
   }, [latestGsiPlayerStats, liveLedger, broadcastSync]);
 
-  // Auto-sync live stats to registered players when enabled & live metrics shift (fallback for manual simulator)
+  // Auto-sync live stats to registered players when enabled & live metrics shift (offline fallback only;
+  // when Socket.io is CONNECTED, server/gsi-server.ts merges & streams playerStatsPatch authoritatively).
   useEffect(() => {
-    if (isHudReceiverRoute || isObsMode) return;
+    if (isHudReceiverRoute || isObsMode || socketStatus === 'CONNECTED') return;
     if (!autoSyncLiveStatsToDb || players.length === 0) return;
     const liveMap = new Map(live.players.map((p) => [p.steamId64, p]));
     let changed = false;
@@ -6016,9 +6020,9 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
 
     if (changed) {
       setPlayers(nextPlayers);
-      broadcastSync('PLAYERS', nextPlayers);
+      broadcastSync('PLAYERS', nextPlayers, { skipLocalEditStamp: true });
     }
-  }, [isHudReceiverRoute, isObsMode, autoSyncLiveStatsToDb, live, liveLedger, latestGsiPlayerStats, players, broadcastSync]);
+  }, [isHudReceiverRoute, isObsMode, socketStatus, autoSyncLiveStatsToDb, live, liveLedger, latestGsiPlayerStats, players, broadcastSync]);
 
   const resetLiveLedger = useCallback(() => {
     const emptySeed: Record<string, LiveMatchPlayerLedger> = {};

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   CHROMA_KEY_PRESETS,
   DEFAULT_CHROMA_KEY_CONFIG,
+  applyChromaKeyToImageData,
   evaluateChromaKeyPixel,
   normalizeChromaHex,
   normalizeChromaKeyConfig,
@@ -97,3 +98,49 @@ test('evaluateChromaKeyPixel applies smooth feathering and green spill suppressi
   const disabledRes = evaluateChromaKeyPixel(0, 1, 0, { ...cfg, enabled: false });
   assert.deepEqual(disabledRes, { r: 0, g: 1, b: 0, a: 1 });
 });
+
+test('applyChromaKeyToImageData matches evaluateChromaKeyPixel across green, edge, foreground, blue, and disabled configs', () => {
+  const samplePixels: Array<[number, number, number]> = [
+    [0, 255, 0],     // pure green background
+    [20, 184, 26],   // shaded green background
+    [115, 199, 115], // feathered green-screen border
+    [0, 210, 255],   // cyan foreground
+    [255, 184, 0],   // amber foreground
+    [0, 71, 187],    // chroma blue key
+    [242, 245, 250], // near-white foreground
+  ];
+
+  const configs = [
+    DEFAULT_CHROMA_KEY_CONFIG,
+    { enabled: true, keyColor: '#00FF00', similarity: 35, smoothness: 25, spillReduction: 80 },
+    { enabled: true, keyColor: '#0047BB', similarity: 38, smoothness: 12, spillReduction: 65 },
+  ];
+
+  for (const cfg of configs) {
+    const buf = new Uint8ClampedArray(samplePixels.length * 4);
+    samplePixels.forEach(([r, g, b], idx) => {
+      buf[idx * 4] = r;
+      buf[idx * 4 + 1] = g;
+      buf[idx * 4 + 2] = b;
+      buf[idx * 4 + 3] = 255;
+    });
+
+    applyChromaKeyToImageData(buf, cfg);
+
+    samplePixels.forEach(([r, g, b], idx) => {
+      const expected = evaluateChromaKeyPixel(r / 255, g / 255, b / 255, cfg);
+      const base = idx * 4;
+      assert.ok(Math.abs(buf[base] - Math.round(expected.r * 255)) <= 1);
+      assert.ok(Math.abs(buf[base + 1] - Math.round(expected.g * 255)) <= 1);
+      assert.ok(Math.abs(buf[base + 2] - Math.round(expected.b * 255)) <= 1);
+      assert.ok(Math.abs(buf[base + 3] - Math.round(expected.a * 255)) <= 1);
+    });
+  }
+
+  // Disabled config leaves pixel buffer untouched
+  const raw = new Uint8ClampedArray([0, 255, 0, 255, 12, 34, 56, 255]);
+  const copy = new Uint8ClampedArray(raw);
+  applyChromaKeyToImageData(raw, { ...DEFAULT_CHROMA_KEY_CONFIG, enabled: false });
+  assert.deepEqual(raw, copy);
+});
+

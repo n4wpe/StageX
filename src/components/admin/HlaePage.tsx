@@ -39,6 +39,7 @@ import {
   importHlaeCampathXml,
   installHlaeGsiConfig,
   installHlaeVersion,
+  killVconsole2Process,
   launchHlaeForGame,
   pickHlaeExeNative,
   rescanHlaePaths,
@@ -170,6 +171,7 @@ export function HlaePage() {
     steam: true,
     insecure: true,
     tools: true,
+    autoKillVconsole2: true,
     console: true,
     netconPort: 2121,
     extraArgs: '',
@@ -179,6 +181,7 @@ export function HlaePage() {
   const [isInstalling, setIsInstalling] = useState(false);
   const [syncingGsiGame, setSyncingGsiGame] = useState<HlaeGameTarget | null>(null);
   const [launchingGame, setLaunchingGame] = useState<HlaeGameTarget | null>(null);
+  const [isKillingVconsole2, setIsKillingVconsole2] = useState(false);
   const [isSavingPaths, setIsSavingPaths] = useState(false);
   const [copiedLaunchGame, setCopiedLaunchGame] = useState<HlaeGameTarget | null>(null);
 
@@ -277,7 +280,9 @@ export function HlaePage() {
     setLaunchArgsDraft({
       ...next.config.launchArgs,
       steam: next.config.launchArgs.steam !== false,
+      insecure: next.config.launchArgs.insecure !== false,
       tools: next.config.launchArgs.tools !== false,
+      autoKillVconsole2: next.config.launchArgs.autoKillVconsole2 !== false,
     });
     setXrayDraft(next.config.xray);
     setNameOverrides(next.config.nameOverrides);
@@ -734,16 +739,37 @@ export function HlaePage() {
             ? ' + mirv_pgl killfeed'
             : ' + stagex_killfeed.js'
           : '';
+      const vconsoleNote = res.vconsole2AutoKillScheduled ? ' + auto-kill vconsole2.exe' : '';
       setFeedback({
         kind: res.ok ? 'ok' : 'err',
         text: res.ok
           ? res.gsiSynced
-            ? `Synced ${label} GSI .cfg and launched ${label} with HLAE (startup cvars${kfSourceLabel} + NetCon queued).`
-            : `Launched ${label} with HLAE ${hookName} (startup cvars${kfSourceLabel} + NetCon queued).`
+            ? `Synced ${label} GSI .cfg and launched ${label} with HLAE (startup cvars${kfSourceLabel}${vconsoleNote} + NetCon queued).`
+            : `Launched ${label} with HLAE ${hookName} (startup cvars${kfSourceLabel}${vconsoleNote} + NetCon queued).`
           : res.error || `Failed to launch ${label} with HLAE.`,
       });
     } finally {
       setLaunchingGame(null);
+    }
+  };
+
+  const handleKillVconsole2 = async () => {
+    setIsKillingVconsole2(true);
+    try {
+      const res = await killVconsole2Process(apiOpts);
+      setFeedback({
+        kind: res.ok ? 'ok' : 'err',
+        text: res.ok
+          ? res.killed
+            ? tr(
+                'Closed vconsole2.exe — CS2 in-game console restored (-tools / -netconport remains active).',
+                '已关闭 vconsole2.exe — 已恢复 CS2 游戏内控制台（-tools / -netconport 保持生效）。',
+              )
+            : tr('vconsole2.exe is not currently running.', '当前未检测到 vconsole2.exe 进程。')
+          : res.error || tr('Failed to close vconsole2.exe.', '关闭 vconsole2.exe 失败。'),
+      });
+    } finally {
+      setIsKillingVconsole2(false);
     }
   };
 
@@ -1912,30 +1938,61 @@ export function HlaePage() {
                 />
                 <span className="font-medium text-[#0F172A]">{tr('-steam (Required for GSI)', '-steam（GSI 必需）')}</span>
               </label>
+              <label
+                className="inline-flex items-center gap-1.5 cursor-pointer"
+                title={tr(
+                  'Required for AfxHookSource2 / HLAE injection in CS2 and CS:GO demos/LAN',
+                  'CS2 注入 AfxHookSource2 / HLAE 及 CS:GO Demo / 局域网必需',
+                )}
+              >
+                <input
+                  type="checkbox"
+                  data-testid="hlae-flag-insecure"
+                  checked={launchArgsDraft.insecure}
+                  onChange={(e) =>
+                    setLaunchArgsDraft((prev) => ({ ...prev, insecure: e.target.checked }))
+                  }
+                />
+                <span className="font-medium text-[#0F172A]">
+                  {tr('-insecure (AfxHookSource2 / Demos)', '-insecure（AfxHookSource2 / Demo）')}
+                </span>
+              </label>
               {showCs2Ui && (
-                <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    data-testid="hlae-flag-tools"
-                    checked={launchArgsDraft.tools}
-                    onChange={(e) =>
-                      setLaunchArgsDraft((prev) => ({ ...prev, tools: e.target.checked }))
-                    }
-                  />
-                  <span className="font-medium text-[#0F172A]">-tools (CS2 NetCon)</span>
-                </label>
-              )}
-              {showCsgoUi && (
-                <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={launchArgsDraft.insecure}
-                    onChange={(e) =>
-                      setLaunchArgsDraft((prev) => ({ ...prev, insecure: e.target.checked }))
-                    }
-                  />
-                  <span>{tr('-insecure (CS:GO Demos / LAN)', '-insecure（CS:GO Demo / 局域网）')}</span>
-                </label>
+                <>
+                  <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      data-testid="hlae-flag-tools"
+                      checked={launchArgsDraft.tools}
+                      onChange={(e) =>
+                        setLaunchArgsDraft((prev) => ({ ...prev, tools: e.target.checked }))
+                      }
+                    />
+                    <span className="font-medium text-[#0F172A]">-tools (CS2 NetCon)</span>
+                  </label>
+                  <label
+                    className="inline-flex items-center gap-1.5 cursor-pointer"
+                    title={tr(
+                      'Automatically terminates vconsole2.exe after CS2 starts so the normal in-game console returns and background frames stay smooth while -tools keeps -netconport open',
+                      'CS2 启动及 NetCon 连接后自动结束 vconsole2.exe，恢复游戏内控制台并避免后台卡顿，同时保留 -tools / -netconport',
+                    )}
+                  >
+                    <input
+                      type="checkbox"
+                      data-testid="hlae-flag-autokill-vconsole2"
+                      checked={launchArgsDraft.autoKillVconsole2}
+                      onChange={(e) =>
+                        setLaunchArgsDraft((prev) => ({
+                          ...prev,
+                          autoKillVconsole2: e.target.checked,
+                        }))
+                      }
+                    />
+                    <span className="font-medium text-[#0F172A]">
+                      {tr('Auto-kill vconsole2.exe (In-Game Console)', '自动关闭 vconsole2.exe（恢复游戏内控制台）')}
+                    </span>
+                  </label>
+                </>
               )}
               <label className="inline-flex items-center gap-1.5 cursor-pointer">
                 <input
@@ -2040,16 +2097,35 @@ export function HlaePage() {
                             {target.hookLabel}
                           </span>
                         </div>
-                        <button
-                          type="button"
-                          data-testid={target.launchTestId}
-                          disabled={launchingGame !== null}
-                          onClick={() => void handleLaunchHlae(target.game)}
-                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg ${target.btnClass} text-[11px] font-semibold text-white shrink-0 disabled:opacity-50 cursor-pointer`}
-                        >
-                          <Rocket className="w-3.5 h-3.5" />
-                          {isThisLaunching ? tr('Launching...', '启动中...') : target.launchLabel}
-                        </button>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {target.game === 'CS2' && status?.windowsHost !== false && (
+                            <button
+                              type="button"
+                              data-testid="hlae-kill-vconsole2-btn"
+                              disabled={isKillingVconsole2}
+                              onClick={() => void handleKillVconsole2()}
+                              title={tr(
+                                'Close vconsole2.exe to bring back the in-game console while keeping -tools / -netconport active',
+                                '关闭 vconsole2.exe 以恢复游戏内控制台（保留 -tools 与 -netconport）',
+                              )}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-[11px] font-semibold text-slate-700 shrink-0 disabled:opacity-50 cursor-pointer"
+                            >
+                              {isKillingVconsole2
+                                ? tr('Closing...', '关闭中...')
+                                : tr('Kill VConsole2', '关闭 VConsole2')}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            data-testid={target.launchTestId}
+                            disabled={launchingGame !== null}
+                            onClick={() => void handleLaunchHlae(target.game)}
+                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg ${target.btnClass} text-[11px] font-semibold text-white shrink-0 disabled:opacity-50 cursor-pointer`}
+                          >
+                            <Rocket className="w-3.5 h-3.5" />
+                            {isThisLaunching ? tr('Launching...', '启动中...') : target.launchLabel}
+                          </button>
+                        </div>
                       </div>
 
                       {target.gsiCfg && (
@@ -2117,9 +2193,21 @@ export function HlaePage() {
                               target.game === 'CSGO_LEGACY'
                                 ? 'Launch-CSGO-HLAE.bat'
                                 : 'Launch-CS2-HLAE.bat';
+                            const shouldKillVconsoleInBat =
+                              target.game === 'CS2' &&
+                              launchArgsDraft.autoKillVconsole2 &&
+                              (launchArgsDraft.tools ||
+                                /\B-tools\b/i.test(launchArgsDraft.extraArgs));
+                            const batLines = ['@echo off', `start "" ${target.preview}`];
+                            if (shouldKillVconsoleInBat) {
+                              batLines.push(
+                                'timeout /t 8 /nobreak >nul',
+                                'taskkill /f /im vconsole2.exe >nul 2>&1',
+                              );
+                            }
                             downloadTextFile(
                               filename,
-                              `@echo off\r\nstart "" ${target.preview}\r\n`,
+                              `${batLines.join('\r\n')}\r\n`,
                               'application/octet-stream',
                             );
                             setFeedback({

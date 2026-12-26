@@ -58,6 +58,7 @@ export interface HlaeLaunchArgsConfig {
   steam: boolean;
   insecure: boolean;
   tools: boolean;
+  autoKillVconsole2?: boolean;
   console: boolean;
   netconPort: number;
   extraArgs: string;
@@ -444,6 +445,7 @@ export async function launchHlaeForGame(
   mirvScriptFilePath?: string;
   gsiSynced?: boolean;
   gsiFilePath?: string;
+  vconsole2AutoKillScheduled?: boolean;
   status?: HlaeStatusResponse;
   error?: string;
 }> {
@@ -462,6 +464,7 @@ export async function launchHlaeForGame(
       mirvScriptFilePath?: string;
       gsiSynced?: boolean;
       gsiFilePath?: string;
+      vconsole2AutoKillScheduled?: boolean;
       status?: HlaeStatusResponse;
       error?: string;
     } | null;
@@ -476,10 +479,36 @@ export async function launchHlaeForGame(
       mirvScriptFilePath: data.mirvScriptFilePath,
       gsiSynced: data.gsiSynced,
       gsiFilePath: data.gsiFilePath,
+      vconsole2AutoKillScheduled: data.vconsole2AutoKillScheduled,
       status: data.status,
     };
   } catch (err) {
     return { ok: false, game, error: err instanceof Error ? err.message : 'Failed to launch HLAE' };
+  }
+}
+
+export async function killVconsole2Process(
+  opts?: HlaeApiClientOptions,
+): Promise<{ ok: boolean; killed?: boolean; detail?: string; error?: string }> {
+  const origin = resolveCommandApiOrigin(opts?.endpointUrl);
+  try {
+    const res = await fetch(`${origin}/api/hlae/kill-vconsole2`, {
+      method: 'POST',
+      headers: buildHeaders(opts?.token),
+      body: JSON.stringify({}),
+    });
+    const data = (await res.json().catch(() => null)) as {
+      ok?: boolean;
+      killed?: boolean;
+      detail?: string;
+      error?: string;
+    } | null;
+    if (!res.ok || !data?.ok) {
+      return { ok: false, error: data?.error || `HTTP ${res.status}` };
+    }
+    return { ok: true, killed: data.killed, detail: data.detail };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Failed to terminate vconsole2.exe' };
   }
 }
 

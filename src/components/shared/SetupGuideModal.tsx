@@ -38,9 +38,17 @@ type GuideTabId = 'quickstart' | 'tabs' | 'console';
 
 const NATIVE_DEATHNOTICES_COMBO_CMD =
   'cl_drawhud 1; cl_draw_only_deathnotices 1; cl_drawhud_force_deathnotices -1';
-const CS2_LAUNCH_FLAGS = '-netconport 2121 -condebug';
-const CS2_HLAE_TOOLS_FLAGS = '-tools -netconport 2121 -condebug';
+const CS2_LAUNCH_FLAGS =
+  '-tools -console -netconport 2121 -windowed -noborder -w 1920 -h 1080';
+const CS2_HLAE_TOOLS_FLAGS =
+  '-insecure -tools -console -netconport 2121 -condebug -windowed -noborder -w 1920 -h 1080';
 const CS2_MIRV_KILLFEED_CMD = 'mirv_script_load "stagex_killfeed.js"';
+const CS2_VAC_VCONSOLE_BAT = [
+  '@echo off',
+  'start "" "steam://rungameid/730"',
+  'timeout /t 8 /nobreak >nul',
+  'taskkill /f /im vconsole2.exe >nul 2>&1',
+].join('\r\n');
 
 interface TabGuideEntry {
   route: StageXRoute;
@@ -658,6 +666,45 @@ export function SetupGuideModal({ isOpen, onClose, onNavigate }: SetupGuideModal
                         >
                           {copiedKey === 'cs2-mirv' ? ui.common.copied : ui.common.copy}
                         </button>
+                      </div>
+                    </div>
+
+                    <div>
+                      <div className="text-[11px] font-semibold text-slate-600 mb-1">
+                        VAC / Steam Launch (.bat — keeps -tools, kills vconsole2.exe after 8s to restore in-game console)
+                      </div>
+                      <div className="flex items-start gap-2">
+                        <pre className="flex-1 min-w-0 px-2.5 py-1.5 bg-white border border-slate-300 rounded text-[10px] leading-relaxed font-mono-tabular text-[#0F172A] overflow-x-auto whitespace-pre">
+                          {CS2_VAC_VCONSOLE_BAT}
+                        </pre>
+                        <div className="flex flex-col gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => void copyText('cs2-vac-bat', CS2_VAC_VCONSOLE_BAT)}
+                            className="px-2.5 py-1.5 rounded bg-white hover:bg-slate-100 border border-slate-300 text-[11px] font-semibold text-[#0F172A] whitespace-nowrap cursor-pointer"
+                          >
+                            {copiedKey === 'cs2-vac-bat' ? ui.common.copied : ui.common.copy}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const blob = new Blob([`${CS2_VAC_VCONSOLE_BAT}\r\n`], {
+                                type: 'application/octet-stream',
+                              });
+                              const url = URL.createObjectURL(blob);
+                              const a = document.createElement('a');
+                              a.href = url;
+                              a.download = 'Launch-CS2-Steam-KillVConsole2.bat';
+                              document.body.appendChild(a);
+                              a.click();
+                              document.body.removeChild(a);
+                              URL.revokeObjectURL(url);
+                            }}
+                            className="px-2.5 py-1.5 rounded bg-[#0284C7] hover:bg-[#0369A1] text-[11px] font-semibold text-white whitespace-nowrap cursor-pointer"
+                          >
+                            .bat
+                          </button>
+                        </div>
                       </div>
                     </div>
                   </div>

@@ -94,6 +94,7 @@ export interface HlaeLaunchArgsConfig {
   steam: boolean;
   insecure: boolean;
   tools: boolean;
+  autoKillVconsole2?: boolean;
   console: boolean;
   netconPort: number;
   extraArgs: string;
@@ -229,6 +230,7 @@ export const DEFAULT_HLAE_CONFIG: HlaeConfig = {
     steam: true,
     insecure: true,
     tools: true,
+    autoKillVconsole2: true,
     console: true,
     netconPort: 2121,
     extraArgs: '',
@@ -314,6 +316,54 @@ const HLAE_STARTUP_CVAR_PAIRS: ReadonlyArray<readonly [string, string]> = [
   ['viewmodel_offset_z', '-1'],
 ];
 
+export const CS2_CROSSHAIR_CVAR_PAIRS: ReadonlyArray<readonly [string, string]> = [
+  ['cl_crosshair_drawoutline', '1'],
+  ['cl_crosshair_dynamic_maxdist_splitratio', '1'],
+  ['cl_crosshair_dynamic_splitalpha_innermod', '0'],
+  ['cl_crosshair_dynamic_splitalpha_outermod', '1'],
+  ['cl_crosshair_dynamic_splitdist', '3'],
+  ['cl_crosshair_dynamic_spread_limit', '255'],
+  ['cl_crosshair_gap', '4'],
+  ['cl_crosshair_length', '8'],
+  ['cl_crosshair_recoil', '1'],
+  ['cl_crosshair_screen_height', '1080'],
+  ['cl_crosshair_t', '0'],
+  ['cl_crosshair_thickness', '2'],
+  ['cl_crosshaircolor_a', '255'],
+  ['cl_crosshaircolor_b', '0'],
+  ['cl_crosshaircolor_g', '255'],
+  ['cl_crosshaircolor_r', '0'],
+  ['cl_crosshairdot', '0'],
+  ['cl_crosshairstyle', '4'],
+];
+
+export const CS2_CROSSHAIR_GAME_START_COMMANDS: readonly string[] =
+  CS2_CROSSHAIR_CVAR_PAIRS.map(([cvar, val]) => `${cvar} ${val}`);
+
+export const CSGO_CROSSHAIR_CVAR_PAIRS: ReadonlyArray<readonly [string, string]> = [
+  ['cl_crosshairstyle', '4'],
+  ['cl_crosshairsize', '3.5'],
+  ['cl_crosshairthickness', '1'],
+  ['cl_crosshairgap', '0'],
+  ['cl_crosshairdot', '0'],
+  ['cl_crosshair_t', '0'],
+  ['cl_crosshair_drawoutline', '1'],
+  ['cl_crosshair_outlinethickness', '1'],
+  ['cl_crosshaircolor', '5'],
+  ['cl_crosshaircolor_r', '0'],
+  ['cl_crosshaircolor_g', '255'],
+  ['cl_crosshaircolor_b', '0'],
+  ['cl_crosshairusealpha', '1'],
+  ['cl_crosshairalpha', '255'],
+  ['cl_crosshair_dynamic_maxdist_splitratio', '1'],
+  ['cl_crosshair_dynamic_splitalpha_innermod', '0'],
+  ['cl_crosshair_dynamic_splitalpha_outermod', '1'],
+  ['cl_crosshair_dynamic_splitdist', '3'],
+];
+
+export const CSGO_CROSSHAIR_GAME_START_COMMANDS: readonly string[] =
+  CSGO_CROSSHAIR_CVAR_PAIRS.map(([cvar, val]) => `${cvar} ${val}`);
+
 export const CS2_ONLY_GAME_START_COMMANDS: readonly string[] = [
   'cl_spec_mode 2',
   'cl_trueview_show_status 0',
@@ -326,11 +376,38 @@ export const CSGO_ONLY_GAME_START_COMMANDS: readonly string[] = [
 const CS2_ONLY_STARTUP_CVAR_PAIRS: ReadonlyArray<readonly [string, string]> = [
   ['cl_spec_mode', '2'],
   ['cl_trueview_show_status', '0'],
+  ...CS2_CROSSHAIR_CVAR_PAIRS,
 ];
 
 const CSGO_ONLY_STARTUP_CVAR_PAIRS: ReadonlyArray<readonly [string, string]> = [
   ['cl_spec_mode', '4'],
+  ...CSGO_CROSSHAIR_CVAR_PAIRS,
 ];
+
+export const VCONSOLE2_AUTO_KILL_DELAYS_MS: readonly number[] = [8000, 15000, 25000, 40000];
+
+export function buildWindowsLaunchBatContent(
+  launchCommandLine: string,
+  options?: { killVconsole2?: boolean; delaySec?: number },
+): string {
+  const lines = ['@echo off', `start "" ${launchCommandLine}`];
+  if (options?.killVconsole2) {
+    const delay =
+      typeof options.delaySec === 'number' && Number.isFinite(options.delaySec)
+        ? Math.max(1, Math.min(60, Math.round(options.delaySec)))
+        : 8;
+    lines.push(`timeout /t ${delay} /nobreak >nul`);
+    lines.push('taskkill /f /im vconsole2.exe >nul 2>&1');
+  }
+  return `${lines.join('\r\n')}\r\n`;
+}
+
+export function buildCs2VacSteamLaunchBat(delaySec = 8): string {
+  return buildWindowsLaunchBatContent('"steam://rungameid/730"', {
+    killVconsole2: true,
+    delaySec,
+  });
+}
 
 export function hasToolsLaunchFlag(extraArgs: string): boolean {
   return (extraArgs || '')
@@ -447,6 +524,7 @@ export function buildHlaeStartupCommands(
     if (profile.supportsCrosshairCode) {
       cmds.push(CSGO_STARTUP_CROSSHAIR_COMMAND);
     }
+    cmds.push(...CSGO_CROSSHAIR_GAME_START_COMMANDS);
     cmds.push(...killfeedCmds);
     return cmds;
   }
@@ -455,6 +533,7 @@ export function buildHlaeStartupCommands(
   if (game === 'CS2' && (launchArgs.tools === true || hasToolsLaunchFlag(launchArgs.extraArgs))) {
     cmds.push(CS2_TOOLS_STARTUP_CROSSHAIR_COMMAND);
   }
+  cmds.push(...CS2_CROSSHAIR_GAME_START_COMMANDS);
   cmds.push(...killfeedCmds);
   return cmds;
 }
@@ -480,6 +559,31 @@ const ALLOWED_HLAE_COMMANDS = new Set<string>([
   'cl_obs_interp_enable',
   'cl_spec_mode',
   'apply_crosshair_code',
+  'cl_crosshair_drawoutline',
+  'cl_crosshair_outlinethickness',
+  'cl_crosshair_dynamic_maxdist_splitratio',
+  'cl_crosshair_dynamic_splitalpha_innermod',
+  'cl_crosshair_dynamic_splitalpha_outermod',
+  'cl_crosshair_dynamic_splitdist',
+  'cl_crosshair_dynamic_spread_limit',
+  'cl_crosshair_gap',
+  'cl_crosshairgap',
+  'cl_crosshair_length',
+  'cl_crosshairsize',
+  'cl_crosshair_recoil',
+  'cl_crosshair_screen_height',
+  'cl_crosshair_t',
+  'cl_crosshair_thickness',
+  'cl_crosshairthickness',
+  'cl_crosshaircolor',
+  'cl_crosshaircolor_a',
+  'cl_crosshaircolor_b',
+  'cl_crosshaircolor_g',
+  'cl_crosshaircolor_r',
+  'cl_crosshairusealpha',
+  'cl_crosshairalpha',
+  'cl_crosshairdot',
+  'cl_crosshairstyle',
   'viewmodel_fov',
   'viewmodel_offset_x',
   'viewmodel_offset_y',
@@ -702,6 +806,7 @@ export function normalizeHlaeLaunchArgs(raw: unknown): HlaeLaunchArgsConfig {
     steam: src.steam !== false,
     insecure: src.insecure !== false,
     tools: src.tools !== false,
+    autoKillVconsole2: src.autoKillVconsole2 !== false,
     console: src.console !== false,
     netconPort,
     extraArgs,
@@ -1770,6 +1875,10 @@ export function buildHlaeLaunchArguments(params: {
   if (params.launchArgs.steam !== false && !hasToken('-steam')) {
     cs2CmdParts.push('-steam');
   }
+  // AfxHookSource2 requires -insecure when launching CS2 via HLAE
+  if (params.launchArgs.insecure !== false && !hasToken('-insecure')) {
+    cs2CmdParts.push('-insecure');
+  }
   if (params.launchArgs.tools !== false && !hasToken('-tools')) {
     cs2CmdParts.push('-tools');
   }
@@ -1781,6 +1890,20 @@ export function buildHlaeLaunchArguments(params: {
   }
   if (!hasToken('-netconport')) {
     cs2CmdParts.push('-netconport', String(params.launchArgs.netconPort));
+  }
+  if (!hasToken('-fullscreen')) {
+    if (!hasToken('-windowed') && !hasToken('-sw')) {
+      cs2CmdParts.push('-windowed');
+    }
+    if (!hasToken('-noborder')) {
+      cs2CmdParts.push('-noborder');
+    }
+  }
+  if (!hasToken('-w') && !hasToken('-width')) {
+    cs2CmdParts.push('-w', '1920');
+  }
+  if (!hasToken('-h') && !hasToken('-height')) {
+    cs2CmdParts.push('-h', '1080');
   }
   appendStartupCvarFlags(cs2CmdParts, extraTokens);
   if (extraTrimmed) {
@@ -2065,6 +2188,8 @@ export class HlaeManager {
   private installInFlight = false;
   private lastLaunchedGame: HlaeGameTarget | null = null;
   private windowsBridgeProvider: (() => HlaeWindowsBridgeSnapshot) | null = null;
+  private vconsole2KillTimers: NodeJS.Timeout[] = [];
+  private lastVconsole2AutoKillAtMs = 0;
 
   constructor(options: { dataDir: string; gsiPort?: number }) {
     this.dataDir = path.resolve(options.dataDir);
@@ -2081,6 +2206,101 @@ export class HlaeManager {
 
   public setWindowsBridgeProvider(provider: (() => HlaeWindowsBridgeSnapshot) | null): void {
     this.windowsBridgeProvider = provider;
+  }
+
+  public clearVconsole2KillTimers(): void {
+    for (const timer of this.vconsole2KillTimers) {
+      clearTimeout(timer);
+    }
+    this.vconsole2KillTimers = [];
+  }
+
+  /**
+   * Terminates Valve's VConsole2 helper (`vconsole2.exe`) on Windows without removing
+   * CS2's `-tools` flag so `-netconport 2121` stays open while background frames stay smooth.
+   */
+  public killVconsole2Now(): Promise<{
+    ok: boolean;
+    killed: boolean;
+    detail: string;
+    error?: string;
+  }> {
+    if (process.platform !== 'win32') {
+      return Promise.resolve({
+        ok: false,
+        killed: false,
+        detail: 'vconsole2.exe termination is only available on Windows hosts.',
+        error: 'vconsole2.exe termination is only available on Windows hosts.',
+      });
+    }
+    return new Promise((resolve) => {
+      execFile(
+        'taskkill',
+        ['/F', '/IM', 'vconsole2.exe'],
+        { timeout: 5000, windowsHide: true },
+        (err, stdout, stderr) => {
+          const combined = `${stdout || ''} ${stderr || ''}`.trim();
+          if (!err) {
+            resolve({
+              ok: true,
+              killed: true,
+              detail: combined || 'Terminated vconsole2.exe.',
+            });
+            return;
+          }
+          // Exit code 128 on Windows taskkill means process was not running (already closed)
+          const code = (err as { code?: unknown }).code;
+          if (code === 128 || code === '128' || /not found/i.test(combined)) {
+            resolve({
+              ok: true,
+              killed: false,
+              detail: 'vconsole2.exe was not running.',
+            });
+            return;
+          }
+          resolve({
+            ok: false,
+            killed: false,
+            detail: combined || err.message,
+            error: combined || err.message,
+          });
+        },
+      );
+    });
+  }
+
+  public scheduleVconsole2AutoKill(
+    delaysMs: readonly number[] = VCONSOLE2_AUTO_KILL_DELAYS_MS,
+  ): boolean {
+    if (process.platform !== 'win32') {
+      return false;
+    }
+    this.clearVconsole2KillTimers();
+    for (const delay of delaysMs) {
+      const safeDelay = Math.max(1000, Math.min(60_000, Math.round(delay)));
+      const timer = setTimeout(() => {
+        void this.killVconsole2Now();
+      }, safeDelay);
+      timer.unref?.();
+      this.vconsole2KillTimers.push(timer);
+    }
+    return this.vconsole2KillTimers.length > 0;
+  }
+
+  /**
+   * Automatically terminates `vconsole2.exe` when CS2 NetCon connects so the normal
+   * in-game `~` console returns even when CS2 was launched via Steam or took longer to boot.
+   */
+  public killVconsole2IfAutoEnabled(detectedGameSource: GsiGameSource = 'UNKNOWN'): boolean {
+    if (process.platform !== 'win32') return false;
+    if (this.config.launchArgs.autoKillVconsole2 === false) return false;
+    const effective = this.getEffectiveGame(detectedGameSource);
+    if (effective === 'CSGO_LEGACY') return false;
+    const now = Date.now();
+    if (now - this.lastVconsole2AutoKillAtMs < 15_000) return false;
+    this.lastVconsole2AutoKillAtMs = now;
+    void this.killVconsole2Now();
+    return true;
   }
 
   public syncPathsFromWindowsScan(scan: NonNullable<HlaeWindowsBridgeSnapshot['scan']>): void {
@@ -2779,6 +2999,7 @@ export class HlaeManager {
     mirvScriptFilePath?: string;
     gsiSynced?: boolean;
     gsiFilePath?: string;
+    vconsole2AutoKillScheduled?: boolean;
     status?: HlaeStatusResponse;
     error?: string;
   } {
@@ -2897,6 +3118,15 @@ export class HlaeManager {
     child.unref();
     this.lastLaunchedGame = game;
 
+    const shouldAutoKillVconsole2 =
+      !isCsgo &&
+      this.config.launchArgs.autoKillVconsole2 !== false &&
+      (this.config.launchArgs.tools !== false ||
+        hasToolsLaunchFlag(this.config.launchArgs.extraArgs));
+    const vconsole2AutoKillScheduled = shouldAutoKillVconsole2
+      ? this.scheduleVconsole2AutoKill()
+      : false;
+
     return {
       ok: true,
       game,
@@ -2906,6 +3136,7 @@ export class HlaeManager {
       mirvScriptFilePath,
       gsiSynced,
       gsiFilePath,
+      vconsole2AutoKillScheduled,
       status: this.getStatus(detectedGameSource !== 'UNKNOWN' ? detectedGameSource : game),
     };
   }

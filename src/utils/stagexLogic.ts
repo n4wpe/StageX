@@ -9384,3 +9384,53 @@ export function computeHudComponentAnchorPlacement(
       };
   }
 }
+
+export interface GsiRoundSyncPolicyInput {
+  autoSideSwapped: boolean;
+  didAutoSeriesOrVetoChange: boolean;
+  streakChanged: boolean;
+  timeoutChanged: boolean;
+  recordedHistoryRound: boolean;
+  matchHistoryChanged: boolean;
+  mapPhase?: string | null;
+}
+
+export interface GsiRoundSyncPolicyResult {
+  /** Whether to broadcast the full StageXDatabaseSnapshot over `stagex:sync`. */
+  emitAuthoritativeSync: boolean;
+  /** Whether to broadcast `stagex:match_history` over Socket.io. */
+  emitMatchHistory: boolean;
+  /** Whether to flush the lightweight `gsi:payload` immediately (0ms). */
+  forceImmediateGsiBroadcast: boolean;
+}
+
+/**
+ * Decides which Socket.io broadcasts a live CS2 GSI tick requires.
+ * Routine round-end win-streak changes are already delivered at 0ms inside `gsi:payload.winStreaks`,
+ * so they must NOT trigger full-database `stagex:sync` blasts or no-op `stagex:match_history`
+ * broadcasts that cause HUD re-render and feedback-loop stalls on round end / freezetime.
+ */
+export function resolveGsiRoundSyncPolicy(
+  input: GsiRoundSyncPolicyInput,
+): GsiRoundSyncPolicyResult {
+  const isGameOver = (input.mapPhase ?? '').trim().toLowerCase() === 'gameover';
+  const emitAuthoritativeSync = Boolean(
+    input.autoSideSwapped || input.didAutoSeriesOrVetoChange,
+  );
+  const emitMatchHistory = Boolean(
+    input.didAutoSeriesOrVetoChange ||
+      (input.matchHistoryChanged && (input.recordedHistoryRound || isGameOver)),
+  );
+  const forceImmediateGsiBroadcast = Boolean(
+    emitAuthoritativeSync ||
+      emitMatchHistory ||
+      input.streakChanged ||
+      input.timeoutChanged,
+  );
+  return {
+    emitAuthoritativeSync,
+    emitMatchHistory,
+    forceImmediateGsiBroadcast,
+  };
+}
+

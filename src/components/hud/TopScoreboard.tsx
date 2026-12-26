@@ -846,8 +846,8 @@ const OnFireLogoAura: React.FC<OnFireLogoAuraProps> = ({
               loop
               playsInline
               preload="auto"
-              width={356}
-              height={200}
+              width={140}
+              height={100}
               onError={() => setVideoFailed(true)}
               className="h-full w-full object-cover object-bottom"
               testId={`${testIdPrefix}-on-fire-video`}

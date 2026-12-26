@@ -6,6 +6,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import {
   buildAllHlaeNetconCommands,
+  buildCs2VacSteamLaunchBat,
   buildHlaeCampathXml,
   buildHlaeCsgoLaunchArguments,
   buildHlaeKillfeedStartupCommands,
@@ -13,7 +14,12 @@ import {
   buildHlaeNameOverrideCommands,
   buildHlaeStartupCommands,
   buildHlaeXrayCommands,
+  buildWindowsLaunchBatContent,
+  CS2_CROSSHAIR_CVAR_PAIRS,
+  CS2_CROSSHAIR_GAME_START_COMMANDS,
   CS2_TOOLS_STARTUP_CROSSHAIR_COMMAND,
+  CSGO_CROSSHAIR_CVAR_PAIRS,
+  CSGO_CROSSHAIR_GAME_START_COMMANDS,
   CSGO_STARTUP_CROSSHAIR_COMMAND,
   CURATED_HLAE_RELEASES,
   DEFAULT_HLAE_CONFIG,
@@ -255,7 +261,7 @@ describe('HLAE Manager & Installer Security/Behavior', () => {
     }
   });
 
-  it('includes -steam and -tools (without -insecure) by default in HLAE CS2 launch args and avoids duplicates', () => {
+  it('includes -steam, -insecure, -tools, -windowed -noborder -w 1920 -h 1080 by default in HLAE CS2 launch args and avoids duplicates', () => {
     const defaultArgs = buildHlaeLaunchArguments({
       hookSource2DllPath: 'C:\\HLAE\\x64\\AfxHookSource2.dll',
       cs2ExePath: 'C:\\CS2\\game\\bin\\win64\\cs2.exe',
@@ -265,34 +271,56 @@ describe('HLAE Manager & Installer Security/Behavior', () => {
     assert.ok(cmdLineIdx >= 0);
     const cmdLine = defaultArgs[cmdLineIdx + 1];
     assert.ok(cmdLine.startsWith('-steam '), `expected -steam first in "${cmdLine}"`);
+    assert.ok(cmdLine.includes('-insecure'), `expected -insecure in CS2 "${cmdLine}"`);
     assert.ok(cmdLine.includes('-tools'), `expected -tools in "${cmdLine}"`);
-    assert.ok(!cmdLine.includes('-insecure'), `expected no -insecure in CS2 "${cmdLine}"`);
     assert.ok(cmdLine.includes('-console'));
     assert.ok(cmdLine.includes('-netconport 2121'));
+    assert.ok(cmdLine.includes('-windowed -noborder -w 1920 -h 1080'), `expected borderless 1080p flags in "${cmdLine}"`);
 
-    // Legacy saved launchArgs without steam/tools fields should default both to true
+    // Legacy saved launchArgs without steam/tools/autoKillVconsole2 fields should default all to true
     const migrated = normalizeHlaeLaunchArgs({ insecure: true, console: true, netconPort: 2121 });
     assert.equal(migrated.steam, true);
+    assert.equal(migrated.insecure, true);
     assert.equal(migrated.tools, true);
+    assert.equal(migrated.autoKillVconsole2, true);
 
-    // Explicit steam: false / tools: false omits those flags; extraArgs should not duplicate them
-    const noSteamOrToolsArgs = buildHlaeLaunchArguments({
+    // Explicit steam: false / insecure: false / tools: false omits those flags; -fullscreen suppresses -windowed/-noborder
+    const customArgs = buildHlaeLaunchArguments({
       hookSource2DllPath: 'C:\\HLAE\\x64\\AfxHookSource2.dll',
       cs2ExePath: 'C:\\CS2\\game\\bin\\win64\\cs2.exe',
-      launchArgs: { ...DEFAULT_HLAE_CONFIG.launchArgs, steam: false, tools: false },
+      launchArgs: {
+        ...DEFAULT_HLAE_CONFIG.launchArgs,
+        steam: false,
+        insecure: false,
+        tools: false,
+        extraArgs: '-fullscreen -w 1280 -h 720',
+      },
     });
-    const noSteamOrToolsCmdLine = noSteamOrToolsArgs[noSteamOrToolsArgs.indexOf('-cmdLine') + 1];
-    assert.ok(!noSteamOrToolsCmdLine.includes('-steam'));
-    assert.ok(!noSteamOrToolsCmdLine.includes('-tools'));
+    const customCmdLine = customArgs[customArgs.indexOf('-cmdLine') + 1];
+    assert.ok(!customCmdLine.includes('-steam'));
+    assert.ok(!customCmdLine.includes('-insecure'));
+    assert.ok(!customCmdLine.includes('-tools'));
+    assert.ok(!customCmdLine.includes('-windowed'));
+    assert.ok(!customCmdLine.includes('-noborder'));
+    assert.ok(!customCmdLine.includes('-w 1920'));
+    assert.ok(!customCmdLine.includes('-h 1080'));
 
     const dedupArgs = buildHlaeLaunchArguments({
       hookSource2DllPath: 'C:\\HLAE\\x64\\AfxHookSource2.dll',
       cs2ExePath: 'C:\\CS2\\game\\bin\\win64\\cs2.exe',
-      launchArgs: { ...DEFAULT_HLAE_CONFIG.launchArgs, extraArgs: '-steam -tools -novid' },
+      launchArgs: {
+        ...DEFAULT_HLAE_CONFIG.launchArgs,
+        extraArgs: '-steam -insecure -tools -windowed -noborder -w 1920 -h 1080 -novid',
+      },
     });
     const dedupCmdLine = dedupArgs[dedupArgs.indexOf('-cmdLine') + 1];
     assert.equal(dedupCmdLine.match(/-steam\b/g)?.length, 1);
+    assert.equal(dedupCmdLine.match(/-insecure\b/g)?.length, 1);
     assert.equal(dedupCmdLine.match(/-tools\b/g)?.length, 1);
+    assert.equal(dedupCmdLine.match(/-windowed\b/g)?.length, 1);
+    assert.equal(dedupCmdLine.match(/-noborder\b/g)?.length, 1);
+    assert.equal(dedupCmdLine.match(/-w\b/g)?.length, 1);
+    assert.equal(dedupCmdLine.match(/-h\b/g)?.length, 1);
   });
 
   it('inspects CS2 gamestate_integration_stagex.cfg and installs/syncs local URI + 5s heartbeat', () => {
@@ -587,6 +615,7 @@ describe('HLAE Manager & Installer Security/Behavior', () => {
       '+viewmodel_offset_x 2.5',
       '+viewmodel_offset_y 2',
       '+viewmodel_offset_z -1',
+      ...CS2_CROSSHAIR_CVAR_PAIRS.map(([cvar, val]) => `+${cvar} ${val}`),
     ]) {
       assert.ok(cs2CmdLine.includes(pair), `Missing ${pair} in CS2 cmdLine: ${cs2CmdLine}`);
     }
@@ -613,6 +642,7 @@ describe('HLAE Manager & Installer Security/Behavior', () => {
       '+viewmodel_offset_x 2.5',
       '+viewmodel_offset_y 2',
       '+viewmodel_offset_z -1',
+      ...CSGO_CROSSHAIR_CVAR_PAIRS.map(([cvar, val]) => `+${cvar} ${val}`),
     ]) {
       assert.ok(csgoCmdLine.includes(pair), `Missing ${pair} in CS:GO cmdLine: ${csgoCmdLine}`);
     }
@@ -622,12 +652,13 @@ describe('HLAE Manager & Installer Security/Behavior', () => {
       cs2ExePath: 'C:\\CS2\\game\\bin\\win64\\cs2.exe',
       launchArgs: {
         ...DEFAULT_HLAE_CONFIG.launchArgs,
-        extraArgs: '+fps_max 300 +cl_trueview_show_status 1',
+        extraArgs: '+fps_max 300 +cl_trueview_show_status 1 +cl_crosshair_gap 2',
       },
     });
     const dedupCmdLine = dedupArgs[dedupArgs.indexOf('-cmdLine') + 1];
     assert.equal(dedupCmdLine.match(/\+fps_max\b/gi)?.length, 1);
     assert.equal(dedupCmdLine.match(/\+cl_trueview_show_status\b/gi)?.length, 1);
+    assert.equal(dedupCmdLine.match(/\+cl_crosshair_gap\b/gi)?.length, 1);
 
     assert.equal(hasToolsLaunchFlag('-world -tools -novid'), true);
     assert.equal(hasToolsLaunchFlag('-novid -high'), false);
@@ -639,6 +670,15 @@ describe('HLAE Manager & Installer Security/Behavior', () => {
     assert.ok(!csgoStartup.includes('cl_spec_mode 2'));
     assert.ok(!csgoStartup.includes(CS2_TOOLS_STARTUP_CROSSHAIR_COMMAND));
     assert.ok(!csgoStartup.includes('cl_trueview_show_status 0'));
+    for (const crosshairCmd of CSGO_CROSSHAIR_GAME_START_COMMANDS) {
+      assert.ok(csgoStartup.includes(crosshairCmd), `Missing CS:GO crosshair cmd: ${crosshairCmd}`);
+    }
+    const csgoCodeIdx = csgoStartup.indexOf(CSGO_STARTUP_CROSSHAIR_COMMAND);
+    const firstCsgoCrosshairIdx = csgoStartup.indexOf(CSGO_CROSSHAIR_GAME_START_COMMANDS[0]);
+    assert.ok(
+      firstCsgoCrosshairIdx > csgoCodeIdx,
+      'Explicit CS:GO cl_crosshair* cvars must run after apply_crosshair_code so they take precedence',
+    );
 
     const cs2PlainStartup = buildHlaeStartupCommands('CS2', { extraArgs: '-novid' });
     assert.ok(cs2PlainStartup.includes('cl_spec_mode 2'));
@@ -647,6 +687,9 @@ describe('HLAE Manager & Installer Security/Behavior', () => {
     assert.ok(cs2PlainStartup.includes('cl_trueview_show_status 0'));
     assert.ok(!cs2PlainStartup.includes(CS2_TOOLS_STARTUP_CROSSHAIR_COMMAND));
     assert.ok(!cs2PlainStartup.includes(CSGO_STARTUP_CROSSHAIR_COMMAND));
+    for (const crosshairCmd of CS2_CROSSHAIR_GAME_START_COMMANDS) {
+      assert.ok(cs2PlainStartup.includes(crosshairCmd), `Missing CS2 crosshair cmd: ${crosshairCmd}`);
+    }
 
     const cs2ToolsStartup = buildHlaeStartupCommands('CS2', { extraArgs: '-tools -novid' });
     assert.ok(cs2ToolsStartup.includes('cl_spec_mode 2'));
@@ -654,6 +697,12 @@ describe('HLAE Manager & Installer Security/Behavior', () => {
     assert.ok(cs2ToolsStartup.includes('cl_trueview_show_status 0'));
     assert.ok(cs2ToolsStartup.includes(CS2_TOOLS_STARTUP_CROSSHAIR_COMMAND));
     assert.ok(!cs2ToolsStartup.includes(CSGO_STARTUP_CROSSHAIR_COMMAND));
+    const toolsCodeIdx = cs2ToolsStartup.indexOf(CS2_TOOLS_STARTUP_CROSSHAIR_COMMAND);
+    const firstExplicitCrosshairIdx = cs2ToolsStartup.indexOf(CS2_CROSSHAIR_GAME_START_COMMANDS[0]);
+    assert.ok(
+      firstExplicitCrosshairIdx > toolsCodeIdx,
+      'Explicit CS2 cl_crosshair* cvars must run after apply_crosshair_code so they take precedence',
+    );
 
     const cs2ToolsFlagStartup = buildHlaeStartupCommands('CS2', { tools: true, extraArgs: '' });
     assert.ok(cs2ToolsFlagStartup.includes(CS2_TOOLS_STARTUP_CROSSHAIR_COMMAND));
@@ -661,6 +710,14 @@ describe('HLAE Manager & Installer Security/Behavior', () => {
     assert.equal(sanitizeHlaeCommandBatch([...csgoStartup]).ok, true);
     assert.equal(sanitizeHlaeCommandBatch([...cs2ToolsStartup]).ok, true);
     assert.equal(sanitizeHlaeCommandBatch([...HLAE_GAME_START_COMMANDS]).ok, true);
+
+    const vacBat = buildCs2VacSteamLaunchBat();
+    assert.ok(vacBat.includes('start "" "steam://rungameid/730"'));
+    assert.ok(vacBat.includes('timeout /t 8 /nobreak >nul'));
+    assert.ok(vacBat.includes('taskkill /f /im vconsole2.exe >nul 2>&1'));
+
+    const hlaeBatNoKill = buildWindowsLaunchBatContent('"C:\\HLAE\\HLAE.exe"', { killVconsole2: false });
+    assert.ok(!hlaeBatNoKill.includes('vconsole2.exe'));
   });
 
   it('validates HLAE release tags safely and exposes curated release presets', () => {

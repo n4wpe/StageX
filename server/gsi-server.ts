@@ -138,6 +138,7 @@ import {
   resetPlayersGsiStats,
   resolveCanonicalObserverSlot,
   resolveForfeitSeriesScores,
+  resolveGsiRoundSyncPolicy,
   resolveWinnerModeForGameOver,
   sanitizeBroadcastScene,
   sanitizeHudMode,
@@ -1464,6 +1465,10 @@ const consoleLogTailer = new ConsoleLogTailer((line) => {
   syncKillfeedConsoleLogHints(hlaeStatus);
 }
 
+cs2CommandBridge.onNetconConnect(() => {
+  hlaeManager.killVconsole2IfAutoEnabled(resolveActiveDetectedGameSource());
+});
+
 cs2CommandBridge.onNetconLine((line) => {
   const inferred = inferGameSourceFromNetconLine(line);
   if (inferred === 'CS2' || inferred === 'CSGO_LEGACY') {
@@ -1876,7 +1881,7 @@ function runServerPhaseAudioAutomation(
   const updatedSnapshot = applyPhaseAudioActionToSnapshot(authoritativeState, action);
   authoritativeState = db.syncState(updatedSnapshot);
   hasServerAuthoritativeState = true;
-  writePersistedEnvelope();
+  writePersistedEnvelopeAsync();
 
   const command = buildBroadcastAudioCommand(action);
   lastAudioCommand = command;
@@ -1903,7 +1908,7 @@ function runServerPhaseAudioAutomation(
           },
         };
         authoritativeState = db.syncState(stoppedSnapshot);
-        writePersistedEnvelope();
+        writePersistedEnvelopeAsync();
         io.emit('stagex:sync', authoritativeState);
       }
     }, stopDelayMs);
@@ -6051,7 +6056,7 @@ function processIncomingGsi(req: Request, res: Response, listenPort: number) {
   );
 
   let shouldPersistState = false;
-  let shouldEmitAuthoritativeSync = false;
+  let didStreakChange = false;
 
   gsiStatsTracker = advanceGsiStatsTracker(gsiStatsTracker, normalizedPayload);
   const playerStatsPatch = getTrackerComputedStats(gsiStatsTracker);
@@ -6065,6 +6070,7 @@ function processIncomingGsi(req: Request, res: Response, listenPort: number) {
   }
 
   const prevRoundPhaseForHistory = activeRoundTracker.lastRoundPhase;
+  const prevMatchHistoryRef = authoritativeMatchHistory;
   const historyStep = advanceMatchHistoryFromGsi(
     authoritativeMatchHistory,
     activeRoundTracker,
@@ -6081,10 +6087,7 @@ function processIncomingGsi(req: Request, res: Response, listenPort: number) {
   );
   authoritativeMatchHistory = historyStep.db;
   activeRoundTracker = historyStep.tracker;
-  const isHistoryMilestone =
-    historyStep.recordedRound ||
-    normalizedPayload.map?.phase === 'gameover' ||
-    activeRoundTracker.lastRoundPhase !== prevRoundPhaseForHistory;
+  const didMatchHistoryChange = authoritativeMatchHistory !== prevMatchHistoryRef;
 
   const gsiCtScore = parseGsiNumber(normalizedPayload.map?.team_ct?.score, 0);
   const gsiTScore = parseGsiNumber(normalizedPayload.map?.team_t?.score, 0);
@@ -6244,7 +6247,6 @@ function processIncomingGsi(req: Request, res: Response, listenPort: number) {
     };
     hasServerAuthoritativeState = true;
     shouldPersistState = true;
-    shouldEmitAuthoritativeSync = true;
   }
 
   // Ensure a fresh 0-0 GSI match start clears any stale persisted streaks
@@ -6268,7 +6270,7 @@ function processIncomingGsi(req: Request, res: Response, listenPort: number) {
         },
       };
       shouldPersistState = true;
-      shouldEmitAuthoritativeSync = true;
+      didStreakChange = true;
     }
   }
 
@@ -6296,7 +6298,7 @@ function processIncomingGsi(req: Request, res: Response, listenPort: number) {
     };
     hasServerAuthoritativeState = true;
     shouldPersistState = true;
-    shouldEmitAuthoritativeSync = true;
+    didStreakChange = true;
   }
 
   // Auto-detect active map against Map Veto (and fallback non-veto map-end tracker):
@@ -6387,7 +6389,6 @@ function processIncomingGsi(req: Request, res: Response, listenPort: number) {
     lastServerStateUpdatedAtMs = Date.now();
     hasServerAuthoritativeState = true;
     shouldPersistState = true;
-    shouldEmitAuthoritativeSync = true;
   }
 
   const names = resolveTimeoutTeamNames();
@@ -6419,8 +6420,18 @@ function processIncomingGsi(req: Request, res: Response, listenPort: number) {
     io.emit('stagex:timeout_sync', authoritativeTimeoutState);
   }
 
+  const syncPolicy = resolveGsiRoundSyncPolicy({
+    autoSideSwapped: autoSwapResult.swapped,
+    didAutoSeriesOrVetoChange,
+    streakChanged: didStreakChange,
+    timeoutChanged: steppedTimeout.changed,
+    recordedHistoryRound: historyStep.recordedRound,
+    matchHistoryChanged: didMatchHistoryChange,
+    mapPhase: normalizedPayload.map?.phase,
+  });
+
   // NON-BLOCKING BROADCAST FIRST: emit live GSI tick over WebSocket before any disk/SQLite I/O.
-  // Priority events (kills, damage, focus changes, bomb, phase/round/score) flush immediately at 0ms;
+  // Priority events (kills, damage, focus changes, bomb, phase/round/score/streaks) flush immediately at 0ms;
   // routine movement-only ticks coalesce to ~30Hz so transparent software overlays never buffer.
   enqueueGsiSocketBroadcast(
     {
@@ -6436,23 +6447,22 @@ function processIncomingGsi(req: Request, res: Response, listenPort: number) {
         roundWinnersByNumber: consecutiveWinTracker.roundWinnersByNumber,
       },
     },
-    shouldEmitAuthoritativeSync || steppedTimeout.changed || isHistoryMilestone,
+    syncPolicy.forceImmediateGsiBroadcast,
   );
-  if (shouldEmitAuthoritativeSync) {
+  if (syncPolicy.emitAuthoritativeSync) {
     io.emit('stagex:sync', buildAuthoritativeSyncPayload());
   }
-  if (isHistoryMilestone || didAutoSeriesOrVetoChange) {
+  if (syncPolicy.emitMatchHistory) {
     io.emit('stagex:match_history', authoritativeMatchHistory);
-  }
-  if (didAutoSeriesOrVetoChange) {
-    syncActiveProfileFromAuthoritativeState();
-    writePersistedEnvelope();
-    scheduleMatchHistoryPersist(true);
   }
 
   // Acknowledge CS2 immediately before deferred persistence & side-effect bookkeeping
   res.status(200).end('OK');
 
+  if (didAutoSeriesOrVetoChange) {
+    syncActiveProfileFromAuthoritativeState();
+    writePersistedEnvelopeAsync();
+  }
   if (steppedTimeout.changed) {
     ensureTimeoutCarouselTicker();
   }
@@ -6462,7 +6472,9 @@ function processIncomingGsi(req: Request, res: Response, listenPort: number) {
   if (shouldPersistState) {
     scheduleGsiStatsPersist(false);
   }
-  scheduleMatchHistoryPersist(false);
+  if (didMatchHistoryChange || didAutoSeriesOrVetoChange) {
+    scheduleMatchHistoryPersist(false);
+  }
 }
 
 app.post('/gsi', openCorsMiddleware, (req: Request, res: Response) => {
@@ -7323,6 +7335,19 @@ app.post('/api/hlae/launch', async (req: Request, res: Response) => {
   }
   cs2CommandBridge.destroyNetconSocket();
   cs2CommandBridge.scheduleStartupCommands(result.startupCommands ?? HLAE_GAME_START_COMMANDS, game);
+  res.json(result);
+});
+
+app.post('/api/hlae/kill-vconsole2', async (req: Request, res: Response) => {
+  if (!cs2CommandBridge.isTokenValid(extractCommandToken(req))) {
+    res.status(401).json({ ok: false, error: 'Unauthorized: invalid or missing command token.' });
+    return;
+  }
+  const result = await hlaeManager.killVconsole2Now();
+  if (!result.ok) {
+    res.status(400).json(result);
+    return;
+  }
   res.json(result);
 });
 

@@ -184,6 +184,110 @@ export function evaluateChromaKeyPixel(
   };
 }
 
+/**
+ * Zero-allocation frame processor for Canvas2D software fallback (used in CPU-only
+ * Electron overlay windows when WebGL is disabled). Hoists key-color conversion and
+ * threshold constants once per frame instead of allocating per pixel.
+ */
+export function applyChromaKeyToImageData(
+  data: Uint8ClampedArray,
+  config: ChromaKeyConfig,
+): void {
+  if (!config.enabled || data.length < 4) return;
+
+  const [kr, kg, kb] = parseHexColorToRgb(config.keyColor);
+  const [, keyCb, keyCr] = rgbToYCbCr(kr, kg, kb);
+  const { similarityRadius, smoothnessRange, spillStrength } = resolveChromaThresholds(config);
+  const alphaEdge1 = similarityRadius + smoothnessRange;
+  const invAlphaRange = alphaEdge1 > similarityRadius ? 1 / (alphaEdge1 - similarityRadius) : 0;
+  const spillBandEnd = similarityRadius + smoothnessRange * 2.4 + 0.14;
+  const invSpillRange = spillBandEnd > similarityRadius ? 1 / (spillBandEnd - similarityRadius) : 0;
+  const isGreenKey = kg >= kb && kg >= kr;
+  const isBlueKey = !isGreenKey && kb > kg && kb >= kr;
+  const inv255 = 1 / 255;
+
+  for (let i = 0; i < data.length; i += 4) {
+    const r = data[i] * inv255;
+    const g = data[i + 1] * inv255;
+    const b = data[i + 2] * inv255;
+
+    const luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    const pxCb = 0.5 - 0.114572 * r - 0.385428 * g + 0.5 * b;
+    const pxCr = 0.5 + 0.5 * r - 0.454153 * g - 0.045847 * b;
+
+    const dCb = pxCb - keyCb;
+    const dCr = pxCr - keyCr;
+    const chromaDist = Math.sqrt(dCb * dCb + dCr * dCr);
+
+    let alpha: number;
+    if (invAlphaRange === 0) {
+      alpha = chromaDist >= alphaEdge1 ? 1 : 0;
+    } else {
+      let t = (chromaDist - similarityRadius) * invAlphaRange;
+      if (t < 0) t = 0;
+      else if (t > 1) t = 1;
+      alpha = t * t * (3 - 2 * t);
+    }
+
+    if (alpha <= 0.001) {
+      data[i] = 0;
+      data[i + 1] = 0;
+      data[i + 2] = 0;
+      data[i + 3] = 0;
+      continue;
+    }
+
+    let outR = r;
+    let outG = g;
+    let outB = b;
+
+    if (spillStrength > 0) {
+      let spillStep: number;
+      if (invSpillRange === 0) {
+        spillStep = chromaDist >= spillBandEnd ? 1 : 0;
+      } else {
+        let ts = (chromaDist - similarityRadius) * invSpillRange;
+        if (ts < 0) ts = 0;
+        else if (ts > 1) ts = 1;
+        spillStep = ts * ts * (3 - 2 * ts);
+      }
+      const spillMask = 1 - spillStep;
+      if (spillMask > 0) {
+        let blend = spillMask * spillStrength;
+        if (blend < 0) blend = 0;
+        else if (blend > 1) blend = 1;
+
+        if (isGreenKey) {
+          const avgRb = 0.5 * (r + b);
+          const excessGreen = g > avgRb ? g - avgRb : 0;
+          outG = g - excessGreen * blend;
+          const neutralMix = blend * 0.45 * (1 - alpha * 0.5);
+          outR += (luma - outR) * neutralMix;
+          outG += (luma - outG) * neutralMix;
+          outB += (luma - outB) * neutralMix;
+        } else if (isBlueKey) {
+          const avgRg = 0.5 * (r + g);
+          const excessBlue = b > avgRg ? b - avgRg : 0;
+          outB = b - excessBlue * blend;
+          const neutralMix = blend * 0.45 * (1 - alpha * 0.5);
+          outR += (luma - outR) * neutralMix;
+          outG += (luma - outG) * neutralMix;
+          outB += (luma - outB) * neutralMix;
+        } else {
+          outR = r + (luma - r) * blend;
+          outG = g + (luma - g) * blend;
+          outB = b + (luma - b) * blend;
+        }
+      }
+    }
+
+    data[i] = Math.round((outR < 0 ? 0 : outR > 1 ? 1 : outR) * 255);
+    data[i + 1] = Math.round((outG < 0 ? 0 : outG > 1 ? 1 : outG) * 255);
+    data[i + 2] = Math.round((outB < 0 ? 0 : outB > 1 ? 1 : outB) * 255);
+    data[i + 3] = Math.round((alpha < 0 ? 0 : alpha > 1 ? 1 : alpha) * 255);
+  }
+}
+
 export const CHROMA_KEY_VERTEX_SHADER = `
 attribute vec2 a_position;
 attribute vec2 a_texCoord;

@@ -1,9 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { ChromaKeyConfig } from '../../types/stagex';
 import {
+  applyChromaKeyToImageData,
   CHROMA_KEY_FRAGMENT_SHADER,
   CHROMA_KEY_VERTEX_SHADER,
-  evaluateChromaKeyPixel,
   normalizeChromaKeyConfig,
   parseHexColorToRgb,
   resolveChromaThresholds,
@@ -370,19 +370,7 @@ export const ChromaKeyVideoCanvas: React.FC<ChromaKeyVideoCanvasProps> = ({
             ctx2d.clearRect(0, 0, canvas.width, canvas.height);
             ctx2d.drawImage(video, 0, 0, canvas.width, canvas.height);
             const imgData = ctx2d.getImageData(0, 0, canvas.width, canvas.height);
-            const data = imgData.data;
-            for (let i = 0; i < data.length; i += 4) {
-              const out = evaluateChromaKeyPixel(
-                data[i] / 255,
-                data[i + 1] / 255,
-                data[i + 2] / 255,
-                cfg,
-              );
-              data[i] = Math.round(out.r * 255);
-              data[i + 1] = Math.round(out.g * 255);
-              data[i + 2] = Math.round(out.b * 255);
-              data[i + 3] = Math.round(out.a * 255);
-            }
+            applyChromaKeyToImageData(imgData.data, cfg);
             ctx2d.putImageData(imgData, 0, 0);
           }
         } catch (err) {
