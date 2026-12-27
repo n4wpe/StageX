@@ -41,6 +41,8 @@ import {
 import { computeGsiConnectionStatus, formatGsiStatusLabel } from '../../utils/stagexLogic';
 import {
   postCs2ConsoleCommand,
+  postCs2ConsoleCommandBatch,
+  resolveCommandApiOrigin,
   STAGEX_CSSHARP_RELAY_PLUGIN_SOURCE,
   type BridgeTransportMode,
   type CommandBridgeTargetGame,
@@ -101,6 +103,7 @@ interface SharedPrefsDraft {
   autoRemoveBgOnUpload: boolean;
   autoSyncSteamAvatars: boolean;
   autoSyncLiveStatsToDb: boolean;
+  spectatorSwitchingEnabled: boolean;
 }
 
 interface ObserverDraft {
@@ -242,6 +245,7 @@ export function SettingsPage({
     autoRemoveBgOnUpload: sharedPreferences.autoRemoveBgOnUpload,
     autoSyncSteamAvatars: sharedPreferences.autoSyncSteamAvatars,
     autoSyncLiveStatsToDb: sharedPreferences.autoSyncLiveStatsToDb,
+    spectatorSwitchingEnabled: sharedPreferences.spectatorSwitchingEnabled ?? false,
   }));
 
   // Observer draft state
@@ -343,11 +347,13 @@ export function SettingsPage({
       autoRemoveBgOnUpload: sharedPreferences.autoRemoveBgOnUpload,
       autoSyncSteamAvatars: sharedPreferences.autoSyncSteamAvatars,
       autoSyncLiveStatsToDb: sharedPreferences.autoSyncLiveStatsToDb,
+      spectatorSwitchingEnabled: sharedPreferences.spectatorSwitchingEnabled ?? false,
     }),
     [
       sharedPreferences.autoRemoveBgOnUpload,
       sharedPreferences.autoSyncSteamAvatars,
       sharedPreferences.autoSyncLiveStatsToDb,
+      sharedPreferences.spectatorSwitchingEnabled,
     ],
   );
 
@@ -1157,9 +1163,22 @@ export function SettingsPage({
 
   const serverLogEndpointUrl = `${originBase}${killfeedStatus?.serverLogEndpointPath ?? '/api/killfeed/server-log'}`;
   const serverLogConsoleCmd = `logaddress_add_http "${serverLogEndpointUrl}"`;
-  const mirvEndpointUrl = 'ws://127.0.0.1:3001/mirv';
+  const mirvEndpointUrl = (() => {
+    try {
+      const parsed = new URL(originBase);
+      const wsProto = parsed.protocol === 'https:' ? 'wss:' : 'ws:';
+      const host = parsed.hostname === 'localhost' ? '127.0.0.1' : parsed.hostname;
+      const portPart = parsed.port ? `:${parsed.port}` : '';
+      return `${wsProto}//${host}${portPart}/mirv`;
+    } catch {
+      return 'ws://127.0.0.1:3000/mirv';
+    }
+  })();
   const mirvPglCommandList = [
+    'mirv_pgl stop',
+    'mirv_pgl dataStop',
     `mirv_pgl url "${mirvEndpointUrl}"`,
+    'mirv_pgl events useCache 1',
     'mirv_pgl events enable 1',
     'mirv_pgl start',
   ];
@@ -1176,23 +1195,59 @@ export function SettingsPage({
     if (isSendingMirvCmds) return;
     setIsSendingMirvCmds(true);
     setKillfeedFeedback(null);
-    const cmdsToSend = isCs2ActiveForMirv
+    const targetGame = isCs2ActiveForMirv ? 'CS2' : 'CSGO_LEGACY';
+    const fallbackCmds = isCs2ActiveForMirv
       ? ['mirv_script_load "stagex_killfeed.js"']
       : mirvPglCommandList;
     try {
-      for (const cmd of cmdsToSend) {
-        const res = await postCs2ConsoleCommand(cmd, {
-          endpointUrl: effectiveEndpointUrl,
-          source: 'killfeed-mirv-setup',
-          token: commandToken,
-        });
-        if (!res.ok) {
+      const apiOrigin = resolveCommandApiOrigin(effectiveEndpointUrl);
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+      };
+      if (commandToken.trim()) {
+        headers.Authorization = `Bearer ${commandToken.trim()}`;
+      }
+      const response = await fetch(`${apiOrigin}/api/killfeed/dispatch-mirv`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ game: targetGame }),
+      }).catch(() => null);
+
+      if (response && response.status !== 404) {
+        const data = (await response.json().catch(() => null)) as {
+          ok?: boolean;
+          mirvWsUrl?: string;
+          error?: string;
+        } | null;
+        if (!response.ok || !data?.ok) {
           setKillfeedFeedback({
             type: 'error',
-            text: `${res.error || 'NetCon offline'} — ${cmd}`,
+            text: data?.error || `HTTP ${response.status} — MIRV setup failed`,
           });
           return;
         }
+        setKillfeedFeedback({
+          type: 'success',
+          text: isCs2ActiveForMirv
+            ? 'mirv_script_load "stagex_killfeed.js"'
+            : `mirv_pgl → ${data.mirvWsUrl || mirvEndpointUrl}`,
+        });
+        void refreshKillfeedStatus();
+        return;
+      }
+
+      // Graceful fallback for older remote bridges without /api/killfeed/dispatch-mirv
+      const batchRes = await postCs2ConsoleCommandBatch(fallbackCmds, {
+        endpointUrl: effectiveEndpointUrl,
+        source: 'killfeed-mirv-setup',
+        token: commandToken,
+      });
+      if (!batchRes.ok) {
+        setKillfeedFeedback({
+          type: 'error',
+          text: `${batchRes.error || 'NetCon offline'}`,
+        });
+        return;
       }
       setKillfeedFeedback({
         type: 'success',
@@ -1552,6 +1607,25 @@ export function SettingsPage({
                         className="rounded border-slate-300 accent-[#0284C7]"
                       />
                       <span>{gen.autoSyncStatsLabel}</span>
+                    </label>
+                    <label className="flex items-center gap-2.5 text-xs text-slate-700 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        data-testid="settings-spectator-switching-checkbox"
+                        checked={sharedPrefsDraft.spectatorSwitchingEnabled}
+                        onChange={(e) =>
+                          setSharedPrefsDraft((prev) => ({
+                            ...prev,
+                            spectatorSwitchingEnabled: e.target.checked,
+                          }))
+                        }
+                        className="rounded border-slate-300 accent-[#0284C7]"
+                      />
+                      <span>
+                        {uiLanguage === 'zh'
+                          ? '启用游戏内观战视角切换（POV / 观战快捷键）'
+                          : 'Enable in-game spectator POV switching (POV / watch hotkeys)'}
+                      </span>
                     </label>
                   </div>
                 </div>

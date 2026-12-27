@@ -503,7 +503,9 @@ export const CasterPage: React.FC = () => {
     normalizedHud,
     branding,
     setFocusedPlayer,
+    sharedPreferences,
   } = useStageX();
+  const spectatorSwitchingEnabled = sharedPreferences.spectatorSwitchingEnabled ?? false;
 
   const { specPlayer, bridgeStatus, testNetconConnection } = useSmartObserver();
 
@@ -640,6 +642,9 @@ export const CasterPage: React.FC = () => {
 
   const handleCasterSelectPlayer = useCallback(
     async (player: NormalizedPlayer) => {
+      if (!spectatorSwitchingEnabled) {
+        return;
+      }
       if (usingPreviewRoster) {
         setFocusedPreviewSteamId(player.steamId64);
         showCasterFeedback(
@@ -659,7 +664,7 @@ export const CasterPage: React.FC = () => {
         );
       }
     },
-    [setFocusedPlayer, showCasterFeedback, specPlayer, usingPreviewRoster],
+    [setFocusedPlayer, showCasterFeedback, specPlayer, spectatorSwitchingEnabled, usingPreviewRoster],
   );
 
   const handleCasterTestNetcon = useCallback(async () => {
@@ -677,6 +682,7 @@ export const CasterPage: React.FC = () => {
 
   // 1-0 and F1-F10 keyboard hotkeys on Caster Desk to switch active CS2/CS:GO player camera
   useEffect(() => {
+    if (!spectatorSwitchingEnabled) return undefined;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       const target = event.target as HTMLElement | null;
@@ -711,7 +717,7 @@ export const CasterPage: React.FC = () => {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [allDisplayPlayers, handleCasterSelectPlayer]);
+  }, [allDisplayPlayers, handleCasterSelectPlayer, spectatorSwitchingEnabled]);
 
   const isCasterBridgeLive =
     bridgeStatus?.transportMode === 'SERVER_RCON'

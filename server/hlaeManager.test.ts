@@ -833,7 +833,10 @@ describe('HLAE Manager & Installer Security/Behavior', () => {
       mirvWsUrl: 'ws://127.0.0.1:3000/mirv',
     });
     assert.deepEqual(csgoKillfeed, [
+      'mirv_pgl stop',
+      'mirv_pgl dataStop',
       'mirv_pgl url "ws://127.0.0.1:3000/mirv"',
+      'mirv_pgl events useCache 1',
       'mirv_pgl events enable 1',
       'mirv_pgl start',
     ]);

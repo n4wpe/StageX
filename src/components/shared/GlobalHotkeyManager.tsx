@@ -31,11 +31,18 @@ export function GlobalHotkeyManager({ disabled = false }: GlobalHotkeyManagerPro
 
   const hotkeysEnabled = sharedPreferences.hotkeysEnabled ?? true;
   const globalHotkeysEnabled = sharedPreferences.globalHotkeysEnabled ?? true;
+  const spectatorSwitchingEnabled = sharedPreferences.spectatorSwitchingEnabled ?? false;
   const hotkeys = sharedPreferences.hotkeys ?? DEFAULT_HOTKEYS;
 
   const globalPayload = useMemo(
-    () => buildGlobalDesktopHotkeyPayload(hotkeysEnabled, globalHotkeysEnabled, hotkeys),
-    [hotkeysEnabled, globalHotkeysEnabled, hotkeys],
+    () =>
+      buildGlobalDesktopHotkeyPayload(
+        hotkeysEnabled,
+        globalHotkeysEnabled,
+        hotkeys,
+        spectatorSwitchingEnabled,
+      ),
+    [hotkeysEnabled, globalHotkeysEnabled, hotkeys, spectatorSwitchingEnabled],
   );
   const globalPayloadSignature = useMemo(
     () => JSON.stringify(globalPayload),
@@ -54,6 +61,7 @@ export function GlobalHotkeyManager({ disabled = false }: GlobalHotkeyManagerPro
     saveObsReplay,
     playObsReplay,
     specHudSlot,
+    spectatorSwitchingEnabled,
   });
   latestRef.current = {
     overlayFlags,
@@ -64,6 +72,7 @@ export function GlobalHotkeyManager({ disabled = false }: GlobalHotkeyManagerPro
     saveObsReplay,
     playObsReplay,
     specHudSlot,
+    spectatorSwitchingEnabled,
   };
 
   const executeHotkeyAction = useCallback((actionId: HotkeyActionId) => {
@@ -79,6 +88,9 @@ export function GlobalHotkeyManager({ disabled = false }: GlobalHotkeyManagerPro
     } = latestRef.current;
 
     if (actionId.startsWith('specPlayer')) {
+      if (!latestRef.current.spectatorSwitchingEnabled) {
+        return;
+      }
       const slotNum = Number(actionId.slice('specPlayer'.length));
       if (Number.isInteger(slotNum) && slotNum >= 1 && slotNum <= 10) {
         void doSpecHudSlot(slotNum);

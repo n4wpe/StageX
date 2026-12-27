@@ -719,7 +719,7 @@ export function SmartObserverProvider({ children }: { children: React.ReactNode 
 
   useEffect(() => {
     if (isBridgeStatusBlockedViewport()) return undefined;
-    if (!isCasterRoute() && config.mode === 'OFF') return undefined;
+    if (!isCasterRoute() && !isCopilotRoute() && config.mode === 'OFF') return undefined;
     const id = window.setInterval(() => {
       void refreshBridgeStatus();
     }, 4000);
@@ -1232,6 +1232,16 @@ export function SmartObserverProvider({ children }: { children: React.ReactNode 
       playerName?: string,
       steamId64?: string,
     ): Promise<Cs2CommandDispatchResult> => {
+      if (!sharedPreferences.spectatorSwitchingEnabled) {
+        return {
+          ok: false,
+          cmd: '',
+          source: 'manual',
+          endpoint: effectiveEndpointUrl,
+          timestampMs: Date.now(),
+          error: 'Spectator view switching is disabled in Settings.',
+        };
+      }
       const cleanSlot = Math.max(0, Math.min(64, Math.round(slot)));
       const hudCanonicalSlot = cleanSlot === 0 ? 10 : cleanSlot;
       const hudMatched =
@@ -1390,6 +1400,8 @@ export function SmartObserverProvider({ children }: { children: React.ReactNode 
       normalizedHud.players1To10,
       observerLive.players,
       sendCommandSequence,
+      sharedPreferences.spectatorSwitchingEnabled,
+      effectiveEndpointUrl,
     ],
   );
 

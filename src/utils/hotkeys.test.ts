@@ -182,6 +182,25 @@ test('specPlayer1..specPlayer10 stay unbound by default and register cleanly as 
   assert.equal(boundPayload.specPlayer1, 'F1');
   assert.equal(boundPayload.specPlayer5, 'F5');
   assert.equal(boundPayload.specPlayer10, 'F10');
+
+  assert.equal(DEFAULT_SHARED_CLIENT_PREFERENCES.spectatorSwitchingEnabled, false);
+  const patched = mergeSharedClientPreferencesPatch(DEFAULT_SHARED_CLIENT_PREFERENCES, {
+    spectatorSwitchingEnabled: true,
+  });
+  assert.equal(patched.spectatorSwitchingEnabled, true);
+
+  const disabledPayload = buildGlobalDesktopHotkeyPayload(
+    true,
+    true,
+    {
+      ...DEFAULT_HOTKEYS,
+      ...SPEC_PLAYER_FKEY_PRESET,
+    },
+    false,
+  );
+  assert.equal(disabledPayload.specPlayer1, undefined);
+  assert.equal(disabledPayload.specPlayer10, undefined);
+  assert.equal(disabledPayload.swapSides, 'Alt+Y');
 });
 
 test('buildCs2PlayerBindScript generates ordered F1-F10 CS2 binds by name and by Steam AccountID', () => {

@@ -91,7 +91,9 @@ export function LivePage() {
     upsertPlayersBatch,
     showCs2Ui,
     showCsgoUi,
+    sharedPreferences,
   } = useStageX();
+  const spectatorSwitchingEnabled = sharedPreferences.spectatorSwitchingEnabled ?? false;
   const { config: smartObserverConfig, decision: smartObserverDecision, specPlayer } =
     useSmartObserver();
   const { ui, tr } = useUiTranslation();
@@ -509,51 +511,65 @@ export function LivePage() {
                     >
                       <td className="py-2.5 px-3 font-mono-tabular tabular-nums">
                         <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const label = dbPlayer?.alias || p.name;
-                              void specPlayer(specSlot, label, p.steamId64).then((res) => {
-                                setToastMessage(
-                                  res.ok
-                                    ? hasOverflowOrCoachMatch && live.gameSource !== 'CSGO_LEGACY'
-                                      ? tr(
-                                          `Switched POV to ${label} (via SteamID)`,
-                                          `已切换视角至 ${label}（通过 SteamID）`,
-                                        )
-                                      : tr(
-                                          `Switched POV to ${label} (slot ${specSlot})`,
-                                          `已切换视角至 ${label}（槽位 ${specSlot}）`,
-                                        )
-                                    : res.error ||
-                                      tr(
-                                        `Failed to switch POV to ${label} (slot ${specSlot})`,
-                                        `无法切换视角至 ${label}（槽位 ${specSlot}）`,
-                                      ),
-                                );
-                              });
-                            }}
-                            title={
-                              live.gameSource !== 'CSGO_LEGACY'
-                                ? tr(
-                                    `Spectate ${dbPlayer?.alias || p.name} by SteamID (spec_player_by_accountid, 6v6 safe)`,
-                                    `按 SteamID 观战 ${dbPlayer?.alias || p.name}（spec_player_by_accountid，支持 6v6）`,
-                                  )
-                                : tr(
-                                    `Spectate ${dbPlayer?.alias || p.name} (spec_player ${specSlot})`,
-                                    `观战 ${dbPlayer?.alias || p.name} (spec_player ${specSlot})`,
-                                  )
-                            }
-                            className={`w-6 h-6 rounded border flex items-center justify-center font-bold transition-colors cursor-pointer ${
-                              isCoach
-                                ? 'bg-violet-100 hover:bg-violet-200 border-violet-300 text-violet-700'
-                                : isSmartRec
-                                ? 'bg-[#0284C7] border-[#0284C7] text-white'
-                                : 'bg-[#F8FAFC] hover:bg-slate-200 border-slate-300 text-slate-700'
-                            }`}
-                          >
-                            {slotLabel}
-                          </button>
+                          {spectatorSwitchingEnabled ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const label = dbPlayer?.alias || p.name;
+                                void specPlayer(specSlot, label, p.steamId64).then((res) => {
+                                  setToastMessage(
+                                    res.ok
+                                      ? hasOverflowOrCoachMatch && live.gameSource !== 'CSGO_LEGACY'
+                                        ? tr(
+                                            `Switched POV to ${label} (via SteamID)`,
+                                            `已切换视角至 ${label}（通过 SteamID）`,
+                                          )
+                                        : tr(
+                                            `Switched POV to ${label} (slot ${specSlot})`,
+                                            `已切换视角至 ${label}（槽位 ${specSlot}）`,
+                                          )
+                                      : res.error ||
+                                        tr(
+                                          `Failed to switch POV to ${label} (slot ${specSlot})`,
+                                          `无法切换视角至 ${label}（槽位 ${specSlot}）`,
+                                        ),
+                                  );
+                                });
+                              }}
+                              title={
+                                live.gameSource !== 'CSGO_LEGACY'
+                                  ? tr(
+                                      `Spectate ${dbPlayer?.alias || p.name} by SteamID (spec_player_by_accountid, 6v6 safe)`,
+                                      `按 SteamID 观战 ${dbPlayer?.alias || p.name}（spec_player_by_accountid，支持 6v6）`,
+                                    )
+                                  : tr(
+                                      `Spectate ${dbPlayer?.alias || p.name} (spec_player ${specSlot})`,
+                                      `观战 ${dbPlayer?.alias || p.name} (spec_player ${specSlot})`,
+                                    )
+                              }
+                              className={`w-6 h-6 rounded border flex items-center justify-center font-bold transition-colors cursor-pointer ${
+                                isCoach
+                                  ? 'bg-violet-100 hover:bg-violet-200 border-violet-300 text-violet-700'
+                                  : isSmartRec
+                                  ? 'bg-[#0284C7] border-[#0284C7] text-white'
+                                  : 'bg-[#F8FAFC] hover:bg-slate-200 border-slate-300 text-slate-700'
+                              }`}
+                            >
+                              {slotLabel}
+                            </button>
+                          ) : (
+                            <span
+                              className={`w-6 h-6 rounded border flex items-center justify-center font-bold ${
+                                isCoach
+                                  ? 'bg-violet-100 border-violet-300 text-violet-700'
+                                  : isSmartRec
+                                  ? 'bg-[#0284C7] border-[#0284C7] text-white'
+                                  : 'bg-[#F8FAFC] border-slate-300 text-slate-700'
+                              }`}
+                            >
+                              {slotLabel}
+                            </span>
+                          )}
                           <span
                             title={p.isAlive ? tr(`Alive (${p.hp} HP)`, `存活 (${p.hp} HP)`) : tr('Eliminated', '已阵亡')}
                             className={`w-2 h-2 rounded-full ${

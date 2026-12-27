@@ -78,7 +78,7 @@ export function SetupGuideModal({ isOpen, onClose, onNavigate }: SetupGuideModal
     typeof window !== 'undefined' ? buildObsHudUrl(origin) : '/hud?obs=true';
   const gsiEndpointUrl = `${origin.replace(/\/+$/, '')}/gsi`;
   const mirvWsUrl = `${origin.replace(/^http/i, 'ws').replace(/\/+$/, '')}/mirv`;
-  const csgoMirvCmd = `mirv_pgl url "${mirvWsUrl}"; mirv_pgl start`;
+  const csgoMirvCmd = `mirv_pgl stop; mirv_pgl dataStop; mirv_pgl url "${mirvWsUrl}"; mirv_pgl events useCache 1; mirv_pgl events enable 1; mirv_pgl start`;
 
   const tabGuideEntries: readonly TabGuideEntry[] = [
     {

@@ -132,6 +132,7 @@ export const HotkeysSettingsPanel: React.FC = () => {
   const isDesktop = typeof window !== 'undefined' && Boolean(window.stagexDesktop?.isDesktop);
   const hotkeysEnabled = sharedPreferences.hotkeysEnabled ?? true;
   const globalHotkeysEnabled = sharedPreferences.globalHotkeysEnabled ?? true;
+  const spectatorSwitchingEnabled = sharedPreferences.spectatorSwitchingEnabled ?? false;
   const hotkeys = sharedPreferences.hotkeys ?? DEFAULT_HOTKEYS;
 
   const conflicts = useMemo(() => findHotkeyConflicts(hotkeys), [hotkeys]);
@@ -341,7 +342,9 @@ export const HotkeysSettingsPanel: React.FC = () => {
       </div>
 
       <div className="space-y-5">
-        {CATEGORY_ORDER.map((category) => {
+        {CATEGORY_ORDER.filter(
+          (category) => spectatorSwitchingEnabled || category.id !== 'SPECTATING',
+        ).map((category) => {
           const items = HOTKEY_ACTION_DEFS.filter((def) => def.category === category.id);
           return (
             <div key={category.id} className="space-y-2.5">

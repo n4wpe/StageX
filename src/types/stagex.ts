@@ -1527,6 +1527,8 @@ export interface BroadcastClientStats {
   totalClients: number;
   hudClients: number;
   obsClients: number;
+  obsBrowserClients?: number;
+  overlayClients?: number;
   operatorClients: number;
 }
 

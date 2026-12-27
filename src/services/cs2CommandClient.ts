@@ -117,13 +117,67 @@ export interface Cs2CommandDispatchResult {
   error?: string;
 }
 
+export function isLoopbackHostname(hostname: string): boolean {
+  const clean = hostname.trim().toLowerCase().replace(/^\[|\]$/g, '');
+  return (
+    clean === 'localhost' ||
+    clean === '::1' ||
+    clean === '0.0.0.0' ||
+    /^127(?:\.\d{1,3}){3}$/.test(clean)
+  );
+}
+
+export function isPrivateLanHostname(hostname: string): boolean {
+  const clean = hostname.trim().toLowerCase().replace(/^\[|\]$/g, '');
+  if (!clean || isLoopbackHostname(clean)) return false;
+
+  const ipv4Match = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(clean);
+  if (ipv4Match) {
+    const a = Number(ipv4Match[1]);
+    const b = Number(ipv4Match[2]);
+    if (a === 10) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true;
+    return false;
+  }
+
+  if (
+    clean.endsWith('.local') ||
+    clean.endsWith('.lan') ||
+    clean.endsWith('.home') ||
+    clean.endsWith('.internal')
+  ) {
+    return true;
+  }
+
+  // Single-label local network hostnames (e.g. "gaming-pc")
+  return !clean.includes('.') && /^[a-z0-9-]+$/.test(clean);
+}
+
 /**
  * Resolves the active POST /command endpoint URL.
  * If the operator enters a custom URL (e.g. `http://localhost:3000/command` when running a
- * local bridge alongside a hosted UI), validate its scheme and use it directly;
- * otherwise default to `${window.location.origin}/command` (which is `http://localhost:3000/command` locally).
+ * local bridge alongside a hosted cloud UI), validate its scheme and use it directly;
+ * however, if the browser itself is running on a LAN address (e.g. Mobile Copilot opened on
+ * a phone at `http://192.168.x.x:3000/copilot`) and a synced desktop override points to
+ * `localhost`/`127.0.0.1`, rewrite it to the active LAN server origin so the phone reaches
+ * the StageX PC server instead of its own loopback interface.
  */
-export function resolveCommandEndpointUrl(overrideUrl?: string): string {
+export function resolveCommandEndpointUrl(
+  overrideUrl?: string,
+  currentLocation?: { origin?: string; hostname?: string } | null,
+): string {
+  const loc =
+    currentLocation !== undefined
+      ? currentLocation
+      : typeof window !== 'undefined'
+        ? window.location
+        : null;
+  const currentOrigin = loc?.origin ? loc.origin.replace(/\/+$/, '') : '';
+  const currentHostname = loc?.hostname ?? '';
+
   const raw = (overrideUrl || '').trim();
   if (raw) {
     try {
@@ -132,26 +186,40 @@ export function resolveCommandEndpointUrl(overrideUrl?: string): string {
         if (!parsed.pathname || parsed.pathname === '/') {
           parsed.pathname = '/command';
         }
+        if (
+          currentOrigin &&
+          isLoopbackHostname(parsed.hostname) &&
+          isPrivateLanHostname(currentHostname)
+        ) {
+          return `${currentOrigin}${parsed.pathname}${parsed.search}`;
+        }
         return parsed.toString();
       }
     } catch {
       // Fall through to origin default
     }
   }
-  if (typeof window !== 'undefined' && window.location?.origin) {
-    return `${window.location.origin.replace(/\/+$/, '')}/command`;
+  if (currentOrigin) {
+    return `${currentOrigin}/command`;
   }
   return 'http://localhost:3000/command';
 }
 
-export function resolveCommandApiOrigin(commandEndpointUrl?: string): string {
-  const endpoint = resolveCommandEndpointUrl(commandEndpointUrl);
+export function resolveCommandApiOrigin(
+  commandEndpointUrl?: string,
+  currentLocation?: { origin?: string; hostname?: string } | null,
+): string {
+  const endpoint = resolveCommandEndpointUrl(commandEndpointUrl, currentLocation);
   try {
     return new URL(endpoint).origin;
   } catch {
-    return typeof window !== 'undefined' && window.location?.origin
-      ? window.location.origin
-      : 'http://localhost:3000';
+    const loc =
+      currentLocation !== undefined
+        ? currentLocation
+        : typeof window !== 'undefined'
+          ? window.location
+          : null;
+    return loc?.origin ? loc.origin.replace(/\/+$/, '') : 'http://localhost:3000';
   }
 }
 

@@ -18,6 +18,8 @@ import {
   AUTO_TIMEOUT_FADEOUT_DURATION_MS,
   computeEaseOutFadeInVolume,
   resolveMusicTrackMetadata,
+  shouldMuteHudAudioOutput,
+  shouldPermitHudTimeoutPlayback,
 } from '../../utils/phaseAudioAutomation';
 import { BUILT_IN_TIMEOUT_TRACKS, isTimeoutMusicTrack } from '../../utils/defaultData';
 import { getYouTubeEmbedUrl } from '../../utils/youtubeUtils';
@@ -32,6 +34,8 @@ import {
 interface HudAudioStingerLayerProps {
   previewVisualOnly?: boolean;
   isObsMode?: boolean;
+  /** Floating in-game overlay mode: zero visual stingers/videos, plays timeout audio only when no OBS Browser Source is connected. */
+  audioOnly?: boolean;
 }
 
 function resolveBuiltInTimeoutFallbackUrl(
@@ -58,6 +62,7 @@ function resolveBuiltInTimeoutFallbackUrl(
 export function HudAudioStingerLayer({
   previewVisualOnly = false,
   isObsMode = false,
+  audioOnly = false,
 }: HudAudioStingerLayerProps) {
   const {
     live,
@@ -65,18 +70,43 @@ export function HudAudioStingerLayer({
     timeoutState,
     branding,
     audioConfig,
+    clientStats,
     lastAudioCommand,
     lastStingerCommand,
     playNextMusicTrack,
     notifyAudioTrackEnded,
   } = useStageX();
 
-  // Honor Director's "Mute Local Preview (OBS Only)" toggle:
+  const currentTrack =
+    audioConfig.tracks.find(
+      (t) =>
+        t.id === audioConfig.currentTrackId &&
+        t.category === audioConfig.activeCategory &&
+        (audioConfig.activeCategory === 'TACTICAL_TIMEOUT' || !isTimeoutMusicTrack(t)),
+    ) ??
+    (audioConfig.activeCategory === 'TACTICAL_TIMEOUT'
+      ? BUILT_IN_TIMEOUT_TRACKS.find((t) => t.id === audioConfig.currentTrackId) ??
+        audioConfig.tracks.find((t) => t.category === 'TACTICAL_TIMEOUT') ??
+        BUILT_IN_TIMEOUT_TRACKS[0]
+      : audioConfig.tracks.find(
+          (t) => t.category === audioConfig.activeCategory && !isTimeoutMusicTrack(t),
+        ) ?? null);
+
+  // Honor Director's "Mute Local Preview (OBS Only)" toggle and prevent OBS + Overlay double-audio echo:
   // - OBS Browser Source (/hud?obs=true) ALWAYS plays immediately without manual clicks.
+  // - Floating In-Game Overlay (audioOnly) plays timeout/start-round audio ONLY when no OBS Browser Source is connected.
   // - Local /hud preview is muted when muteLocalPreview is ON (zero echo).
   // - Embedded Director monitor (previewVisualOnly) stays silent.
-  const isAudioOutputMuted =
-    previewVisualOnly || (!isObsMode && Boolean(audioConfig.muteLocalPreview));
+  const isAudioOutputMuted = shouldMuteHudAudioOutput({
+    previewVisualOnly,
+    isObsMode,
+    muteLocalPreview: Boolean(audioConfig.muteLocalPreview),
+    audioOnly,
+    obsBrowserClients: clientStats.obsBrowserClients ?? 0,
+    activeCategory: audioConfig.activeCategory,
+    currentTrack,
+    lastAudioCommandCategory: lastAudioCommand?.category ?? null,
+  });
 
   // Dual music decks for pop-free 1.2s ease-out fade-in and true 1.5s–2.0s category crossfades
   const deckARef = useRef<HTMLAudioElement | null>(null);
@@ -148,35 +178,14 @@ export function HudAudioStingerLayer({
   );
   const [isAutoplayBlocked, setIsAutoplayBlocked] = useState(false);
 
-  const currentTrack =
-    audioConfig.tracks.find(
-      (t) =>
-        t.id === audioConfig.currentTrackId &&
-        t.category === audioConfig.activeCategory &&
-        (audioConfig.activeCategory === 'TACTICAL_TIMEOUT' || !isTimeoutMusicTrack(t)),
-    ) ??
-    (audioConfig.activeCategory === 'TACTICAL_TIMEOUT'
-      ? BUILT_IN_TIMEOUT_TRACKS.find((t) => t.id === audioConfig.currentTrackId) ??
-        audioConfig.tracks.find((t) => t.category === 'TACTICAL_TIMEOUT') ??
-        BUILT_IN_TIMEOUT_TRACKS[0]
-      : audioConfig.tracks.find(
-          (t) => t.category === audioConfig.activeCategory && !isTimeoutMusicTrack(t),
-        ) ?? null);
-
-  const isTacticalTimeoutLive =
-    timeoutState.isActive &&
-    timeoutState.callingSide !== 'PAUSED' &&
-    timeoutState.callingSide !== 'ADMIN_PAUSE';
-  const normalizedRoundPhase = (live.round.phase ?? '').trim().toLowerCase();
-  const isExplicitTimeoutPlayCommand =
-    lastAudioCommand?.type === 'PLAY_TRACK' &&
-    lastAudioCommand.category === 'TACTICAL_TIMEOUT' &&
-    (lastAudioCommand.reason === 'TIMEOUT_START' || lastAudioCommand.reason === 'MANUAL');
-  const isTimeoutPlaybackPermitted =
-    isTacticalTimeoutLive ||
-    (isExplicitTimeoutPlayCommand &&
-      (lastAudioCommand?.reason === 'MANUAL' ||
-        (activeScene === 'IN_GAME_HUD' && normalizedRoundPhase === 'freezetime')));
+  const isTimeoutPlaybackPermitted = shouldPermitHudTimeoutPlayback({
+    timeoutIsActive: timeoutState.isActive,
+    timeoutCallingSide: timeoutState.callingSide,
+    phaseCountdownType: live.round.phaseCountdownType,
+    roundPhase: live.round.phase,
+    activeScene,
+    lastAudioCommand,
+  });
 
   const resolvedTrackMeta = currentTrack
     ? resolveMusicTrackMetadata(currentTrack)
@@ -610,6 +619,16 @@ export function HudAudioStingerLayer({
       return;
     }
 
+    // If an explicit PLAY_TRACK WebSocket command arrived on this render, defer to Effect #2 so
+    // it starts the track once with its exact fade/crossfade timings instead of double-starting play().
+    if (
+      lastAudioCommand &&
+      lastAudioCommand.type === 'PLAY_TRACK' &&
+      lastAudioCommand.triggeredAtMs !== lastCommandTsRef.current
+    ) {
+      return;
+    }
+
     const isDifferentTrack =
       audio.dataset.trackId !== currentTrack.id || audio.dataset.trackUrl !== currentTrack.url;
 
@@ -637,6 +656,7 @@ export function HudAudioStingerLayer({
     audioConfig.isPlaying,
     audioConfig.masterVolume,
     isTimeoutPlaybackPermitted,
+    lastAudioCommand,
     attemptAudioPlay,
     cancelActiveFadeIn,
     cancelActiveFadeOut,
@@ -1172,6 +1192,7 @@ export function HudAudioStingerLayer({
       seekToSec = 0,
       chromaOverride?: ChromaKeyConfig,
     ) => {
+      if (audioOnly) return;
       const targetUrl = (overrideUrl ?? audioConfig.stingerVideoUrl).trim();
       const hasValidCustomUrl = Boolean(targetUrl && !/^blob:/i.test(targetUrl));
       const resolvedKind: 'VIDEO' | 'BUILTIN' =
@@ -1267,6 +1288,7 @@ export function HudAudioStingerLayer({
       }, 0);
     },
     [
+      audioOnly,
       audioConfig.stingerVideoUrl,
       audioConfig.stingerDurationSec,
       audioConfig.stingerHasAudio,
@@ -1487,6 +1509,7 @@ export function HudAudioStingerLayer({
   const preloadStingerUrl =
     isObsMode &&
     !previewVisualOnly &&
+    !audioOnly &&
     audioConfig.stingerVideoUrl &&
     !/^blob:/i.test(audioConfig.stingerVideoUrl)
       ? audioConfig.stingerVideoUrl
@@ -1494,6 +1517,7 @@ export function HudAudioStingerLayer({
   const preloadBrollUrl =
     isObsMode &&
     !previewVisualOnly &&
+    !audioOnly &&
     branding.brollVideoUrl &&
     !/^blob:/i.test(branding.brollVideoUrl) &&
     !/youtube\.com|youtu\.be/i.test(branding.brollVideoUrl)
@@ -1603,31 +1627,33 @@ export function HudAudioStingerLayer({
 
   return (
     <>
-      <audio
-        ref={faceOffAudioRef}
-        src={FACE_OFF_STINGER_AUDIO_URL}
-        data-testid="hud-faceoff-stinger-audio"
-        preload="auto"
-        muted={isAudioOutputMuted}
-        onLoadedMetadata={(e) => {
-          const targetSeek = faceOffPendingSeekSecRef.current;
-          if (targetSeek > 0 && faceOffTimelineRef.current.isActive) {
-            try {
-              e.currentTarget.currentTime = targetSeek;
-            } catch {
-              // Ignore seek errors
+      {!audioOnly && (
+        <audio
+          ref={faceOffAudioRef}
+          src={FACE_OFF_STINGER_AUDIO_URL}
+          data-testid="hud-faceoff-stinger-audio"
+          preload="auto"
+          muted={isAudioOutputMuted}
+          onLoadedMetadata={(e) => {
+            const targetSeek = faceOffPendingSeekSecRef.current;
+            if (targetSeek > 0 && faceOffTimelineRef.current.isActive) {
+              try {
+                e.currentTarget.currentTime = targetSeek;
+              } catch {
+                // Ignore seek errors
+              }
             }
-          }
-        }}
-        onEnded={() => {
-          faceOffAudioEndedRef.current = true;
-        }}
-        onError={() => {
-          faceOffAudioErrorRef.current = true;
-        }}
-      />
+          }}
+          onEnded={() => {
+            faceOffAudioEndedRef.current = true;
+          }}
+          onError={() => {
+            faceOffAudioErrorRef.current = true;
+          }}
+        />
+      )}
 
-      {isObsMode && !previewVisualOnly && (
+      {isObsMode && !previewVisualOnly && !audioOnly && (
         <video
           data-testid="obs-preload-gameon-video"
           src={FACE_OFF_GAMEON_VIDEO_URL}
@@ -1682,7 +1708,8 @@ export function HudAudioStingerLayer({
         </>
       )}
 
-      {isStingerVisible &&
+      {!audioOnly &&
+        isStingerVisible &&
         stingerKind === 'BUILTIN' && (
           <>
             {isFaceOffVisible && (
@@ -1738,7 +1765,8 @@ export function HudAudioStingerLayer({
           </>
         )}
 
-      {isStingerVisible &&
+      {!audioOnly &&
+        isStingerVisible &&
         stingerKind === 'VIDEO' &&
         audioConfig.stingerVideoUrl &&
         !/^blob:/i.test(audioConfig.stingerVideoUrl) && (

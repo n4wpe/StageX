@@ -49,6 +49,7 @@ export interface SharedClientPreferences {
   autoRemoveBgOnUpload: boolean;
   hotkeysEnabled: boolean;
   globalHotkeysEnabled: boolean;
+  spectatorSwitchingEnabled: boolean;
   hotkeys: HotkeysMap;
   smartObserver?: SharedSmartObserverPreferences;
 }
@@ -78,6 +79,7 @@ export const DEFAULT_SHARED_CLIENT_PREFERENCES: SharedClientPreferences = {
   autoRemoveBgOnUpload: false,
   hotkeysEnabled: true,
   globalHotkeysEnabled: true,
+  spectatorSwitchingEnabled: false,
   hotkeys: { ...DEFAULT_HOTKEYS },
 };
 
@@ -269,6 +271,10 @@ export function sanitizeSharedClientPreferences(
       typeof stripped.globalHotkeysEnabled === 'boolean'
         ? stripped.globalHotkeysEnabled
         : base.globalHotkeysEnabled,
+    spectatorSwitchingEnabled:
+      typeof stripped.spectatorSwitchingEnabled === 'boolean'
+        ? stripped.spectatorSwitchingEnabled
+        : base.spectatorSwitchingEnabled,
     hotkeys:
       stripped.hotkeys !== undefined
         ? sanitizeHotkeysMap(stripped.hotkeys, base.hotkeys)
@@ -314,6 +320,9 @@ export function mergeSharedClientPreferencesPatch(
   }
   if (typeof stripped.globalHotkeysEnabled === 'boolean') {
     next.globalHotkeysEnabled = stripped.globalHotkeysEnabled;
+  }
+  if (typeof stripped.spectatorSwitchingEnabled === 'boolean') {
+    next.spectatorSwitchingEnabled = stripped.spectatorSwitchingEnabled;
   }
   if (stripped.hotkeys !== undefined) {
     next.hotkeys = sanitizeHotkeysMap(stripped.hotkeys, base.hotkeys);

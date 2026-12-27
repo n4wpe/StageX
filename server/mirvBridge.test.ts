@@ -6,6 +6,7 @@ import { KillfeedEngine, type KillfeedPlayerLookupContext } from './killfeedEngi
 import {
   MirvWebSocketBridge,
   buildCs2MirvScriptTemplate,
+  buildCsgoMirvPglCommands,
   createMirvConnectionParserState,
   parseMirvRawFrame,
 } from './mirvBridge';
@@ -441,6 +442,48 @@ test('buildCs2MirvScriptTemplate guards null/empty assister/attacker from coerci
   assert.match(script, /rawId === null \|\| rawId === undefined \|\| rawId === '' \|\| typeof rawId === 'boolean'/);
   assert.match(script, /Number\.isInteger\(idx\)/);
   assert.match(script, /event:\s*eventName/);
+  // Anti-stutter guarantees: zero-allocation fast-path, async flush, exponential backoff, entity cache, hot-swap dispatch
+  assert.match(script, /fastOnGameEvent/);
+  assert.match(script, /scheduleFlush/);
+  assert.match(script, /scheduleReconnect/);
+  assert.match(script, /entityHintCache/);
+  assert.match(script, /lastPlayerInfoSig/);
+  assert.match(script, /state\.dispatch\s*=\s*dispatchGameEvent/);
 });
+
+test('buildCsgoMirvPglCommands resets prior stream, disables cam data, enables event caching, and starts cleanly', () => {
+  const cmds = buildCsgoMirvPglCommands('ws://127.0.0.1:3000/mirv');
+  assert.deepEqual(cmds, [
+    'mirv_pgl stop',
+    'mirv_pgl dataStop',
+    'mirv_pgl url "ws://127.0.0.1:3000/mirv"',
+    'mirv_pgl events useCache 1',
+    'mirv_pgl events enable 1',
+    'mirv_pgl start',
+  ]);
+});
+
+test('Mirv binary parser fast-skips high-frequency irrelevant cached events without polluting user cache', () => {
+  const state = createMirvConnectionParserState();
+  // First weapon_fire registers schema id=77
+  const firstFire = Buffer.concat([
+    encodeCString('gameEvent'),
+    encodeInt32LE(77),
+    encodeCString('weapon_fire'),
+    encodeCString('userid'),
+    Buffer.from([3]),
+    encodeInt32LE(99),
+  ]);
+  const res1 = parseMirvRawFrame(firstFire, true, state);
+  assert.deepEqual(res1, [{ kind: 'game_event', eventName: 'weapon_fire' }]);
+  assert.equal(state.usersByUserId.has(99), false);
+
+  // Subsequent cached weapon_fire skips payload deserialization immediately
+  const cachedFire = Buffer.concat([encodeCString('gameEvent'), encodeInt32LE(77), encodeInt32LE(99)]);
+  const res2 = parseMirvRawFrame(cachedFire, true, state);
+  assert.deepEqual(res2, [{ kind: 'game_event', eventName: 'weapon_fire' }]);
+  assert.equal(state.usersByUserId.has(99), false);
+});
+
 
 

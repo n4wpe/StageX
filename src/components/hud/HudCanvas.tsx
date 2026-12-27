@@ -41,6 +41,7 @@ import {
   type HudDemoPhasePreview,
 } from './HudModeContext';
 import { PauseLowerThirdBug } from './PauseLowerThirdBug';
+import { OverlayDemoTimescalePanel } from './OverlayDemoTimescalePanel';
 import { PlayerSidebars } from './PlayerSidebars';
 import { TimeoutOverlay } from './TimeoutOverlay';
 import { TopScoreboard } from './TopScoreboard';
@@ -520,6 +521,7 @@ export function HudCanvas({
               <BroadcastOverlays replayMinimalOnly />
               <CustomKillfeed replayMinimalOnly />
               <TopScoreboard hideMapWinPips hideEyebrowHeader />
+              {isOverlayMode && <OverlayDemoTimescalePanel />}
               <PlayerSidebars replayMinimalMode />
               <FocusedPlayerCard replayMinimalMode hideSponsorBar />
             </div>
@@ -535,6 +537,7 @@ export function HudCanvas({
             <BroadcastOverlays />
             <CustomKillfeed />
             <TopScoreboard />
+            {isOverlayMode && <OverlayDemoTimescalePanel />}
             <PlayerSidebars />
             <FocusedPlayerCard />
             <TimeoutOverlay />
@@ -736,20 +739,25 @@ export function HudCanvas({
             </div>
           )}
         </div>
-        {!isOverlayMode &&
-          (useAdaptiveStage ? (
-            <div style={centered1080pBoxStyle} className="pointer-events-none absolute z-50">
-              <HudAudioStingerLayer
-                previewVisualOnly={embedded}
-                isObsMode={keyPrefix === 'obs'}
-              />
-            </div>
-          ) : (
+        {isOverlayMode ? (
+          <HudAudioStingerLayer
+            previewVisualOnly={embedded}
+            isObsMode={keyPrefix === 'obs'}
+            audioOnly
+          />
+        ) : useAdaptiveStage ? (
+          <div style={centered1080pBoxStyle} className="pointer-events-none absolute z-50">
             <HudAudioStingerLayer
               previewVisualOnly={embedded}
               isObsMode={keyPrefix === 'obs'}
             />
-          ))}
+          </div>
+        ) : (
+          <HudAudioStingerLayer
+            previewVisualOnly={embedded}
+            isObsMode={keyPrefix === 'obs'}
+          />
+        )}
       </HudLayoutScaleProvider>
     );
   };

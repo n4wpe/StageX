@@ -1060,3 +1060,90 @@ export function evaluatePostTimeoutRoundStartAudio(
     action: null,
   };
 }
+
+/**
+ * Determines whether TACTICAL_TIMEOUT background music is currently permitted to play
+ * on a HUD audio receiver, accounting for both synced timeoutState and raw GSI
+ * phase_countdowns ('timeout_ct' / 'timeout_t') as well as explicit server/manual PLAY_TRACK commands.
+ */
+export function shouldPermitHudTimeoutPlayback(params: {
+  timeoutIsActive: boolean;
+  timeoutCallingSide: TimeoutCallingSide | null;
+  phaseCountdownType?: string | null;
+  roundPhase?: string | null;
+  activeScene: BroadcastScene;
+  lastAudioCommand?: BroadcastAudioCommand | null;
+}): boolean {
+  const normalizedCountdown = (params.phaseCountdownType ?? '').trim().toLowerCase();
+  const isTacticalTimeoutLive =
+    normalizedCountdown === 'timeout_ct' ||
+    normalizedCountdown === 'timeout_t' ||
+    (params.timeoutIsActive &&
+      params.timeoutCallingSide !== 'PAUSED' &&
+      params.timeoutCallingSide !== 'ADMIN_PAUSE');
+
+  if (isTacticalTimeoutLive) {
+    return true;
+  }
+
+  const normalizedRoundPhase = (params.roundPhase ?? '').trim().toLowerCase();
+  const cmd = params.lastAudioCommand;
+  const isExplicitTimeoutPlayCommand =
+    cmd?.type === 'PLAY_TRACK' &&
+    cmd.category === 'TACTICAL_TIMEOUT' &&
+    (cmd.reason === 'TIMEOUT_START' || cmd.reason === 'MANUAL');
+
+  if (!isExplicitTimeoutPlayCommand) {
+    return false;
+  }
+
+  if (cmd?.reason === 'MANUAL') {
+    return true;
+  }
+
+  // Allow server-issued TIMEOUT_START audio during freezetime, round-over handoff, or initial unknown round phase;
+  // stop only once live play begins without an active timeout.
+  return params.activeScene === 'IN_GAME_HUD' && normalizedRoundPhase !== 'live';
+}
+
+/**
+ * Determines whether a HUD audio receiver should mute audio output:
+ * - Embedded Director preview monitors (`previewVisualOnly`) are always silent.
+ * - Local non-OBS `/hud` previews honor `muteLocalPreview`.
+ * - Floating In-Game Overlay (`audioOnly`) plays in-game audio (TACTICAL_TIMEOUT / START_ROUND)
+ *   ONLY when no standalone OBS Browser Source (`obsBrowserClients === 0`) is connected,
+ *   guaranteeing audible timeout music in overlay-only setups with zero double-audio echo when OBS is active.
+ */
+export function shouldMuteHudAudioOutput(params: {
+  previewVisualOnly: boolean;
+  isObsMode: boolean;
+  muteLocalPreview: boolean;
+  audioOnly?: boolean;
+  obsBrowserClients?: number;
+  activeCategory?: MusicCategoryId | null;
+  currentTrack?: Pick<MusicTrack, 'category' | 'id' | 'title' | 'fileName' | 'url'> | null;
+  lastAudioCommandCategory?: MusicCategoryId | null;
+}): boolean {
+  if (params.previewVisualOnly) {
+    return true;
+  }
+  if (!params.isObsMode && params.muteLocalPreview) {
+    return true;
+  }
+  if (params.audioOnly) {
+    if ((params.obsBrowserClients ?? 0) > 0) {
+      return true;
+    }
+    const isInGameAudioCategory =
+      params.activeCategory === 'TACTICAL_TIMEOUT' ||
+      params.activeCategory === 'START_ROUND' ||
+      params.currentTrack?.category === 'TACTICAL_TIMEOUT' ||
+      params.currentTrack?.category === 'START_ROUND' ||
+      params.lastAudioCommandCategory === 'TACTICAL_TIMEOUT' ||
+      params.lastAudioCommandCategory === 'START_ROUND' ||
+      Boolean(params.currentTrack && isTimeoutMusicTrack(params.currentTrack));
+    return !isInGameAudioCategory;
+  }
+  return false;
+}
+

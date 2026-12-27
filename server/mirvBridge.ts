@@ -1,4 +1,5 @@
 import type http from 'node:http';
+import type net from 'node:net';
 import type { Duplex } from 'node:stream';
 import { WebSocketServer, type RawData, type WebSocket } from 'ws';
 import type { KillfeedPlayerRef } from '../src/types/stagex';
@@ -7,6 +8,13 @@ import {
   parseSourceSteamIdToSteamId64,
   type MirvPlayerDeathInput,
 } from './killfeedEngine';
+
+const RELEVANT_MIRV_EVENTS = new Set<string>([
+  'player_death',
+  'player_info',
+  'player_connect',
+  'player_connect_full',
+]);
 
 export interface MirvCachedUser {
   userId: number;
@@ -584,6 +592,10 @@ function parseMirvJsonObject(
     return { kind: 'ignored' };
   }
 
+  if (!RELEVANT_MIRV_EVENTS.has(eventName)) {
+    return { kind: 'game_event', eventName };
+  }
+
   const nestedDataKeys =
     parseJsonObjectIfString(candidatePayload.keys) ??
     parseJsonObjectIfString(candidatePayload.data);
@@ -654,6 +666,11 @@ export function parseMirvBinaryPacket(
   const cachedSchema = eventId !== 0 ? state.schemas.get(eventId) : undefined;
   if (cachedSchema) {
     eventName = cachedSchema.name;
+    // Fast-skip irrelevant high-frequency events (weapon_fire, bullet_impact, player_footstep, player_hurt, etc.)
+    // without allocating keys or running participant resolution so the WS read loop drains with zero backpressure.
+    if (!RELEVANT_MIRV_EVENTS.has(eventName)) {
+      return { kind: 'game_event', eventName };
+    }
     for (const key of cachedSchema.keys) {
       const val = readGameEventKeyValue(reader, key.type);
       if (val === undefined) break;
@@ -662,6 +679,7 @@ export function parseMirvBinaryPacket(
   } else {
     eventName = reader.readCString();
     if (!eventName) return { kind: 'ignored' };
+    const isRelevant = RELEVANT_MIRV_EVENTS.has(eventName);
     const schemaKeys: MirvGameEventSchemaKey[] = [];
     while (reader.remaining() > 0) {
       const keyName = reader.readCString();
@@ -671,10 +689,15 @@ export function parseMirvBinaryPacket(
       schemaKeys.push({ name: keyName, type: keyType });
       const val = readGameEventKeyValue(reader, keyType);
       if (val === undefined) break;
-      eventKeys[keyName] = val;
+      if (isRelevant) {
+        eventKeys[keyName] = val;
+      }
     }
     if (eventId !== 0 && schemaKeys.length > 0) {
       state.schemas.set(eventId, { name: eventName, keys: schemaKeys });
+    }
+    if (!isRelevant) {
+      return { kind: 'game_event', eventName };
     }
   }
 
@@ -754,7 +777,10 @@ export function parseMirvRawFrame(
 
 export function buildCsgoMirvPglCommands(wsUrl: string): string[] {
   return [
+    'mirv_pgl stop',
+    'mirv_pgl dataStop',
     `mirv_pgl url "${wsUrl}"`,
+    'mirv_pgl events useCache 1',
     'mirv_pgl events enable 1',
     'mirv_pgl start',
   ];
@@ -772,7 +798,19 @@ const state =
     ws: null,
     listenerRegistered: false,
     pendingQueue: [],
+    flushTimer: null,
+    reconnectTimer: null,
+    reconnectDelayMs: 2500,
+    entityHintCache: Object.create(null),
+    lastPlayerInfoSig: Object.create(null),
+    dispatch: null,
   });
+
+if (!state.entityHintCache) state.entityHintCache = Object.create(null);
+if (!state.lastPlayerInfoSig) state.lastPlayerInfoSig = Object.create(null);
+if (typeof state.reconnectDelayMs !== 'number' || state.reconnectDelayMs < 2500) {
+  state.reconnectDelayMs = 2500;
+}
 
 if (state.wsUrl !== STAGEX_MIRV_WS_URL && state.ws) {
   try {
@@ -782,65 +820,93 @@ if (state.wsUrl !== STAGEX_MIRV_WS_URL && state.ws) {
 }
 state.wsUrl = STAGEX_MIRV_WS_URL;
 
+function clearReconnectTimer() {
+  if (state.reconnectTimer && typeof clearTimeout === 'function') {
+    try {
+      clearTimeout(state.reconnectTimer);
+    } catch (_) {}
+  }
+  state.reconnectTimer = null;
+}
+
+function scheduleReconnect() {
+  if (state.reconnectTimer || typeof setTimeout !== 'function') return;
+  const delay = state.reconnectDelayMs;
+  state.reconnectDelayMs = Math.min(delay * 2, 30000);
+  state.reconnectTimer = setTimeout(() => {
+    state.reconnectTimer = null;
+    connectStageX();
+  }, delay);
+}
+
 function flushQueue() {
-  if (!state.ws || state.ws.readyState !== 1) return;
-  while (state.pendingQueue.length > 0) {
+  state.flushTimer = null;
+  const ws = state.ws;
+  if (!ws || ws.readyState !== 1) return;
+  let sent = 0;
+  while (state.pendingQueue.length > 0 && sent < 8) {
     const msg = state.pendingQueue.shift();
     try {
-      state.ws.send(msg);
+      ws.send(msg);
+      sent += 1;
     } catch (_) {
+      state.pendingQueue.unshift(msg);
       break;
     }
+  }
+  if (state.pendingQueue.length > 0 && typeof setTimeout === 'function' && !state.flushTimer) {
+    state.flushTimer = setTimeout(flushQueue, 0);
+  }
+}
+
+function scheduleFlush() {
+  if (state.flushTimer) return;
+  if (typeof setTimeout === 'function') {
+    state.flushTimer = setTimeout(flushQueue, 0);
+  } else {
+    flushQueue();
   }
 }
 
 function sendMirvPayload(payload) {
   const serialized = JSON.stringify(payload);
-  if (!state.ws || state.ws.readyState !== 1) {
-    state.pendingQueue.push(serialized);
-    if (state.pendingQueue.length > 32) state.pendingQueue.shift();
-    connectStageX();
-    return;
+  state.pendingQueue.push(serialized);
+  if (state.pendingQueue.length > 32) {
+    state.pendingQueue.shift();
   }
-  try {
-    state.ws.send(serialized);
-  } catch (_) {
-    state.pendingQueue.push(serialized);
-    connectStageX();
+  if (state.ws && state.ws.readyState === 1) {
+    scheduleFlush();
+  } else if (!state.ws && !state.reconnectTimer) {
+    // Never open a WebSocket synchronously inside mirv.onGameEvent (blocks CS2's main tick thread).
+    scheduleReconnect();
   }
 }
 
 function connectStageX() {
   if (typeof WebSocket === 'undefined') return;
   if (state.ws && (state.ws.readyState === 0 || state.ws.readyState === 1)) return;
+  clearReconnectTimer();
   try {
     const ws = new WebSocket(state.wsUrl);
     state.ws = ws;
     ws.onopen = () => {
+      state.reconnectDelayMs = 2500;
       try {
         ws.send(JSON.stringify({ messageType: 'hello', game: 'cs2' }));
       } catch (_) {}
-      flushQueue();
+      scheduleFlush();
     };
     ws.onclose = () => {
       if (state.ws === ws) state.ws = null;
-      if (typeof setTimeout === 'function' && !state.reconnectTimer) {
-        state.reconnectTimer = setTimeout(() => {
-          state.reconnectTimer = null;
-          connectStageX();
-        }, 2500);
-      }
+      scheduleReconnect();
     };
     ws.onerror = () => {
       if (state.ws === ws) state.ws = null;
-      if (typeof setTimeout === 'function' && !state.reconnectTimer) {
-        state.reconnectTimer = setTimeout(() => {
-          state.reconnectTimer = null;
-          connectStageX();
-        }, 2500);
-      }
+      scheduleReconnect();
     };
-  } catch (_) {}
+  } catch (_) {
+    scheduleReconnect();
+  }
 }
 
 function resolveControllerHints(rawId) {
@@ -849,6 +915,10 @@ function resolveControllerHints(rawId) {
   }
   const idx = Number(rawId);
   if (!Number.isInteger(idx) || idx < 0 || idx >= 65535) return null;
+  const cached = state.entityHintCache[idx];
+  if (cached && cached.xuid) {
+    return cached;
+  }
   try {
     if (typeof mirv !== 'undefined' && typeof mirv.getEntityFromIndex === 'function') {
       // CS2 userid in game events is 0-based controller index (slot 0 -> entity index 1)
@@ -866,41 +936,63 @@ function resolveControllerHints(rawId) {
             : typeof ent.getXuid === 'function'
             ? String(ent.getXuid())
             : undefined;
-        if (name || xuid) return { name, xuid };
+        if (name || xuid) {
+          const hint = { name, xuid };
+          state.entityHintCache[idx] = hint;
+          return hint;
+        }
       }
     }
   } catch (_) {}
-  return null;
+  return cached || null;
 }
 
-function dispatchGameEvent(arg1, arg2) {
-  let eventName = '';
-  let rawData = null;
-
-  if (typeof arg1 === 'string') {
-    eventName = arg1;
-    rawData = arg2;
-  } else if (arg1 && typeof arg1 === 'object') {
-    eventName = String(arg1.name || arg1.eventName || arg1.event || '');
-    rawData = arg1.data !== undefined ? arg1.data : arg1.keys !== undefined ? arg1.keys : arg1;
-  }
-
-  if (eventName !== 'player_death' && eventName !== 'player_info' && eventName !== 'player_connect') {
-    return;
-  }
-
-  let keys = {};
+function dispatchGameEvent(eventName, rawData) {
+  let keys = null;
   if (typeof rawData === 'string') {
     try {
       keys = JSON.parse(rawData);
     } catch (_) {
-      keys = {};
+      return;
     }
   } else if (rawData && typeof rawData === 'object') {
-    keys = { ...rawData };
+    const inner =
+      rawData.data !== undefined
+        ? rawData.data
+        : rawData.keys !== undefined
+        ? rawData.keys
+        : rawData;
+    if (typeof inner === 'string') {
+      try {
+        keys = JSON.parse(inner);
+      } catch (_) {
+        return;
+      }
+    } else if (inner && typeof inner === 'object') {
+      keys = { ...inner };
+    }
   }
+  if (!keys || typeof keys !== 'object') return;
 
-  if (eventName === 'player_death') {
+  if (eventName === 'player_info' || eventName === 'player_connect') {
+    const uid = keys.userid;
+    const xuid = keys.xuid || keys.userid_xuid || keys.steamid || '';
+    const pname = keys.name || keys.userid_name || '';
+    if (uid !== undefined && uid !== null) {
+      const sig = String(pname) + '|' + String(xuid);
+      if (state.lastPlayerInfoSig[uid] === sig) {
+        return;
+      }
+      state.lastPlayerInfoSig[uid] = sig;
+      const idx = Number(uid);
+      if (Number.isInteger(idx) && idx >= 0 && idx < 65535 && (pname || xuid)) {
+        state.entityHintCache[idx] = {
+          name: pname || undefined,
+          xuid: xuid ? String(xuid) : undefined,
+        };
+      }
+    }
+  } else if (eventName === 'player_death') {
     const victimHint = resolveControllerHints(keys.userid);
     if (victimHint) {
       if (!keys.userid_name && victimHint.name) keys.userid_name = victimHint.name;
@@ -921,36 +1013,66 @@ function dispatchGameEvent(arg1, arg2) {
   sendMirvPayload({
     messageType: 'gameEvent',
     event: eventName,
-    data: { ...keys },
+    data: keys,
   });
 }
+
+// Hot-swappable dispatcher so repeated mirv_script_load calls never stack wrappers or churn QuickJS GC.
+state.dispatch = dispatchGameEvent;
 
 connectStageX();
 
 if (!state.listenerRegistered && typeof mirv !== 'undefined') {
   state.listenerRegistered = true;
-  if (mirv.onGameEvent && typeof mirv.onGameEvent.connect === 'function') {
-    mirv.onGameEvent.connect((arg1, arg2) => dispatchGameEvent(arg1, arg2));
-  } else if (mirv.onPlayerDeath && typeof mirv.onPlayerDeath.connect === 'function') {
-    mirv.onPlayerDeath.connect((ev) => dispatchGameEvent('player_death', ev));
+  // Zero-allocation fast path: ignore 99.5% of CS2 game events (footsteps, weapon_fire, bullet_impact, etc.)
+  // before entering any object/string allocation or try/catch frame on the CS2 main thread.
+  const fastOnGameEvent = (arg1, arg2) => {
+    const eventName =
+      typeof arg1 === 'string'
+        ? arg1
+        : arg1 && typeof arg1 === 'object'
+        ? arg1.name || arg1.eventName || arg1.event
+        : '';
+    if (
+      eventName !== 'player_death' &&
+      eventName !== 'player_info' &&
+      eventName !== 'player_connect'
+    ) {
+      return;
+    }
+    if (state.dispatch) {
+      try {
+        state.dispatch(eventName, typeof arg1 === 'string' ? arg2 : arg1);
+      } catch (_) {}
+    }
+  };
+
+  if (mirv.onPlayerDeath && typeof mirv.onPlayerDeath.connect === 'function') {
+    mirv.onPlayerDeath.connect((ev) => {
+      if (state.dispatch) {
+        try {
+          state.dispatch('player_death', ev);
+        } catch (_) {}
+      }
+    });
+  } else if (mirv.onGameEvent && typeof mirv.onGameEvent.connect === 'function') {
+    mirv.onGameEvent.connect(fastOnGameEvent);
   } else {
     // Official HLAE AfxHookSource2 API: mirv.onGameEvent is an assignable callback property
     const prevHandler = typeof mirv.onGameEvent === 'function' ? mirv.onGameEvent : null;
     try {
-      mirv.onGameEvent = (arg1, arg2) => {
-        try {
-          dispatchGameEvent(arg1, arg2);
-        } catch (_) {}
-        if (prevHandler) {
-          try {
-            prevHandler(arg1, arg2);
-          } catch (_) {}
-        }
-      };
+      mirv.onGameEvent = prevHandler
+        ? (arg1, arg2) => {
+            fastOnGameEvent(arg1, arg2);
+            try {
+              prevHandler(arg1, arg2);
+            } catch (_) {}
+          }
+        : fastOnGameEvent;
     } catch (_) {
       if (prevHandler) {
         try {
-          prevHandler((arg1, arg2) => dispatchGameEvent(arg1, arg2));
+          prevHandler(fastOnGameEvent);
         } catch (_) {}
       }
     }
@@ -989,7 +1111,10 @@ export class MirvWebSocketBridge {
 
   constructor(handlers: MirvWebSocketBridgeHandlers) {
     this.handlers = handlers;
-    this.wss = new WebSocketServer({ noServer: true });
+    this.wss = new WebSocketServer({
+      noServer: true,
+      perMessageDeflate: false,
+    });
 
     this.wss.on('connection', (socket, request: http.IncomingMessage) => {
       const parserState = createMirvConnectionParserState();
@@ -1049,6 +1174,10 @@ export class MirvWebSocketBridge {
           // ignore socket write error
         }
         return;
+      }
+      const tcpSocket = socket as net.Socket;
+      if (typeof tcpSocket.setNoDelay === 'function') {
+        tcpSocket.setNoDelay(true);
       }
       this.wss.handleUpgrade(request, socket, head, (ws) => {
         this.wss.emit('connection', ws, request);

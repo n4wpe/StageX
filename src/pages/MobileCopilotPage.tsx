@@ -20,7 +20,7 @@ import {
 import { useLanguage } from '../context/LanguageContext';
 import { useStageX } from '../context/StageXContext';
 import { useSmartObserver } from '../context/SmartObserverContext';
-import { MAP_DISPLAY_NAMES } from '../utils/defaultData';
+import { MAP_DISPLAY_NAMES, sanitizeCoachSteamIds } from '../utils/defaultData';
 import {
   resolveSpecPlayerSlot,
   type SmartObserverCandidate,
@@ -48,7 +48,8 @@ export const MobileCopilotPage: React.FC<{ onNavigateDesktop?: () => void }> = (
 }) => {
   const { uiLanguage, setUiLanguage } = useLanguage();
   const isZh = uiLanguage === 'zh';
-  const { live, matchConfig, players, socketStatus } = useStageX();
+  const { gsiLastPacketMs, live, matchConfig, normalizedHud, players, setFocusedPlayer, sharedPreferences, socketStatus } = useStageX();
+  const spectatorSwitchingEnabled = sharedPreferences.spectatorSwitchingEnabled ?? false;
   const {
     config,
     updateConfig,
@@ -56,7 +57,6 @@ export const MobileCopilotPage: React.FC<{ onNavigateDesktop?: () => void }> = (
     specPlayer,
     togglePinPlayer,
     clearManualOverride,
-    isSendingCommand,
     bridgeStatus,
     obsReplayStatus,
     obsReplayBusy,
@@ -69,9 +69,11 @@ export const MobileCopilotPage: React.FC<{ onNavigateDesktop?: () => void }> = (
   } = useSmartObserver();
 
   const [actionToast, setActionToast] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const [switchingSteamId, setSwitchingSteamId] = useState<string | null>(null);
   const [wakeLockActive, setWakeLockActive] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const toastTimerRef = useRef<number | null>(null);
+  const switchSeqRef = useRef(0);
   const wakeLockRef = useRef<WakeLockSentinelLike | null>(null);
 
   const showToast = (kind: 'ok' | 'err', text: string) => {
@@ -156,30 +158,73 @@ export const MobileCopilotPage: React.FC<{ onNavigateDesktop?: () => void }> = (
     return map;
   }, [decision.candidates]);
 
+  const coachSteamIdSet = useMemo(
+    () => new Set(sanitizeCoachSteamIds(matchConfig.coachSteamIds)),
+    [matchConfig.coachSteamIds],
+  );
+
+  const hudMetaBySteamId = useMemo(() => {
+    const map = new Map<string, { canonicalSlot: number; hotkeyLabel: string }>();
+    for (const p of normalizedHud.players1To10) {
+      map.set(p.steamId64, { canonicalSlot: p.canonicalSlot, hotkeyLabel: p.hotkeyLabel });
+    }
+    return map;
+  }, [normalizedHud.players1To10]);
+
   const sortedSlotPlayers = useMemo(() => {
-    return [...live.players]
+    return live.players
+      .filter((p) => !coachSteamIdSet.has(p.steamId64))
       .map((p) => {
-        const slot = resolveSpecPlayerSlot(p);
+        const hudMeta = hudMetaBySteamId.get(p.steamId64);
+        const slot = hudMeta?.canonicalSlot ?? resolveSpecPlayerSlot(p);
         const keySort = slot === 0 ? 10 : slot;
-        return { player: p, slot, keyLabel: formatObserverKey(slot), keySort };
+        const keyLabel = hudMeta?.hotkeyLabel ?? formatObserverKey(slot);
+        return { player: p, slot, keyLabel, keySort };
       })
       .sort((a, b) => a.keySort - b.keySort);
-  }, [live.players]);
+  }, [coachSteamIdSet, hudMetaBySteamId, live.players]);
 
   const handleSwitchPov = async (slot: number, name: string, steamId64: string) => {
-    const res = await specPlayer(slot, name, steamId64);
-    if (res.ok) {
-      showToast(
-        'ok',
-        isZh
-          ? `已切换视角至 [${formatObserverKey(slot)}] ${name}`
-          : `Switched POV → [${formatObserverKey(slot)}] ${name}`,
-      );
-    } else {
-      showToast(
-        'err',
-        res.error || (isZh ? '切镜失败，请检查 NetCon / RCON 连接' : 'POV switch failed — check NetCon/RCON bridge'),
-      );
+    if (!spectatorSwitchingEnabled) return;
+    const hudMeta = hudMetaBySteamId.get(steamId64);
+    const effectiveSlot = hudMeta?.canonicalSlot ?? slot;
+    const keyLabel = hudMeta?.hotkeyLabel ?? formatObserverKey(effectiveSlot);
+    const seq = switchSeqRef.current + 1;
+    switchSeqRef.current = seq;
+    setSwitchingSteamId(steamId64);
+
+    const isSimulatedPreview = gsiLastPacketMs === null;
+    if (isSimulatedPreview) {
+      setFocusedPlayer(steamId64);
+    }
+
+    try {
+      const res = await specPlayer(effectiveSlot, name, steamId64);
+      if (switchSeqRef.current !== seq) return;
+      if (res.ok) {
+        showToast(
+          'ok',
+          isZh
+            ? `已切换视角至 [${keyLabel}] ${name}`
+            : `Switched POV → [${keyLabel}] ${name}`,
+        );
+      } else if (isSimulatedPreview) {
+        showToast(
+          'ok',
+          isZh
+            ? `演示模式已切换至 [${keyLabel}] ${name}`
+            : `Demo POV → [${keyLabel}] ${name}`,
+        );
+      } else {
+        showToast(
+          'err',
+          res.error || (isZh ? '切镜失败，请检查 NetCon / RCON 连接' : 'POV switch failed — check NetCon/RCON bridge'),
+        );
+      }
+    } finally {
+      if (switchSeqRef.current === seq) {
+        setSwitchingSteamId(null);
+      }
     }
   };
 
@@ -266,7 +311,10 @@ export const MobileCopilotPage: React.FC<{ onNavigateDesktop?: () => void }> = (
   const recommendedDisplayName = recommended
     ? resolveDisplayName(recommended.steamId64, recommended.name)
     : null;
-  const recommendedKey = recommended ? formatObserverKey(recommended.specSlot) : '—';
+  const recommendedKey = recommended
+    ? hudMetaBySteamId.get(recommended.steamId64)?.hotkeyLabel ??
+      formatObserverKey(recommended.specSlot)
+    : '—';
   const recommendedSideColor =
     recommended?.teamSide === 'CT'
       ? 'text-sky-400'
@@ -345,21 +393,7 @@ export const MobileCopilotPage: React.FC<{ onNavigateDesktop?: () => void }> = (
       </header>
 
       {/* Main Responsive Content Grid */}
-      <main className="flex-1 w-full max-w-6xl mx-auto px-3 sm:px-6 py-4 pb-8 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        {/* Toast feedback banner */}
-        {actionToast && (
-          <div
-            role="status"
-            data-testid="copilot-toast"
-            className={`lg:col-span-12 rounded-xl px-4 py-2.5 text-xs font-semibold flex items-center justify-between border ${
-              actionToast.kind === 'ok'
-                ? 'bg-emerald-950/80 border-emerald-700/70 text-emerald-200'
-                : 'bg-rose-950/80 border-rose-700/70 text-rose-200'
-            }`}
-          >
-            <span>{actionToast.text}</span>
-          </div>
-        )}
+      <main className="flex-1 w-full max-w-6xl mx-auto px-3 sm:px-6 py-4 pb-20 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
 
         {/* LEFT COLUMN (Mobile Primary Focal Anchor + Thumb Controls): Giant Prompt Card + Mode + Instant Replay */}
         <div className="lg:col-span-7 space-y-4">
@@ -397,32 +431,53 @@ export const MobileCopilotPage: React.FC<{ onNavigateDesktop?: () => void }> = (
               <div className="space-y-5">
                 <div className="flex items-center gap-4 sm:gap-6">
                   {/* Oversized High-Contrast Observer Keycap */}
-                  <button
-                    type="button"
-                    data-testid="copilot-giant-key-btn"
-                    disabled={isSendingCommand}
-                    onClick={() =>
-                      void handleSwitchPov(
-                        recommended.specSlot,
-                        recommendedDisplayName || recommended.name,
-                        recommended.steamId64,
-                      )
-                    }
-                    className={`w-24 h-24 sm:w-28 sm:h-28 rounded-2xl flex flex-col items-center justify-center shrink-0 transition-transform active:scale-95 cursor-pointer border ${
-                      isAlreadyWatchingRecommended
-                        ? 'bg-emerald-500/15 border-emerald-400/70 text-emerald-300'
-                        : recommended.teamSide === 'CT'
-                        ? 'bg-sky-500/15 border-sky-400/70 text-sky-300 hover:bg-sky-500/25'
-                        : 'bg-amber-500/15 border-amber-400/70 text-amber-300 hover:bg-amber-500/25'
-                    }`}
-                  >
-                    <span className="text-[11px] font-semibold text-slate-300 leading-none mb-1">
-                      {isZh ? '按数字键' : 'Press Key'}
-                    </span>
-                    <span className="text-5xl sm:text-6xl font-black font-mono tabular-nums leading-none">
-                      {recommendedKey}
-                    </span>
-                  </button>
+                  {spectatorSwitchingEnabled ? (
+                    <button
+                      type="button"
+                      data-testid="copilot-giant-key-btn"
+                      onClick={() =>
+                        void handleSwitchPov(
+                          recommended.specSlot,
+                          recommendedDisplayName || recommended.name,
+                          recommended.steamId64,
+                        )
+                      }
+                      className={`w-24 h-24 sm:w-28 sm:h-28 rounded-2xl flex flex-col items-center justify-center shrink-0 transition-transform active:scale-95 cursor-pointer touch-manipulation select-none border ${
+                        switchingSteamId === recommended.steamId64
+                          ? 'bg-sky-500/30 border-sky-300 text-white scale-95'
+                          : isAlreadyWatchingRecommended
+                          ? 'bg-emerald-500/15 border-emerald-400/70 text-emerald-300'
+                          : recommended.teamSide === 'CT'
+                          ? 'bg-sky-500/15 border-sky-400/70 text-sky-300 hover:bg-sky-500/25'
+                          : 'bg-amber-500/15 border-amber-400/70 text-amber-300 hover:bg-amber-500/25'
+                      }`}
+                    >
+                      <span className="text-[11px] font-semibold text-slate-300 leading-none mb-1">
+                        {isZh ? '按数字键' : 'Press Key'}
+                      </span>
+                      <span className="text-5xl sm:text-6xl font-black font-mono tabular-nums leading-none">
+                        {recommendedKey}
+                      </span>
+                    </button>
+                  ) : (
+                    <div
+                      data-testid="copilot-giant-key-btn"
+                      className={`w-24 h-24 sm:w-28 sm:h-28 rounded-2xl flex flex-col items-center justify-center shrink-0 select-none border ${
+                        isAlreadyWatchingRecommended
+                          ? 'bg-emerald-500/15 border-emerald-400/70 text-emerald-300'
+                          : recommended.teamSide === 'CT'
+                          ? 'bg-sky-500/15 border-sky-400/70 text-sky-300'
+                          : 'bg-amber-500/15 border-amber-400/70 text-amber-300'
+                      }`}
+                    >
+                      <span className="text-[11px] font-semibold text-slate-300 leading-none mb-1">
+                        {isZh ? '按数字键' : 'Press Key'}
+                      </span>
+                      <span className="text-5xl sm:text-6xl font-black font-mono tabular-nums leading-none">
+                        {recommendedKey}
+                      </span>
+                    </div>
+                  )}
 
                   {/* Player Identity & Tactical Reason */}
                   <div className="min-w-0 flex-1 space-y-1.5">
@@ -438,7 +493,7 @@ export const MobileCopilotPage: React.FC<{ onNavigateDesktop?: () => void }> = (
                       </span>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-300 tabular-nums">
+                    <div className="min-h-[1.25rem] flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-300 tabular-nums">
                       <span>HP {recommended.hp}</span>
                       {recommended.activeWeapon && (
                         <>
@@ -460,7 +515,7 @@ export const MobileCopilotPage: React.FC<{ onNavigateDesktop?: () => void }> = (
                       )}
                     </div>
 
-                    <p className="text-sm text-slate-300 leading-snug pt-0.5">
+                    <p className="min-h-[2.5rem] line-clamp-2 text-sm text-slate-300 leading-snug pt-0.5">
                       {recommended.reasonSummary ||
                         (isZh ? '当前综合交火优先级最高' : 'Highest live engagement priority')}
                     </p>
@@ -469,49 +524,61 @@ export const MobileCopilotPage: React.FC<{ onNavigateDesktop?: () => void }> = (
 
                 {/* Primary & Secondary Touch Actions (min-h-[48px]) */}
                 <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-                  <button
-                    type="button"
-                    data-testid="copilot-switch-pov-cta"
-                    disabled={isSendingCommand}
-                    onClick={() =>
-                      void handleSwitchPov(
-                        recommended.specSlot,
-                        recommendedDisplayName || recommended.name,
-                        recommended.steamId64,
-                      )
-                    }
-                    className={`sm:col-span-8 min-h-[52px] px-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition-transform active:scale-[0.98] cursor-pointer ${
-                      isAlreadyWatchingRecommended
-                        ? 'bg-emerald-600/25 border border-emerald-500/60 text-emerald-200'
-                        : 'bg-sky-500 hover:bg-sky-400 text-slate-950'
-                    }`}
-                  >
-                    {isAlreadyWatchingRecommended ? (
-                      <>
-                        <Check className="w-4 h-4 shrink-0" />
-                        <span className="whitespace-nowrap">
-                          {isZh
-                            ? `当前已在 [${recommendedKey}] 视角`
-                            : `Watching [${recommendedKey}] Now`}
-                        </span>
-                      </>
-                    ) : (
-                      <>
-                        <Crosshair className="w-4 h-4 shrink-0" />
-                        <span className="whitespace-nowrap">
-                          {isZh
-                            ? `立即切至 [${recommendedKey}] ${recommendedDisplayName}`
-                            : `Switch POV to [${recommendedKey}]`}
-                        </span>
-                      </>
-                    )}
-                  </button>
+                  {spectatorSwitchingEnabled ? (
+                    <button
+                      type="button"
+                      data-testid="copilot-switch-pov-cta"
+                      onClick={() =>
+                        void handleSwitchPov(
+                          recommended.specSlot,
+                          recommendedDisplayName || recommended.name,
+                          recommended.steamId64,
+                        )
+                      }
+                      className={`sm:col-span-8 min-h-[52px] px-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition-transform active:scale-[0.98] cursor-pointer touch-manipulation select-none ${
+                        switchingSteamId === recommended.steamId64
+                          ? 'bg-sky-400 text-slate-950'
+                          : isAlreadyWatchingRecommended
+                          ? 'bg-emerald-600/25 border border-emerald-500/60 text-emerald-200'
+                          : 'bg-sky-500 hover:bg-sky-400 text-slate-950'
+                      }`}
+                    >
+                      {isAlreadyWatchingRecommended ? (
+                        <>
+                          <Check className="w-4 h-4 shrink-0" />
+                          <span className="whitespace-nowrap">
+                            {isZh
+                              ? `当前已在 [${recommendedKey}] 视角`
+                              : `Watching [${recommendedKey}] Now`}
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <Crosshair className="w-4 h-4 shrink-0" />
+                          <span className="whitespace-nowrap">
+                            {isZh
+                              ? `立即切至 [${recommendedKey}] ${recommendedDisplayName}`
+                              : `Switch POV to [${recommendedKey}]`}
+                          </span>
+                        </>
+                      )}
+                    </button>
+                  ) : (
+                    <div
+                      data-testid="copilot-pov-disabled-notice"
+                      className="sm:col-span-8 min-h-[52px] px-4 rounded-xl border border-slate-700/80 bg-slate-800/50 text-xs font-medium text-slate-400 flex items-center justify-center text-center"
+                    >
+                      {isZh
+                        ? '视角切换已在设置中关闭（可在设置 → 常规中重新开启）'
+                        : 'POV switching is disabled in Settings (re-enable in Settings → General)'}
+                    </div>
+                  )}
 
                   <button
                     type="button"
                     data-testid="copilot-pin-btn"
                     onClick={() => togglePinPlayer(recommended.steamId64)}
-                    className={`sm:col-span-4 min-h-[52px] px-4 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 border transition-colors cursor-pointer ${
+                    className={`sm:col-span-4 min-h-[52px] px-4 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 border transition-colors cursor-pointer touch-manipulation select-none ${
                       config.pinnedSteamId64 === recommended.steamId64
                         ? 'bg-amber-500/20 border-amber-400/70 text-amber-200'
                         : 'bg-slate-800/80 hover:bg-slate-800 border-slate-700 text-slate-200'
@@ -534,28 +601,43 @@ export const MobileCopilotPage: React.FC<{ onNavigateDesktop?: () => void }> = (
                 {/* Runner-up quick peek & Manual Override Resume */}
                 <div className="pt-3 border-t border-slate-800/90 flex flex-wrap items-center justify-between gap-2 text-xs">
                   {runnerUp ? (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        void handleSwitchPov(
-                          runnerUp.specSlot,
-                          resolveDisplayName(runnerUp.steamId64, runnerUp.name),
-                          runnerUp.steamId64,
-                        )
-                      }
-                      className="min-h-[40px] px-2 -ml-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/70 flex items-center gap-2 transition-colors cursor-pointer"
-                    >
-                      <span>{isZh ? '备选：' : 'Next:'}</span>
-                      <span className="font-mono font-bold text-slate-200">
-                        [{formatObserverKey(runnerUp.specSlot)}]
-                      </span>
-                      <span className="font-semibold text-slate-200">
-                        {resolveDisplayName(runnerUp.steamId64, runnerUp.name)}
-                      </span>
-                      {runnerUp.tags[0] && (
-                        <span className="text-slate-400">· {runnerUp.tags[0]}</span>
-                      )}
-                    </button>
+                    spectatorSwitchingEnabled ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void handleSwitchPov(
+                            runnerUp.specSlot,
+                            resolveDisplayName(runnerUp.steamId64, runnerUp.name),
+                            runnerUp.steamId64,
+                          )
+                        }
+                        className="min-h-[40px] px-2 -ml-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/70 flex items-center gap-2 transition-colors cursor-pointer touch-manipulation select-none"
+                      >
+                        <span>{isZh ? '备选：' : 'Next:'}</span>
+                        <span className="font-mono font-bold text-slate-200">
+                          [{hudMetaBySteamId.get(runnerUp.steamId64)?.hotkeyLabel ?? formatObserverKey(runnerUp.specSlot)}]
+                        </span>
+                        <span className="font-semibold text-slate-200">
+                          {resolveDisplayName(runnerUp.steamId64, runnerUp.name)}
+                        </span>
+                        {runnerUp.tags[0] && (
+                          <span className="text-slate-400">· {runnerUp.tags[0]}</span>
+                        )}
+                      </button>
+                    ) : (
+                      <div className="min-h-[40px] px-2 -ml-2 rounded-lg text-slate-400 flex items-center gap-2 select-none">
+                        <span>{isZh ? '备选：' : 'Next:'}</span>
+                        <span className="font-mono font-bold text-slate-200">
+                          [{hudMetaBySteamId.get(runnerUp.steamId64)?.hotkeyLabel ?? formatObserverKey(runnerUp.specSlot)}]
+                        </span>
+                        <span className="font-semibold text-slate-200">
+                          {resolveDisplayName(runnerUp.steamId64, runnerUp.name)}
+                        </span>
+                        {runnerUp.tags[0] && (
+                          <span className="text-slate-400">· {runnerUp.tags[0]}</span>
+                        )}
+                      </div>
+                    )
                   ) : (
                     <span className="text-slate-500">
                       {bridgeConnected
@@ -807,6 +889,14 @@ export const MobileCopilotPage: React.FC<{ onNavigateDesktop?: () => void }> = (
             </span>
           </div>
 
+          {!spectatorSwitchingEnabled && (
+            <div className="rounded-xl border border-slate-700/70 bg-slate-800/40 px-3 py-2 text-[11px] text-slate-400">
+              {isZh
+                ? '游戏内视角切换已关闭，当前仅显示选手状态。'
+                : 'In-game POV switching is disabled; showing player status only.'}
+            </div>
+          )}
+
           {sortedSlotPlayers.length === 0 ? (
             <div className="py-8 text-center text-xs text-slate-400">
               {isZh ? '暂无选手数据' : 'No players in active match'}
@@ -821,21 +911,24 @@ export const MobileCopilotPage: React.FC<{ onNavigateDesktop?: () => void }> = (
                 const isTopPick = rankInfo?.rank === 1 && !isDead;
                 const isPinned = config.pinnedSteamId64 === player.steamId64;
 
-                return (
-                  <button
-                    key={player.steamId64}
-                    type="button"
-                    data-testid={`copilot-player-row-${keyLabel}`}
-                    disabled={isSendingCommand}
-                    onClick={() => void handleSwitchPov(slot, displayName, player.steamId64)}
-                    className={`w-full min-h-[56px] px-2.5 py-2 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer first:rounded-t-xl last:rounded-b-xl ${
-                      isFocused
-                        ? 'bg-emerald-500/15'
-                        : isTopPick
-                        ? 'bg-sky-500/10 hover:bg-sky-500/15'
-                        : 'hover:bg-slate-800/70'
-                    } ${isDead ? 'opacity-45' : ''}`}
-                  >
+                const rowClassName = `w-full min-h-[56px] px-2.5 py-2 flex items-center justify-between gap-3 text-left transition-colors select-none first:rounded-t-xl last:rounded-b-xl ${
+                  switchingSteamId === player.steamId64
+                    ? 'bg-sky-500/25'
+                    : isFocused
+                    ? 'bg-emerald-500/15'
+                    : isTopPick
+                    ? spectatorSwitchingEnabled
+                      ? 'bg-sky-500/10 hover:bg-sky-500/15'
+                      : 'bg-sky-500/10'
+                    : spectatorSwitchingEnabled
+                    ? 'hover:bg-slate-800/70'
+                    : ''
+                } ${spectatorSwitchingEnabled ? 'cursor-pointer touch-manipulation active:bg-sky-500/20' : ''} ${
+                  isDead ? 'opacity-45' : ''
+                }`;
+
+                const rowContent = (
+                  <>
                     <div className="flex items-center gap-3 min-w-0">
                       <span
                         className={`w-9 h-9 rounded-xl font-mono font-black text-base tabular-nums flex items-center justify-center shrink-0 border ${
@@ -891,13 +984,48 @@ export const MobileCopilotPage: React.FC<{ onNavigateDesktop?: () => void }> = (
                         {isDead ? '0' : player.hp}
                       </span>
                     </div>
+                  </>
+                );
+
+                return spectatorSwitchingEnabled ? (
+                  <button
+                    key={player.steamId64}
+                    type="button"
+                    data-testid={`copilot-player-row-${keyLabel}`}
+                    onClick={() => void handleSwitchPov(slot, displayName, player.steamId64)}
+                    className={rowClassName}
+                  >
+                    {rowContent}
                   </button>
+                ) : (
+                  <div
+                    key={player.steamId64}
+                    data-testid={`copilot-player-row-${keyLabel}`}
+                    className={rowClassName}
+                  >
+                    {rowContent}
+                  </div>
                 );
               })}
             </div>
           )}
         </section>
       </main>
+
+      {/* Floating bottom toast so POV switch feedback stays visible while scrolled down and never shifts buttons */}
+      {actionToast && (
+        <div
+          role="status"
+          data-testid="copilot-toast"
+          className={`fixed bottom-4 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-1.5rem)] max-w-md pointer-events-none rounded-xl px-4 py-2.5 text-xs font-semibold flex items-center justify-between border shadow-lg backdrop-blur-md ${
+            actionToast.kind === 'ok'
+              ? 'bg-emerald-950/95 border-emerald-600/80 text-emerald-100'
+              : 'bg-rose-950/95 border-rose-600/80 text-rose-100'
+          }`}
+        >
+          <span className="truncate">{actionToast.text}</span>
+        </div>
+      )}
     </div>
   );
 };

@@ -392,6 +392,7 @@ export function buildGlobalDesktopHotkeyPayload(
   hotkeysEnabled: boolean,
   globalHotkeysEnabled: boolean,
   hotkeys?: Partial<HotkeysMap> | null,
+  spectatorSwitchingEnabled = true,
 ): Partial<Record<HotkeyActionId, string>> {
   const payload: Partial<Record<HotkeyActionId, string>> = {};
   if (!hotkeysEnabled || !globalHotkeysEnabled) {
@@ -399,6 +400,9 @@ export function buildGlobalDesktopHotkeyPayload(
   }
   const source = hotkeys ?? DEFAULT_HOTKEYS;
   for (const actionId of GLOBAL_DESKTOP_HOTKEY_ACTION_IDS) {
+    if (!spectatorSwitchingEnabled && actionId.startsWith('specPlayer')) {
+      continue;
+    }
     const rawCombo = Object.prototype.hasOwnProperty.call(source, actionId)
       ? source[actionId]
       : DEFAULT_HOTKEYS[actionId];

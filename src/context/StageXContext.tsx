@@ -982,6 +982,8 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
     totalClients: 0,
     hudClients: 0,
     obsClients: 0,
+    obsBrowserClients: 0,
+    overlayClients: 0,
     operatorClients: 0,
   });
   const [forceRefreshNonce, setForceRefreshNonce] = useState<number>(0);
@@ -2133,10 +2135,14 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
     };
 
     setSocketStatus('CONNECTING');
+    const initialIsOverlay =
+      typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).get('overlay') === 'true';
     const socket: Socket = io(socketUrl, {
       auth: {
         role: isHudReceiverRouteRef.current ? 'hud' : 'operator',
         isObs: isObsMode,
+        isOverlay: initialIsOverlay,
         gsiPayloadOnly: true,
       },
       transports: ['websocket', 'polling'],
@@ -2157,9 +2163,13 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
       const isReconnect = hasEverConnected;
       hasEverConnected = true;
       setSocketStatus('CONNECTED');
+      const isOverlayQuery =
+        typeof window !== 'undefined' &&
+        new URLSearchParams(window.location.search).get('overlay') === 'true';
       socket.emit('stagex:register_client', {
         role: isHudReceiverRouteRef.current ? 'hud' : 'operator',
         isObs: isObsMode,
+        isOverlay: isOverlayQuery,
       });
       if (!isReconnect && !initialOperatorSyncChecked) {
         void fetchAndHydrateFromServer(isHudReceiverRouteRef.current);
@@ -2920,9 +2930,13 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const sock = socketRef.current;
     if (!sock?.connected) return;
+    const isOverlayQuery =
+      typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).get('overlay') === 'true';
     sock.emit('stagex:register_client', {
       role: isHudReceiverRoute ? 'hud' : 'operator',
       isObs: isObsMode,
+      isOverlay: isOverlayQuery,
     });
   }, [isHudReceiverRoute, isObsMode]);
 

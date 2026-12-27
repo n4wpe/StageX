@@ -9,6 +9,8 @@ contextBridge.exposeInMainWorld('stagexDesktop', {
   openHudWindow: (routePath) => ipcRenderer.invoke('stagex:open-hud-window', routePath),
   toggleHudOverlay: (routePath) => ipcRenderer.invoke('stagex:toggle-hud-overlay', routePath),
   getHudOverlayState: () => ipcRenderer.invoke('stagex:get-hud-overlay-state'),
+  setOverlayIgnoreMouseEvents: (ignore) =>
+    ipcRenderer.send('stagex:set-overlay-ignore-mouse', Boolean(ignore)),
   onHudOverlayStateChange: (callback) => {
     const handler = (_event, state) => callback(state);
     ipcRenderer.on('stagex:hud-overlay-state', handler);

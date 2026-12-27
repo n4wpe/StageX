@@ -85,7 +85,8 @@ export function SmartObserverPanel({
   onNavigate?: (next: StageXRoute) => void;
 }) {
   const { t, ui } = useTranslation();
-  const { live, matchConfig, players, normalizedHud } = useStageX();
+  const { live, matchConfig, players, normalizedHud, sharedPreferences } = useStageX();
+  const spectatorSwitchingEnabled = sharedPreferences.spectatorSwitchingEnabled ?? false;
   const {
     config,
     updateConfig,
@@ -355,7 +356,7 @@ export function SmartObserverPanel({
         return null;
       };
 
-      const requestedHudSlot = resolveSlotFromKey();
+      const requestedHudSlot = spectatorSwitchingEnabled ? resolveSlotFromKey() : null;
       if (requestedHudSlot !== null) {
         e.preventDefault();
         const hudMatch =
@@ -373,7 +374,7 @@ export function SmartObserverPanel({
         return;
       }
       const lower = e.key.toLowerCase();
-      if (lower === 'p' && decision.topCandidate) {
+      if (spectatorSwitchingEnabled && lower === 'p' && decision.topCandidate) {
         e.preventDefault();
         const top = decision.topCandidate;
         void handleWatchPlayer(
@@ -421,6 +422,7 @@ export function SmartObserverPanel({
     xrayLocalState,
     playerAliasMap,
     specPlayer,
+    spectatorSwitchingEnabled,
     updateConfig,
     sendCommand,
     clearManualOverride,
@@ -951,25 +953,27 @@ export function SmartObserverPanel({
                 </div>
               </div>
 
-              <button
-                type="button"
-                data-testid="smart-observer-watch-top-btn"
-                onClick={() =>
-                  void handleWatchPlayer(
-                    hudPlayerBySteamId.get(topCandidate.steamId64)?.canonicalSlot ?? topCandidate.specSlot,
-                    playerAliasMap.get(topCandidate.steamId64) || topCandidate.name,
-                    topCandidate.steamId64,
-                  )
-                }
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-semibold transition-colors cursor-pointer shrink-0"
-              >
-                <Eye className="w-3.5 h-3.5" />
-                <span>
-                  {isCsgoLegacy
-                    ? `spec_player ${topCandidate.specSlot}`
-                    : `Watch [${hudPlayerBySteamId.get(topCandidate.steamId64)?.hotkeyLabel ?? (topCandidate.specSlot === 10 ? '0' : topCandidate.specSlot)}]`}
-                </span>
-              </button>
+              {spectatorSwitchingEnabled && (
+                <button
+                  type="button"
+                  data-testid="smart-observer-watch-top-btn"
+                  onClick={() =>
+                    void handleWatchPlayer(
+                      hudPlayerBySteamId.get(topCandidate.steamId64)?.canonicalSlot ?? topCandidate.specSlot,
+                      playerAliasMap.get(topCandidate.steamId64) || topCandidate.name,
+                      topCandidate.steamId64,
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-semibold transition-colors cursor-pointer shrink-0"
+                >
+                  <Eye className="w-3.5 h-3.5" />
+                  <span>
+                    {isCsgoLegacy
+                      ? `spec_player ${topCandidate.specSlot}`
+                      : `Watch [${hudPlayerBySteamId.get(topCandidate.steamId64)?.hotkeyLabel ?? (topCandidate.specSlot === 10 ? '0' : topCandidate.specSlot)}]`}
+                  </span>
+                </button>
+              )}
             </div>
           ) : (
             <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-xs text-slate-500">
@@ -1009,18 +1013,26 @@ export function SmartObserverPanel({
                       <span className="w-5 pt-1 text-[11px] font-mono-tabular font-bold text-slate-400 tabular-nums shrink-0">
                         #{index + 1}
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => void handleWatchPlayer(watchSlotNum, alias, cand.steamId64)}
-                        title={
-                          isCsgoLegacy
-                            ? `Switch camera to ${alias} (spec_player ${cand.specSlot})`
-                            : `Switch camera to [${displaySlotKey}] ${alias} via Steam AccountID (6v6 safe)`
-                        }
-                        className={`w-7 h-7 mt-0.5 rounded-md border font-mono-tabular text-xs font-bold tabular-nums flex items-center justify-center shrink-0 cursor-pointer hover:opacity-80 ${sideColor}`}
-                      >
-                        {displaySlotKey}
-                      </button>
+                      {spectatorSwitchingEnabled ? (
+                        <button
+                          type="button"
+                          onClick={() => void handleWatchPlayer(watchSlotNum, alias, cand.steamId64)}
+                          title={
+                            isCsgoLegacy
+                              ? `Switch camera to ${alias} (spec_player ${cand.specSlot})`
+                              : `Switch camera to [${displaySlotKey}] ${alias} via Steam AccountID (6v6 safe)`
+                          }
+                          className={`w-7 h-7 mt-0.5 rounded-md border font-mono-tabular text-xs font-bold tabular-nums flex items-center justify-center shrink-0 cursor-pointer hover:opacity-80 ${sideColor}`}
+                        >
+                          {displaySlotKey}
+                        </button>
+                      ) : (
+                        <span
+                          className={`w-7 h-7 mt-0.5 rounded-md border font-mono-tabular text-xs font-bold tabular-nums flex items-center justify-center shrink-0 ${sideColor}`}
+                        >
+                          {displaySlotKey}
+                        </span>
+                      )}
 
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-1.5">
@@ -1118,13 +1130,15 @@ export function SmartObserverPanel({
                         <EyeOff className="w-3.5 h-3.5" />
                       </button>
 
-                      <button
-                        type="button"
-                        onClick={() => void handleWatchPlayer(watchSlotNum, alias, cand.steamId64)}
-                        className="px-2.5 py-1.5 rounded-md border border-slate-200 bg-white hover:bg-slate-100 text-[11px] font-semibold text-slate-700 cursor-pointer"
-                      >
-                        Watch
-                      </button>
+                      {spectatorSwitchingEnabled && (
+                        <button
+                          type="button"
+                          onClick={() => void handleWatchPlayer(watchSlotNum, alias, cand.steamId64)}
+                          className="px-2.5 py-1.5 rounded-md border border-slate-200 bg-white hover:bg-slate-100 text-[11px] font-semibold text-slate-700 cursor-pointer"
+                        >
+                          Watch
+                        </button>
+                      )}
                     </div>
                   </div>
                 );

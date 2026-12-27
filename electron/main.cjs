@@ -25,6 +25,7 @@ const path = require('node:path');
 // hardware acceleration so StageX Desktop uses zero GPU headroom on weak machines
 // and single-PC CS2 + OBS setups.
 app.commandLine.appendSwitch('disable-background-timer-throttling');
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 app.disableHardwareAcceleration();
 
 const DEFAULT_PORT = Number(process.env.PORT) || 3000;
@@ -1009,7 +1010,7 @@ function openHudOverlayWindow(_routePath = HUD_OVERLAY_DEFAULT_ROUTE) {
   if (overlayWindow && !overlayWindow.isDestroyed()) {
     syncOverlayBounds();
     overlayWindow.setAlwaysOnTop(true, 'screen-saver');
-    overlayWindow.setIgnoreMouseEvents(true);
+    overlayWindow.setIgnoreMouseEvents(true, { forward: true });
     overlayWindow.showInactive();
     broadcastHudOverlayState();
     return getHudOverlayState();
@@ -1052,14 +1053,14 @@ function openHudOverlayWindow(_routePath = HUD_OVERLAY_DEFAULT_ROUTE) {
 
   overlayWindow.webContents.setBackgroundThrottling(false);
   overlayWindow.setAlwaysOnTop(true, 'screen-saver');
-  overlayWindow.setIgnoreMouseEvents(true);
+  overlayWindow.setIgnoreMouseEvents(true, { forward: true });
   overlayWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
 
   overlayWindow.once('ready-to-show', () => {
     if (overlayWindow && !overlayWindow.isDestroyed()) {
       overlayWindow.showInactive();
       overlayWindow.setAlwaysOnTop(true, 'screen-saver');
-      overlayWindow.setIgnoreMouseEvents(true);
+      overlayWindow.setIgnoreMouseEvents(true, { forward: true });
       broadcastHudOverlayState();
     }
   });
@@ -1387,6 +1388,16 @@ function registerIpcHandlers() {
       return { ok: false, registered: [], failed: [] };
     }
     return applyGlobalHotkeys(bindings);
+  });
+
+  ipcMain.on('stagex:set-overlay-ignore-mouse', (event, ignore) => {
+    if (!overlayWindow || overlayWindow.isDestroyed()) return;
+    if (event.sender !== overlayWindow.webContents) return;
+    if (ignore) {
+      overlayWindow.setIgnoreMouseEvents(true, { forward: true });
+    } else {
+      overlayWindow.setIgnoreMouseEvents(false);
+    }
   });
 }
 

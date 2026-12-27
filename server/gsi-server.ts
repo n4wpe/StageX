@@ -240,6 +240,7 @@ import {
 import {
   buildAllHlaeNetconCommands,
   buildHlaeCampathXml,
+  ensureCs2MirvScriptSnippet,
   HLAE_GAME_START_COMMANDS,
   HlaeManager,
   normalizeCsgoBuildVersion,
@@ -247,6 +248,7 @@ import {
   openNativeExePicker,
   parseHlaeCampathXml,
   sanitizeHlaeCommandBatch,
+  STAGEX_MIRV_SCRIPT_FILENAME,
 } from './hlaeManager';
 import {
   listDirectoriesAtPath,
@@ -285,7 +287,11 @@ import {
   type DemoKillEnrichmentHint,
   type KillfeedPlayerLookupContext,
 } from './killfeedEngine';
-import { extractMirvPlayerDeathInput, MirvWebSocketBridge } from './mirvBridge';
+import {
+  buildCsgoMirvPglCommands,
+  extractMirvPlayerDeathInput,
+  MirvWebSocketBridge,
+} from './mirvBridge';
 
 function resolveServerPort(): number {
   const envPort = Number(process.env.PORT);
@@ -464,6 +470,7 @@ app.use((req: Request, res: Response, next: NextFunction) => {
       req.path === '/api/killfeed/config' ||
       req.path === '/api/killfeed/test' ||
       req.path === '/api/killfeed/clear' ||
+      req.path === '/api/killfeed/dispatch-mirv' ||
       req.path.startsWith('/api/obs-replay/') ||
       req.path.startsWith('/api/hlae/'));
   if (isProtectedCommandRoute) {
@@ -782,6 +789,8 @@ function resolveTimeoutMediaFile(timeoutTrackBase: string): string | null {
     path.resolve(APP_ROOT, `${timeoutTrackBase}.mp3`),
     path.resolve(APP_ROOT, 'public', `${timeoutTrackBase}.mp3`),
     path.resolve(APP_ROOT, 'public', `${timeoutTrackBase}.MP3`),
+    path.resolve(APP_ROOT, 'dist', `${timeoutTrackBase}.mp3`),
+    path.resolve(APP_ROOT, 'dist', `${timeoutTrackBase}.MP3`),
     path.resolve(uploadsDir, `${timeoutTrackBase}.mp3`),
     path.resolve(uploadsDir, `${timeoutTrackBase}.MP3`),
   ];
@@ -934,6 +943,7 @@ const resolveExternalRootMedia = (filename: string): string | null => {
   const candidates = [
     path.resolve(APP_ROOT, filename),
     path.resolve(APP_ROOT, 'public', filename),
+    path.resolve(APP_ROOT, 'dist', filename),
     path.resolve(uploadsDir, filename),
     path.resolve(APP_ROOT, 'uploads', filename),
   ];
@@ -1101,6 +1111,7 @@ emitObsReplayStatus = (status: ObsReplayStatus) => {
 interface ConnectedClientMeta {
   role: 'hud' | 'operator';
   isObs: boolean;
+  isOverlay: boolean;
 }
 
 const connectedClientsMap = new Map<string, ConnectedClientMeta>();
@@ -1108,11 +1119,21 @@ const connectedClientsMap = new Map<string, ConnectedClientMeta>();
 function computeClientStats() {
   let hudClients = 0;
   let obsClients = 0;
+  let obsBrowserClients = 0;
+  let overlayClients = 0;
   let operatorClients = 0;
   for (const meta of connectedClientsMap.values()) {
     if (meta.role === 'hud') {
       hudClients += 1;
-      if (meta.isObs) obsClients += 1;
+      if (meta.isObs) {
+        obsClients += 1;
+        if (!meta.isOverlay) {
+          obsBrowserClients += 1;
+        }
+      }
+      if (meta.isOverlay) {
+        overlayClients += 1;
+      }
     } else {
       operatorClients += 1;
     }
@@ -1121,6 +1142,8 @@ function computeClientStats() {
     totalClients: connectedClientsMap.size,
     hudClients,
     obsClients,
+    obsBrowserClients,
+    overlayClients,
     operatorClients,
   };
 }
@@ -7024,6 +7047,70 @@ app.post('/api/killfeed/clear', (req: Request, res: Response) => {
   });
 });
 
+app.post('/api/killfeed/dispatch-mirv', async (req: Request, res: Response) => {
+  if (!cs2CommandBridge.isTokenValid(extractCommandToken(req))) {
+    res.status(401).json({ ok: false, error: 'Unauthorized: invalid or missing command token.' });
+    return;
+  }
+  const body = (req.body && typeof req.body === 'object' ? req.body : {}) as {
+    game?: unknown;
+  };
+  const requestedGame =
+    body.game === 'CS2' || body.game === 'CSGO_LEGACY'
+      ? body.game
+      : resolveActiveDetectedGameSource() === 'CSGO_LEGACY'
+      ? 'CSGO_LEGACY'
+      : 'CS2';
+
+  const mirvWsUrl = `ws://127.0.0.1:${PORT}/mirv`;
+  let snippetSynced = false;
+  let snippetFilePath: string | undefined;
+
+  if (requestedGame === 'CS2') {
+    const hlaeStatus = hlaeManager.getStatus(resolveActiveDetectedGameSource());
+    if (hlaeStatus.resolved.installDir) {
+      const snippetRes = ensureCs2MirvScriptSnippet(hlaeStatus.resolved.installDir, mirvWsUrl);
+      snippetSynced = snippetRes.ok;
+      snippetFilePath = snippetRes.filePath;
+    }
+  }
+
+  const commands =
+    requestedGame === 'CS2'
+      ? [`mirv_script_load "${STAGEX_MIRV_SCRIPT_FILENAME}"`]
+      : buildCsgoMirvPglCommands(mirvWsUrl);
+
+  const dispatchRes = await cs2CommandBridge.executeValidatedHlaeCommands(
+    commands,
+    'killfeed-mirv-setup',
+    requestedGame,
+  );
+
+  if (!dispatchRes.ok) {
+    res.status(502).json({
+      ok: false,
+      game: requestedGame,
+      mirvWsUrl,
+      snippetSynced,
+      snippetFilePath,
+      commands,
+      error: dispatchRes.error || 'NetCon offline',
+    });
+    return;
+  }
+
+  res.json({
+    ok: true,
+    game: requestedGame,
+    mirvWsUrl,
+    snippetSynced,
+    snippetFilePath,
+    commands,
+    transport: dispatchRes.transport,
+    status: getKillfeedServiceStatus(),
+  });
+});
+
 app.get('/api/system/browse-directories', (req: Request, res: Response) => {
   if (!cs2CommandBridge.isTokenValid(extractCommandToken(req))) {
     res.status(401).json({ ok: false, error: 'Unauthorized: invalid or missing command token.' });
@@ -8411,6 +8498,7 @@ io.on('connection', (socket) => {
   const authMeta = (socket.handshake.auth ?? {}) as {
     role?: string;
     isObs?: boolean;
+    isOverlay?: boolean;
     gsiPayloadOnly?: boolean;
   };
   const isGsiPayloadOnly = Boolean(authMeta.gsiPayloadOnly);
@@ -8420,6 +8508,7 @@ io.on('connection', (socket) => {
   connectedClientsMap.set(socket.id, {
     role: authMeta.role === 'hud' ? 'hud' : 'operator',
     isObs: Boolean(authMeta.isObs),
+    isOverlay: Boolean(authMeta.isOverlay),
   });
   emitClientStats();
 
@@ -8501,17 +8590,23 @@ io.on('connection', (socket) => {
     status: getKillfeedServiceStatus(),
   });
 
-  socket.on('stagex:register_client', (meta: { role?: string; isObs?: boolean }) => {
+  socket.on('stagex:register_client', (meta: { role?: string; isObs?: boolean; isOverlay?: boolean }) => {
     const prevMeta = connectedClientsMap.get(socket.id);
     const nextMeta: ConnectedClientMeta = {
       role: meta?.role === 'hud' ? 'hud' : 'operator',
       isObs: Boolean(meta?.isObs),
+      isOverlay: Boolean(meta?.isOverlay),
     };
     const roleChanged =
-      !prevMeta || prevMeta.role !== nextMeta.role || prevMeta.isObs !== nextMeta.isObs;
+      !prevMeta ||
+      prevMeta.role !== nextMeta.role ||
+      prevMeta.isObs !== nextMeta.isObs ||
+      prevMeta.isOverlay !== nextMeta.isOverlay;
     connectedClientsMap.set(socket.id, nextMeta);
     if (roleChanged) {
       emitClientStats();
+    } else {
+      socket.emit('stagex:clients', computeClientStats());
     }
     if (roleChanged && (nextMeta.role === 'hud' || nextMeta.isObs)) {
       if (ensureAuthoritativeMediaReady()) {
@@ -8523,6 +8618,7 @@ io.on('connection', (socket) => {
       socket.emit('stagex:preferences_sync', authoritativeSharedPreferences);
       socket.emit('stagex:game_source', buildGameSourceSyncPayload());
       socket.emit('stagex:match_history', authoritativeMatchHistory);
+      socket.emit('stagex:timeout_sync', authoritativeTimeoutState);
       replayCachedGsiToSocket();
       socket.emit('stagex:killfeed_sync', {
         events: killfeedEngine.getActiveEvents(),
