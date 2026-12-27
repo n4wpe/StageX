@@ -47,6 +47,7 @@ function initials(name: string): string {
 export function WorkspacePage() {
   const {
     isCloudConfigured,
+    missingConfigKeys,
     authReady,
     user,
     isSigningIn,
@@ -180,9 +181,16 @@ export function WorkspacePage() {
             </button>
 
             {!isCloudConfigured && (
-              <p className="mt-3 text-xs text-slate-500 max-w-md">
-                Cloud Sync is not configured in this build. Local production works normally without login.
-              </p>
+              <div className="mt-3 text-xs text-slate-500 max-w-md space-y-1">
+                <p>
+                  Cloud Sync is not configured in this build. Local production works normally without login.
+                </p>
+                {missingConfigKeys.length > 0 && (
+                  <p className="text-[11px] font-mono text-slate-400 break-words">
+                    Missing build keys: {missingConfigKeys.join(', ')}
+                  </p>
+                )}
+              </div>
             )}
 
             {feedback && (

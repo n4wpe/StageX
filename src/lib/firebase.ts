@@ -20,44 +20,74 @@ const localConfigModules = import.meta.glob<{ default?: Partial<FirebaseClientCo
   { eager: true },
 );
 
-function resolveFirebaseConfig(): FirebaseClientConfig | null {
+function cleanConfigString(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+const REQUIRED_FIREBASE_ENV_KEYS = [
+  'VITE_FIREBASE_API_KEY',
+  'VITE_FIREBASE_AUTH_DOMAIN',
+  'VITE_FIREBASE_PROJECT_ID',
+  'VITE_FIREBASE_APP_ID',
+] as const;
+
+function resolveFirebaseConfig(): { config: FirebaseClientConfig | null; missingKeys: string[] } {
   const env = import.meta.env;
-  const apiKey = env.VITE_FIREBASE_API_KEY;
-  const projectId = env.VITE_FIREBASE_PROJECT_ID;
-  const appId = env.VITE_FIREBASE_APP_ID;
-  const authDomain = env.VITE_FIREBASE_AUTH_DOMAIN;
+  const apiKey = cleanConfigString(env.VITE_FIREBASE_API_KEY);
+  const authDomain = cleanConfigString(env.VITE_FIREBASE_AUTH_DOMAIN);
+  const projectId = cleanConfigString(env.VITE_FIREBASE_PROJECT_ID);
+  const appId = cleanConfigString(env.VITE_FIREBASE_APP_ID);
+
   if (apiKey && projectId && appId && authDomain) {
     return {
-      apiKey,
-      projectId,
-      appId,
-      authDomain,
-      firestoreDatabaseId: env.VITE_FIREBASE_FIRESTORE_DATABASE_ID || undefined,
-      storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET || undefined,
-      messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID || undefined,
-      measurementId: env.VITE_FIREBASE_MEASUREMENT_ID || undefined,
+      config: {
+        apiKey,
+        projectId,
+        appId,
+        authDomain,
+        firestoreDatabaseId: cleanConfigString(env.VITE_FIREBASE_FIRESTORE_DATABASE_ID) || undefined,
+        storageBucket: cleanConfigString(env.VITE_FIREBASE_STORAGE_BUCKET) || undefined,
+        messagingSenderId: cleanConfigString(env.VITE_FIREBASE_MESSAGING_SENDER_ID) || undefined,
+        measurementId: cleanConfigString(env.VITE_FIREBASE_MEASUREMENT_ID) || undefined,
+      },
+      missingKeys: [],
     };
   }
 
   const fromFile = Object.values(localConfigModules)[0]?.default;
-  if (fromFile?.apiKey && fromFile?.projectId && fromFile?.appId && fromFile?.authDomain) {
+  const fileApiKey = cleanConfigString(fromFile?.apiKey);
+  const fileAuthDomain = cleanConfigString(fromFile?.authDomain);
+  const fileProjectId = cleanConfigString(fromFile?.projectId);
+  const fileAppId = cleanConfigString(fromFile?.appId);
+
+  if (fileApiKey && fileProjectId && fileAppId && fileAuthDomain) {
     return {
-      projectId: fromFile.projectId,
-      appId: fromFile.appId,
-      apiKey: fromFile.apiKey,
-      authDomain: fromFile.authDomain,
-      firestoreDatabaseId: fromFile.firestoreDatabaseId,
-      storageBucket: fromFile.storageBucket,
-      messagingSenderId: fromFile.messagingSenderId,
-      measurementId: fromFile.measurementId,
+      config: {
+        projectId: fileProjectId,
+        appId: fileAppId,
+        apiKey: fileApiKey,
+        authDomain: fileAuthDomain,
+        firestoreDatabaseId: cleanConfigString(fromFile?.firestoreDatabaseId) || undefined,
+        storageBucket: cleanConfigString(fromFile?.storageBucket) || undefined,
+        messagingSenderId: cleanConfigString(fromFile?.messagingSenderId) || undefined,
+        measurementId: cleanConfigString(fromFile?.measurementId) || undefined,
+      },
+      missingKeys: [],
     };
   }
 
-  return null;
+  const missingKeys: string[] = [];
+  if (!apiKey) missingKeys.push(REQUIRED_FIREBASE_ENV_KEYS[0]);
+  if (!authDomain) missingKeys.push(REQUIRED_FIREBASE_ENV_KEYS[1]);
+  if (!projectId) missingKeys.push(REQUIRED_FIREBASE_ENV_KEYS[2]);
+  if (!appId) missingKeys.push(REQUIRED_FIREBASE_ENV_KEYS[3]);
+
+  return { config: null, missingKeys };
 }
 
-const resolvedConfig = resolveFirebaseConfig();
+const { config: resolvedConfig, missingKeys: missingFirebaseEnvKeys } = resolveFirebaseConfig();
 
+export { missingFirebaseEnvKeys };
 export const isFirebaseConfigured = resolvedConfig !== null;
 
 const app: FirebaseApp | null = resolvedConfig

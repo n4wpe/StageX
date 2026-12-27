@@ -27,6 +27,7 @@ import {
   googleProvider,
   handleFirestoreError,
   isFirebaseConfigured,
+  missingFirebaseEnvKeys,
   OperationType,
 } from '../lib/firebase';
 import { useStageX } from './StageXContext';
@@ -85,6 +86,7 @@ interface WorkspaceFeedback {
 
 interface TeamWorkspaceContextValue {
   isCloudConfigured: boolean;
+  missingConfigKeys: string[];
   authReady: boolean;
   user: User | null;
   isSigningIn: boolean;
@@ -1204,6 +1206,7 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
   const value = useMemo<TeamWorkspaceContextValue>(
     () => ({
       isCloudConfigured: isFirebaseConfigured,
+      missingConfigKeys: missingFirebaseEnvKeys,
       authReady,
       user,
       isSigningIn,

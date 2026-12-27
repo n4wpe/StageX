@@ -755,7 +755,44 @@ function createMainWindow() {
     }
   });
 
+  function isAllowedAuthPopupUrl(rawUrl) {
+    if (!rawUrl || rawUrl === 'about:blank') {
+      return true;
+    }
+    try {
+      const parsed = new URL(rawUrl);
+      if (parsed.protocol !== 'https:') return false;
+      const host = parsed.hostname.toLowerCase();
+      return (
+        host === 'accounts.google.com' ||
+        host === 'apis.google.com' ||
+        host.endsWith('.firebaseapp.com') ||
+        host.endsWith('.web.app') ||
+        host.endsWith('.googleusercontent.com')
+      );
+    } catch {
+      return false;
+    }
+  }
+
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (isAllowedAuthPopupUrl(url)) {
+      return {
+        action: 'allow',
+        overrideBrowserWindowOptions: {
+          width: 520,
+          height: 680,
+          autoHideMenuBar: true,
+          parent: mainWindow,
+          modal: false,
+          webPreferences: {
+            contextIsolation: true,
+            nodeIntegration: false,
+            sandbox: true,
+          },
+        },
+      };
+    }
     try {
       const parsed = new URL(url);
       if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {

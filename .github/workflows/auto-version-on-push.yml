@@ -104,17 +104,56 @@ jobs:
         shell: pwsh
         run: npm install --no-audit --no-fund
 
-      - name: Build StageX Web + Server bundle
+      - name: Validate Firebase Cloud Sync configuration
         shell: pwsh
         env:
-          VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
-          VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.VITE_FIREBASE_AUTH_DOMAIN }}
-          VITE_FIREBASE_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
-          VITE_FIREBASE_STORAGE_BUCKET: ${{ secrets.VITE_FIREBASE_STORAGE_BUCKET }}
-          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.VITE_FIREBASE_MESSAGING_SENDER_ID }}
-          VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
-          VITE_FIREBASE_MEASUREMENT_ID: ${{ secrets.VITE_FIREBASE_MEASUREMENT_ID }}
-          VITE_FIREBASE_FIRESTORE_DATABASE_ID: ${{ secrets.VITE_FIREBASE_FIRESTORE_DATABASE_ID }}
+          RAW_VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY || vars.VITE_FIREBASE_API_KEY }}
+          RAW_VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.VITE_FIREBASE_AUTH_DOMAIN || vars.VITE_FIREBASE_AUTH_DOMAIN }}
+          RAW_VITE_FIREBASE_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID || vars.VITE_FIREBASE_PROJECT_ID }}
+          RAW_VITE_FIREBASE_STORAGE_BUCKET: ${{ secrets.VITE_FIREBASE_STORAGE_BUCKET || vars.VITE_FIREBASE_STORAGE_BUCKET }}
+          RAW_VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.VITE_FIREBASE_MESSAGING_SENDER_ID || vars.VITE_FIREBASE_MESSAGING_SENDER_ID }}
+          RAW_VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID || vars.VITE_FIREBASE_APP_ID }}
+          RAW_VITE_FIREBASE_MEASUREMENT_ID: ${{ secrets.VITE_FIREBASE_MEASUREMENT_ID || vars.VITE_FIREBASE_MEASUREMENT_ID }}
+          RAW_VITE_FIREBASE_FIRESTORE_DATABASE_ID: ${{ secrets.VITE_FIREBASE_FIRESTORE_DATABASE_ID || vars.VITE_FIREBASE_FIRESTORE_DATABASE_ID }}
+        run: |
+          $pairs = [ordered]@{
+            VITE_FIREBASE_API_KEY               = ($env:RAW_VITE_FIREBASE_API_KEY               -replace '[\r\n]+', '').Trim()
+            VITE_FIREBASE_AUTH_DOMAIN           = ($env:RAW_VITE_FIREBASE_AUTH_DOMAIN           -replace '[\r\n]+', '').Trim()
+            VITE_FIREBASE_PROJECT_ID            = ($env:RAW_VITE_FIREBASE_PROJECT_ID            -replace '[\r\n]+', '').Trim()
+            VITE_FIREBASE_STORAGE_BUCKET        = ($env:RAW_VITE_FIREBASE_STORAGE_BUCKET        -replace '[\r\n]+', '').Trim()
+            VITE_FIREBASE_MESSAGING_SENDER_ID   = ($env:RAW_VITE_FIREBASE_MESSAGING_SENDER_ID   -replace '[\r\n]+', '').Trim()
+            VITE_FIREBASE_APP_ID                = ($env:RAW_VITE_FIREBASE_APP_ID                -replace '[\r\n]+', '').Trim()
+            VITE_FIREBASE_MEASUREMENT_ID        = ($env:RAW_VITE_FIREBASE_MEASUREMENT_ID        -replace '[\r\n]+', '').Trim()
+            VITE_FIREBASE_FIRESTORE_DATABASE_ID = ($env:RAW_VITE_FIREBASE_FIRESTORE_DATABASE_ID -replace '[\r\n]+', '').Trim()
+          }
+
+          $required = @(
+            'VITE_FIREBASE_API_KEY',
+            'VITE_FIREBASE_AUTH_DOMAIN',
+            'VITE_FIREBASE_PROJECT_ID',
+            'VITE_FIREBASE_APP_ID'
+          )
+
+          $missing = @()
+          foreach ($k in $required) {
+            if ([string]::IsNullOrWhiteSpace($pairs[$k])) {
+              $missing += $k
+            }
+          }
+
+          if ($missing.Count -gt 0) {
+            Write-Error ("Missing required Firebase build configuration (set as GitHub Actions Repository Secrets or Variables): " + ($missing -join ', '))
+            exit 1
+          }
+
+          foreach ($entry in $pairs.GetEnumerator()) {
+            "$($entry.Key)=$($entry.Value)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          }
+
+          Write-Host "Firebase Cloud Sync config validated for project: $($pairs['VITE_FIREBASE_PROJECT_ID'])"
+
+      - name: Build StageX Web + Server bundle
+        shell: pwsh
         run: npm run build
 
       - name: Build StageX-HUD-Setup.exe (NSIS Installer)
