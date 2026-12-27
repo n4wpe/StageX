@@ -8,6 +8,8 @@ import {
   KeyRound,
   Loader2,
   LogOut,
+  Mail,
+  MailCheck,
   Pencil,
   Plus,
   RefreshCw,
@@ -17,6 +19,8 @@ import {
   X,
 } from 'lucide-react';
 import { useTeamWorkspace } from '../../context/TeamWorkspaceContext';
+
+const ACTIVE_CREW_WINDOW_MS = 10 * 60 * 1000;
 
 function formatRelativeTime(ms: number | null): string {
   if (!ms) return 'Never';
@@ -50,6 +54,7 @@ export function WorkspacePage() {
     missingConfigKeys,
     authReady,
     user,
+    isEmailVerified,
     isSigningIn,
     isBusy,
     feedback,
@@ -59,16 +64,29 @@ export function WorkspacePage() {
     activeWorkspace,
     activeRole,
     members,
+    activeCrewCount,
+    pendingInvites,
+    incomingInvites,
     cloudState,
     autoSyncEnabled,
     setAutoSyncEnabled,
     lastSyncedAtMs,
+    hasUnsavedLocalChanges,
     signInWithGoogle,
+    signInWithEmail,
+    signUpWithEmail,
+    resendVerificationEmail,
+    refreshEmailVerification,
+    sendPasswordReset,
     signOutWorkspace,
     refreshWorkspaces,
     selectWorkspace,
     createWorkspace,
     joinWorkspaceByInviteCode,
+    sendEmailInvite,
+    cancelPendingInvite,
+    acceptIncomingInvite,
+    declineIncomingInvite,
     updateWorkspaceMeta,
     rotateInviteCode,
     updateMemberRole,
@@ -79,10 +97,19 @@ export function WorkspacePage() {
     pullCloudStateToLocal,
   } = useTeamWorkspace();
 
+  // Auth form state
+  const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
+  const [emailInput, setEmailInput] = useState('');
+  const [passwordInput, setPasswordInput] = useState('');
+  const [displayNameInput, setDisplayNameInput] = useState('');
+
+  // Room UI state
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [newName, setNewName] = useState('');
   const [newDesc, setNewDesc] = useState('');
   const [joinCode, setJoinCode] = useState('');
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteRole, setInviteRole] = useState<'editor' | 'viewer'>('editor');
   const [copiedInvite, setCopiedInvite] = useState(false);
   const [editingMeta, setEditingMeta] = useState(false);
   const [editName, setEditName] = useState('');
@@ -90,11 +117,49 @@ export function WorkspacePage() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
 
+  // Simple "Want to save your changes?" modal for room switching
+  const [pendingSwitchRoomId, setPendingSwitchRoomId] = useState<string | null>(null);
+
   useEffect(() => {
     setConfirmDelete(false);
     setConfirmLeave(false);
     setEditingMeta(false);
   }, [activeWorkspaceId]);
+
+  const handleAuthSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (authMode === 'signup') {
+      const ok = await signUpWithEmail({
+        email: emailInput,
+        password: passwordInput,
+        displayName: displayNameInput,
+      });
+      if (ok) {
+        setPasswordInput('');
+      }
+    } else {
+      const ok = await signInWithEmail(emailInput, passwordInput);
+      if (ok) {
+        setPasswordInput('');
+      }
+    }
+  };
+
+  const handleRequestRoomSwitch = (targetId: string) => {
+    if (targetId === activeWorkspaceId) return;
+    if (activeWorkspaceId && activeRole !== 'viewer' && hasUnsavedLocalChanges()) {
+      setPendingSwitchRoomId(targetId);
+      return;
+    }
+    void selectWorkspace(targetId, { loadTarget: true });
+  };
+
+  const handleConfirmSwitch = async (saveFirst: boolean) => {
+    const targetId = pendingSwitchRoomId;
+    setPendingSwitchRoomId(null);
+    if (!targetId) return;
+    await selectWorkspace(targetId, { saveCurrentFirst: saveFirst, loadTarget: true });
+  };
 
   const handleCopyInvite = async () => {
     if (!activeWorkspace?.inviteCode) return;
@@ -125,13 +190,21 @@ export function WorkspacePage() {
     }
   };
 
+  const handleSendInviteSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const ok = await sendEmailInvite({ email: inviteEmail, role: inviteRole });
+    if (ok) {
+      setInviteEmail('');
+    }
+  };
+
   const handleSaveMeta = async (e: React.FormEvent) => {
     e.preventDefault();
     const ok = await updateWorkspaceMeta({ name: editName, description: editDesc });
     if (ok) setEditingMeta(false);
   };
 
-  // Signed-out view matching the calm, centered Team Workspace landing design
+  // 1) Signed-out view (Email/Password + Google)
   if (!user) {
     return (
       <div className="min-h-screen bg-[#FAFAFA] text-[#0F172A] px-6 py-8 lg:px-10">
@@ -146,44 +219,156 @@ export function WorkspacePage() {
             </p>
           </div>
 
-          <div className="bg-white border border-slate-200 rounded-2xl px-6 sm:px-12 py-16 flex flex-col items-center text-center">
-            <div className="w-16 h-16 rounded-2xl bg-[#E8F1EF] border border-[#D4E6E2] flex items-center justify-center mb-6">
+          <div className="bg-white border border-slate-200 rounded-2xl px-6 sm:px-12 py-12 flex flex-col items-center text-center">
+            <div className="w-16 h-16 rounded-2xl bg-[#E8F1EF] border border-[#D4E6E2] flex items-center justify-center mb-5">
               <Users className="w-7 h-7 text-[#1E6055]" strokeWidth={1.85} />
             </div>
 
             <h2 className="text-[22px] font-bold tracking-tight text-[#0F172A]">
               Let the team use the same workstation
             </h2>
-            <p className="text-sm text-slate-500 mt-3 max-w-md leading-relaxed">
-              Create or join team spaces after sign-in to share match setup, HUD canvas settings,
-              and broadcast materials.
+            <p className="text-sm text-slate-500 mt-2.5 max-w-md leading-relaxed">
+              Every account gets a personal room. Invite teammates by email or code to share match
+              setup, HUD canvas settings, and broadcast materials.
             </p>
 
-            <button
-              type="button"
-              data-testid="workspace-login-btn"
-              disabled={!authReady || isSigningIn || !isCloudConfigured}
-              onClick={() => void signInWithGoogle()}
-              className="mt-8 inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-lg bg-[#1F6A5E] hover:bg-[#19574D] text-white text-sm font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer disabled:opacity-60"
-            >
-              {isSigningIn || !authReady ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <Cloud className="w-4 h-4" />
-              )}
-              <span>
-                {!isCloudConfigured
-                  ? 'Cloud Sync Unavailable'
-                  : isSigningIn
-                  ? 'Signing in...'
-                  : 'Login Cloud Sync'}
-              </span>
-            </button>
+            {/* Email / Password Form */}
+            <div className="w-full max-w-sm mt-7 text-left">
+              <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-slate-100 border border-slate-200 mb-4">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode('signin');
+                    clearFeedback();
+                  }}
+                  className={`py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+                    authMode === 'signin'
+                      ? 'bg-white text-[#0F172A] shadow-xs'
+                      : 'text-slate-600 hover:text-[#0F172A]'
+                  }`}
+                >
+                  Sign In
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode('signup');
+                    clearFeedback();
+                  }}
+                  className={`py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+                    authMode === 'signup'
+                      ? 'bg-white text-[#0F172A] shadow-xs'
+                      : 'text-slate-600 hover:text-[#0F172A]'
+                  }`}
+                >
+                  Create Account
+                </button>
+              </div>
+
+              <form onSubmit={(e) => void handleAuthSubmit(e)} className="space-y-3">
+                {authMode === 'signup' && (
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      Display Name
+                    </label>
+                    <input
+                      type="text"
+                      value={displayNameInput}
+                      onChange={(e) => setDisplayNameInput(e.target.value)}
+                      maxLength={80}
+                      placeholder="Alex (Producer)"
+                      disabled={!isCloudConfigured}
+                      required
+                      className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs text-[#0F172A] focus:outline-none focus:border-[#1F6A5E] disabled:bg-slate-50"
+                    />
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                    Email
+                  </label>
+                  <input
+                    type="email"
+                    value={emailInput}
+                    onChange={(e) => setEmailInput(e.target.value)}
+                    placeholder="you@example.com"
+                    disabled={!isCloudConfigured}
+                    required
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs text-[#0F172A] focus:outline-none focus:border-[#1F6A5E] disabled:bg-slate-50"
+                  />
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-[11px] font-semibold text-slate-600">Password</label>
+                    {authMode === 'signin' && (
+                      <button
+                        type="button"
+                        disabled={!isCloudConfigured || isBusy}
+                        onClick={() => void sendPasswordReset(emailInput)}
+                        className="text-[11px] font-medium text-[#1F6A5E] hover:underline cursor-pointer disabled:opacity-50"
+                      >
+                        Forgot password?
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    type="password"
+                    value={passwordInput}
+                    onChange={(e) => setPasswordInput(e.target.value)}
+                    placeholder="At least 6 characters"
+                    disabled={!isCloudConfigured}
+                    required
+                    minLength={6}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs text-[#0F172A] focus:outline-none focus:border-[#1F6A5E] disabled:bg-slate-50"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  data-testid="workspace-email-submit-btn"
+                  disabled={!authReady || isSigningIn || !isCloudConfigured}
+                  className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-[#1F6A5E] hover:bg-[#19574D] text-white text-sm font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer disabled:opacity-60"
+                >
+                  {isSigningIn ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Mail className="w-4 h-4" />
+                  )}
+                  <span>
+                    {!isCloudConfigured
+                      ? 'Cloud Sync Unavailable'
+                      : authMode === 'signup'
+                      ? 'Create Account & Verify Email'
+                      : 'Sign In with Email'}
+                  </span>
+                </button>
+              </form>
+
+              <div className="relative my-4 flex items-center">
+                <div className="flex-1 border-t border-slate-200" />
+                <span className="px-3 text-[11px] text-slate-400">or</span>
+                <div className="flex-1 border-t border-slate-200" />
+              </div>
+
+              <button
+                type="button"
+                data-testid="workspace-login-btn"
+                disabled={!authReady || isSigningIn || !isCloudConfigured}
+                onClick={() => void signInWithGoogle()}
+                className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[#0F172A] text-sm font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer disabled:opacity-60"
+              >
+                <Cloud className="w-4 h-4 text-[#1E6055]" />
+                <span>Continue with Google</span>
+              </button>
+            </div>
 
             {!isCloudConfigured && (
-              <div className="mt-3 text-xs text-slate-500 max-w-md space-y-1">
+              <div className="mt-4 text-xs text-slate-500 max-w-md space-y-1">
                 <p>
-                  Cloud Sync is not configured in this build. Local production works normally without login.
+                  Cloud Sync is not configured in this build. Local production works normally
+                  without login.
                 </p>
                 {missingConfigKeys.length > 0 && (
                   <p className="text-[11px] font-mono text-slate-400 break-words">
@@ -196,9 +381,11 @@ export function WorkspacePage() {
             {feedback && (
               <div
                 role="status"
-                className={`mt-4 text-xs font-medium px-3 py-1.5 rounded-md border max-w-md ${
+                className={`mt-4 text-xs font-medium px-3 py-2 rounded-md border max-w-md ${
                   feedback.kind === 'err'
                     ? 'bg-rose-50 border-rose-200 text-rose-700'
+                    : feedback.kind === 'ok'
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
                     : 'bg-slate-50 border-slate-200 text-slate-700'
                 }`}
               >
@@ -206,7 +393,7 @@ export function WorkspacePage() {
               </div>
             )}
 
-            <div className="w-full border-t border-slate-200/90 mt-14 pt-8 grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div className="w-full border-t border-slate-200/90 mt-12 pt-8 grid grid-cols-1 md:grid-cols-3 gap-6">
               <div>
                 <h3 className="text-sm font-semibold text-[#0F172A]">Match Setup</h3>
                 <p className="text-xs text-slate-500 mt-1.5 leading-relaxed">
@@ -236,9 +423,82 @@ export function WorkspacePage() {
     );
   }
 
+  // 2) Mandatory Email Verification Gate
+  if (!isEmailVerified) {
+    return (
+      <div className="min-h-screen bg-[#FAFAFA] text-[#0F172A] px-6 py-8 lg:px-10">
+        <div className="max-w-[720px] mx-auto">
+          <div className="mb-8">
+            <div className="text-xs font-medium text-slate-500">Workspace</div>
+            <h1 className="text-[28px] font-bold tracking-tight text-[#0F172A] mt-0.5 leading-tight">
+              Verify your email
+            </h1>
+          </div>
+
+          <div className="bg-white border border-slate-200 rounded-2xl px-8 py-12 flex flex-col items-center text-center">
+            <div className="w-16 h-16 rounded-2xl bg-[#E8F1EF] border border-[#D4E6E2] flex items-center justify-center mb-5">
+              <MailCheck className="w-7 h-7 text-[#1E6055]" />
+            </div>
+            <h2 className="text-xl font-bold text-[#0F172A]">Check your inbox</h2>
+            <p className="text-sm text-slate-500 mt-2.5 max-w-md leading-relaxed">
+              We require a verified email address to protect team rooms and email invites. Open the
+              verification link sent to{' '}
+              <span className="font-semibold text-[#0F172A]">{user.email}</span>, then click
+              continue below.
+            </p>
+
+            {feedback && (
+              <div
+                role="status"
+                className={`mt-5 text-xs font-medium px-3 py-2 rounded-md border max-w-md ${
+                  feedback.kind === 'err'
+                    ? 'bg-rose-50 border-rose-200 text-rose-700'
+                    : feedback.kind === 'ok'
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                    : 'bg-sky-50 border-sky-200 text-sky-700'
+                }`}
+              >
+                {feedback.text}
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-center gap-2.5 mt-7">
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => void refreshEmailVerification()}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#1F6A5E] hover:bg-[#19574D] text-white text-sm font-semibold whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
+              >
+                {isBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+                <span>I&apos;ve Verified — Continue</span>
+              </button>
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => void resendVerificationEmail()}
+                className="px-4 py-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
+              >
+                Resend Email
+              </button>
+              <button
+                type="button"
+                onClick={() => void signOutWorkspace()}
+                className="px-4 py-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-600 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                Sign Out
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // 3) Verified Signed-In Workspace View
   const isOwner = activeRole === 'owner';
   const canEdit = activeRole === 'owner' || activeRole === 'editor';
   const userLabel = user.displayName || user.email?.split('@')[0] || 'Producer';
+  const nowMs = Date.now();
 
   return (
     <div className="min-h-screen bg-[#FAFAFA] text-[#0F172A] px-6 py-8 lg:px-10">
@@ -251,7 +511,7 @@ export function WorkspacePage() {
               Team Workspace
             </h1>
             <p className="text-sm text-slate-500 mt-1">
-              Share match configuration, rosters, branding, and HUD settings across your production crew.
+              Work in one active room at a time. Switch freely between your hosted and joined rooms.
             </p>
           </div>
 
@@ -273,7 +533,9 @@ export function WorkspacePage() {
                 <div className="text-xs font-semibold text-[#0F172A] truncate max-w-[160px]">
                   {userLabel}
                 </div>
-                <div className="text-[11px] text-slate-500">Cloud Sync</div>
+                <div className="text-[11px] text-slate-500 truncate max-w-[180px]">
+                  {user.email}
+                </div>
               </div>
             </div>
 
@@ -314,6 +576,57 @@ export function WorkspacePage() {
           </div>
         )}
 
+        {/* Incoming Email Invites Inbox */}
+        {incomingInvites.length > 0 && (
+          <div className="bg-white border border-[#BFD7D2] rounded-xl overflow-hidden">
+            <div className="px-5 py-3 bg-[#F2F7F6] border-b border-[#D4E6E2] flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Mail className="w-4 h-4 text-[#1E6055]" />
+                <h2 className="text-xs font-semibold text-[#144C43] uppercase tracking-wider">
+                  Pending Invites
+                </h2>
+              </div>
+              <span className="text-[11px] font-semibold text-[#1E6055] tabular-nums">
+                {incomingInvites.length}
+              </span>
+            </div>
+            <div className="divide-y divide-slate-100">
+              {incomingInvites.map((inv) => (
+                <div
+                  key={inv.workspaceId}
+                  className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+                >
+                  <div>
+                    <div className="text-sm font-semibold text-[#0F172A]">{inv.workspaceName}</div>
+                    <div className="text-xs text-slate-500 mt-0.5 tabular-nums">
+                      Invited by {inv.ownerDisplayName} · Role {roleLabel(inv.role)} ·{' '}
+                      {formatRelativeTime(inv.createdAtMs)}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => void acceptIncomingInvite(inv)}
+                      className="px-4 py-1.5 rounded-lg bg-[#1F6A5E] hover:bg-[#19574D] text-white text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+                    >
+                      Accept
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => void declineIncomingInvite(inv)}
+                      className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-600 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+                    >
+                      Decline
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* Action Strip */}
         <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
@@ -324,7 +637,7 @@ export function WorkspacePage() {
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#1F6A5E] hover:bg-[#19574D] text-white text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>Create Workspace</span>
+              <span>Create Room</span>
             </button>
             <button
               type="button"
@@ -343,8 +656,8 @@ export function WorkspacePage() {
               data-testid="workspace-join-code-input"
               value={joinCode}
               onChange={(e) => setJoinCode(e.target.value)}
-              placeholder="Enter invite code (e.g. SX-...)"
-              aria-label="Workspace invite code"
+              placeholder="Or join with code (e.g. SX-...)"
+              aria-label="Room invite code"
               className="w-56 sm:w-64 px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 focus:bg-white text-xs text-[#0F172A] placeholder:text-slate-400 focus:outline-none focus:border-[#1F6A5E]"
             />
             <button
@@ -353,12 +666,12 @@ export function WorkspacePage() {
               disabled={isBusy || !joinCode.trim()}
               className="px-4 py-2 rounded-lg bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer disabled:opacity-50"
             >
-              Join Space
+              Join Code
             </button>
           </form>
         </div>
 
-        {/* Inline Create Workspace Panel */}
+        {/* Inline Create Room Panel */}
         {showCreateForm && (
           <form
             onSubmit={(e) => void handleCreateSubmit(e)}
@@ -366,7 +679,7 @@ export function WorkspacePage() {
           >
             <div className="md:col-span-4">
               <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                Workspace Name
+                Room Name
               </label>
               <input
                 type="text"
@@ -414,11 +727,11 @@ export function WorkspacePage() {
 
         {/* Main Split Layout */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          {/* Workspaces List */}
+          {/* Rooms List */}
           <div className="lg:col-span-4 bg-white border border-slate-200 rounded-xl overflow-hidden">
             <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
               <h2 className="text-xs font-semibold text-[#0F172A] uppercase tracking-wider">
-                Your Spaces
+                Your Rooms
               </h2>
               <span className="text-[11px] font-medium text-slate-500 tabular-nums">
                 {workspaces.length}
@@ -427,9 +740,9 @@ export function WorkspacePage() {
 
             {workspaces.length === 0 ? (
               <div className="px-5 py-10 text-center">
-                <p className="text-sm font-medium text-slate-700">No workspaces yet</p>
+                <p className="text-sm font-medium text-slate-700">No rooms yet</p>
                 <p className="text-xs text-slate-500 mt-1">
-                  Create a space for your tournament or enter a teammate&apos;s invite code.
+                  Create a room or accept an invite above.
                 </p>
               </div>
             ) : (
@@ -440,7 +753,7 @@ export function WorkspacePage() {
                     <button
                       key={ws.workspaceId}
                       type="button"
-                      onClick={() => void selectWorkspace(ws.workspaceId)}
+                      onClick={() => handleRequestRoomSwitch(ws.workspaceId)}
                       className={`w-full text-left px-4 py-3.5 transition-colors cursor-pointer ${
                         selected ? 'bg-[#F2F7F6]' : 'hover:bg-slate-50'
                       }`}
@@ -454,11 +767,11 @@ export function WorkspacePage() {
                           {ws.name}
                         </span>
                         <span className="text-[11px] font-medium text-slate-500 shrink-0">
-                          {roleLabel(ws.role)}
+                          {selected ? 'Active' : roleLabel(ws.role)}
                         </span>
                       </div>
                       <div className="text-[11px] text-slate-500 mt-1 truncate">
-                        {ws.ownerDisplayName} · {ws.workspaceId}
+                        {roleLabel(ws.role)} · Host {ws.ownerDisplayName}
                       </div>
                     </button>
                   );
@@ -467,19 +780,19 @@ export function WorkspacePage() {
             )}
           </div>
 
-          {/* Active Workspace Detail */}
+          {/* Active Room Detail */}
           <div className="lg:col-span-8 space-y-5">
             {!activeWorkspace ? (
               <div className="bg-white border border-slate-200 rounded-xl px-6 py-14 text-center">
                 <Users className="w-7 h-7 text-slate-300 mx-auto mb-3" />
-                <h2 className="text-base font-semibold text-[#0F172A]">Select a workspace</h2>
+                <h2 className="text-base font-semibold text-[#0F172A]">Select a room</h2>
                 <p className="text-xs text-slate-500 mt-1">
-                  Choose a space on the left to sync configurations and manage crew access.
+                  Choose a room on the left to sync configurations and manage crew access.
                 </p>
               </div>
             ) : (
               <>
-                {/* Workspace Overview & Sync Controls */}
+                {/* Room Overview & Sync Controls */}
                 <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-5">
                   <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
                     {!editingMeta ? (
@@ -491,7 +804,7 @@ export function WorkspacePage() {
                           {isOwner && (
                             <button
                               type="button"
-                              aria-label="Edit workspace name"
+                              aria-label="Edit room name"
                               onClick={() => {
                                 setEditName(activeWorkspace.name);
                                 setEditDesc(activeWorkspace.description);
@@ -509,8 +822,8 @@ export function WorkspacePage() {
                           <p className="text-xs text-slate-400 mt-1">No notes added.</p>
                         )}
                         <div className="text-[11px] text-slate-500 mt-2 tabular-nums">
-                          {roleLabel(activeRole)} · Owner {activeWorkspace.ownerDisplayName} ·{' '}
-                          {activeWorkspace.workspaceId}
+                          {roleLabel(activeRole)} · Host {activeWorkspace.ownerDisplayName} · Active
+                          crew: {activeCrewCount}/{members.length}
                         </div>
                       </div>
                     ) : (
@@ -528,7 +841,7 @@ export function WorkspacePage() {
                           value={editDesc}
                           onChange={(e) => setEditDesc(e.target.value)}
                           maxLength={240}
-                          placeholder="Workspace notes"
+                          placeholder="Room notes"
                           className="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-700 focus:outline-none focus:border-[#1F6A5E]"
                         />
                         <div className="flex items-center gap-2">
@@ -550,7 +863,6 @@ export function WorkspacePage() {
                       </form>
                     )}
 
-                    {/* Auto-Sync Toggle */}
                     <label className="inline-flex items-center gap-2.5 shrink-0 cursor-pointer select-none">
                       <span className="text-xs font-medium text-slate-700 whitespace-nowrap">
                         Live Auto-Sync
@@ -568,17 +880,19 @@ export function WorkspacePage() {
                   {/* Cloud State Summary */}
                   <div className="border-t border-slate-100 pt-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                     <div>
-                      <div className="text-xs font-semibold text-[#0F172A]">Shared Broadcast State</div>
+                      <div className="text-xs font-semibold text-[#0F172A]">
+                        Shared Broadcast State
+                      </div>
                       {cloudState ? (
                         <div className="text-xs text-slate-500 mt-1 tabular-nums">
                           {cloudState.teamCount} teams · {cloudState.playerCount} players ·{' '}
-                          {cloudState.fixtureCount} fixtures · Scene {cloudState.activeScene} ·{' '}
+                          {cloudState.fixtureCount} fixtures · Scene {cloudState.activeScene} ·
                           Updated by {cloudState.updatedByName}{' '}
                           {formatRelativeTime(cloudState.updatedAtMs)}
                         </div>
                       ) : (
                         <div className="text-xs text-slate-400 mt-1">
-                          No cloud snapshot pushed yet. Push your local StageX setup to share it.
+                          No cloud snapshot saved yet. Click Push to Cloud to upload your setup.
                         </div>
                       )}
                       {lastSyncedAtMs && (
@@ -595,7 +909,7 @@ export function WorkspacePage() {
                         disabled={isBusy || !canEdit}
                         title={
                           canEdit
-                            ? 'Upload local tournament, rosters, match config, and branding to this workspace'
+                            ? 'Save local tournament, rosters, match config, and branding to this room'
                             : 'Viewers cannot push updates'
                         }
                         onClick={() => void pushLocalStateToCloud()}
@@ -623,57 +937,138 @@ export function WorkspacePage() {
                   </p>
                 </div>
 
-                {/* Invite Code (Owner) */}
-                {isOwner && activeWorkspace.inviteCode && (
-                  <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                    <div className="flex items-start gap-3">
-                      <KeyRound className="w-4 h-4 text-[#1E6055] mt-0.5 shrink-0" />
-                      <div>
-                        <div className="text-xs font-semibold text-[#0F172A]">Team Invite Code</div>
-                        <p className="text-xs text-slate-500 mt-0.5">
-                          Share this code with trusted crew members. New members join as Editor.
-                        </p>
-                      </div>
+                {/* Invite Teammates (Host Only) */}
+                {isOwner && (
+                  <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-5">
+                    <div>
+                      <div className="text-xs font-semibold text-[#0F172A]">Invite by Email</div>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        Teammates see the invite under Pending Invites as soon as they sign in with
+                        that verified email.
+                      </p>
+                      <form
+                        onSubmit={(e) => void handleSendInviteSubmit(e)}
+                        className="mt-3 flex flex-col sm:flex-row gap-2"
+                      >
+                        <input
+                          type="email"
+                          value={inviteEmail}
+                          onChange={(e) => setInviteEmail(e.target.value)}
+                          placeholder="teammate@example.com"
+                          required
+                          className="flex-1 min-w-0 px-3 py-2 rounded-lg border border-slate-200 text-xs text-[#0F172A] focus:outline-none focus:border-[#1F6A5E]"
+                        />
+                        <select
+                          aria-label="Invite role"
+                          value={inviteRole}
+                          onChange={(e) => setInviteRole(e.target.value as 'editor' | 'viewer')}
+                          className="px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs font-medium text-[#0F172A] focus:outline-none focus:border-[#1F6A5E] cursor-pointer"
+                        >
+                          <option value="editor">Editor</option>
+                          <option value="viewer">Viewer</option>
+                        </select>
+                        <button
+                          type="submit"
+                          disabled={isBusy || !inviteEmail.trim()}
+                          className="px-4 py-2 rounded-lg bg-[#1F6A5E] hover:bg-[#19574D] text-white text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+                        >
+                          Send Invite
+                        </button>
+                      </form>
+
+                      {pendingInvites.length > 0 && (
+                        <div className="mt-3 border-t border-slate-100 pt-3 space-y-2">
+                          <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                            Sent Pending Invites ({pendingInvites.length})
+                          </div>
+                          {pendingInvites.map((inv) => (
+                            <div
+                              key={inv.inviteeEmail}
+                              className="flex items-center justify-between gap-2 text-xs py-1"
+                            >
+                              <div className="min-w-0 truncate">
+                                <span className="font-medium text-[#0F172A]">
+                                  {inv.inviteeEmail}
+                                </span>
+                                <span className="text-slate-400 ml-2">
+                                  {roleLabel(inv.role)} · {formatRelativeTime(inv.createdAtMs)}
+                                </span>
+                              </div>
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => void cancelPendingInvite(inv.inviteeEmail)}
+                                className="text-[11px] font-semibold text-rose-600 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
 
-                    <div className="flex items-center gap-2 shrink-0">
-                      <code className="px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs font-mono font-semibold text-[#0F172A] tracking-wider tabular-nums">
-                        {activeWorkspace.inviteCode}
-                      </code>
-                      <button
-                        type="button"
-                        onClick={() => void handleCopyInvite()}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 whitespace-nowrap shrink-0 cursor-pointer"
-                      >
-                        {copiedInvite ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-                        <span>{copiedInvite ? 'Copied' : 'Copy'}</span>
-                      </button>
-                      <button
-                        type="button"
-                        disabled={isBusy}
-                        onClick={() => void rotateInviteCode()}
-                        className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
-                      >
-                        Rotate
-                      </button>
-                    </div>
+                    {activeWorkspace.inviteCode && (
+                      <div className="border-t border-slate-100 pt-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                        <div className="flex items-start gap-2.5">
+                          <KeyRound className="w-4 h-4 text-[#1E6055] mt-0.5 shrink-0" />
+                          <div>
+                            <div className="text-xs font-semibold text-[#0F172A]">
+                              Backup Invite Code
+                            </div>
+                            <p className="text-xs text-slate-500 mt-0.5">
+                              Paste this code into Discord, WeChat, or QQ. Joins as Editor.
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          <code className="px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs font-mono font-semibold text-[#0F172A] tracking-wider tabular-nums">
+                            {activeWorkspace.inviteCode}
+                          </code>
+                          <button
+                            type="button"
+                            onClick={() => void handleCopyInvite()}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 whitespace-nowrap shrink-0 cursor-pointer"
+                          >
+                            {copiedInvite ? (
+                              <Check className="w-3.5 h-3.5 text-emerald-600" />
+                            ) : (
+                              <Copy className="w-3.5 h-3.5" />
+                            )}
+                            <span>{copiedInvite ? 'Copied' : 'Copy'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => void rotateInviteCode()}
+                            className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+                          >
+                            Rotate
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
 
-                {/* Members */}
+                {/* Members & Active Crew */}
                 <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
                   <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
                     <h3 className="text-xs font-semibold text-[#0F172A] uppercase tracking-wider">
-                      Members
+                      Crew Members
                     </h3>
                     <span className="text-[11px] font-medium text-slate-500 tabular-nums">
-                      {members.length}
+                      {activeCrewCount} active · {members.length} total
                     </span>
                   </div>
 
                   <div className="divide-y divide-slate-100">
                     {members.map((member) => {
                       const isSelf = member.uid === user.uid;
+                      const isActiveNow =
+                        member.lastActiveAtMs !== null &&
+                        nowMs - member.lastActiveAtMs <= ACTIVE_CREW_WINDOW_MS;
                       return (
                         <div
                           key={member.uid}
@@ -702,8 +1097,18 @@ export function WorkspacePage() {
                                 )}
                               </div>
                               <div className="text-[11px] text-slate-500 tabular-nums">
-                                {roleLabel(member.role)} · Joined{' '}
-                                {formatRelativeTime(member.createdAtMs)}
+                                {roleLabel(member.role)} ·{' '}
+                                <span
+                                  className={
+                                    isActiveNow ? 'text-[#1E6055] font-medium' : 'text-slate-400'
+                                  }
+                                >
+                                  {isActiveNow
+                                    ? 'Active in room'
+                                    : member.lastActiveAtMs
+                                    ? `Seen ${formatRelativeTime(member.lastActiveAtMs)}`
+                                    : 'Away'}
+                                </span>
                               </div>
                             </div>
                           </div>
@@ -753,7 +1158,7 @@ export function WorkspacePage() {
                       confirmDelete ? (
                         <>
                           <span className="text-xs text-rose-700 font-medium mr-1">
-                            Delete this workspace for everyone?
+                            Delete this room for everyone?
                           </span>
                           <button
                             type="button"
@@ -779,13 +1184,13 @@ export function WorkspacePage() {
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-rose-200 bg-white hover:bg-rose-50 text-xs font-semibold text-rose-600 whitespace-nowrap shrink-0 cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
-                          <span>Delete Workspace</span>
+                          <span>Delete Room</span>
                         </button>
                       )
                     ) : confirmLeave ? (
                       <>
                         <span className="text-xs text-slate-600 font-medium mr-1">
-                          Leave this workspace?
+                          Leave this room?
                         </span>
                         <button
                           type="button"
@@ -809,7 +1214,7 @@ export function WorkspacePage() {
                         onClick={() => setConfirmLeave(true)}
                         className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200 text-xs font-semibold text-slate-600 whitespace-nowrap shrink-0 cursor-pointer"
                       >
-                        Leave Workspace
+                        Leave Room
                       </button>
                     )}
                   </div>
@@ -819,6 +1224,61 @@ export function WorkspacePage() {
           </div>
         </div>
       </div>
+
+      {/* Simple "Want to save your changes?" Popup */}
+      {pendingSwitchRoomId && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="save-changes-dialog-title"
+          className="fixed inset-0 z-[100] bg-slate-900/40 flex items-center justify-center p-4"
+        >
+          <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-sm p-6 space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2
+                  id="save-changes-dialog-title"
+                  className="text-base font-bold text-[#0F172A]"
+                >
+                  Want to save your changes?
+                </h2>
+                <p className="text-xs text-slate-500 mt-1">
+                  You have unsaved changes in{' '}
+                  <span className="font-medium text-[#0F172A]">
+                    {activeWorkspace?.name || 'your current room'}
+                  </span>
+                  .
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Cancel switch"
+                onClick={() => setPendingSwitchRoomId(null)}
+                className="p-1 rounded text-slate-400 hover:text-[#0F172A] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => void handleConfirmSwitch(false)}
+                className="px-4 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
+              >
+                No
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleConfirmSwitch(true)}
+                className="px-5 py-2 rounded-lg bg-[#1F6A5E] hover:bg-[#19574D] text-white text-xs font-semibold cursor-pointer"
+              >
+                Yes
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

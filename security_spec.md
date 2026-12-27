@@ -48,4 +48,8 @@
 10. **Invite Hijack**: Create `/workspaceInvites/fake-code` pointing to a workspace owned by another user.
 11. **Oversized State Poisoning**: Write `/workspaces/ws-1/state/current` with `teams` > 64 entries, `hudMode: "INVALID"`, or `updatedByUid != request.auth.uid`.
 12. **Non-Current State Doc**: Write `/workspaces/ws-1/state/backup` instead of `/state/current`.
+13. **Email Invite Hijack**: Read/accept `/emailInvites/victim@example.com/invites/ws-1` as an attacker or unverified user.
+14. **Email Invite Role Escalation**: Accept an email invite created with `role: "viewer"` while writing `role: "editor"` or `"owner"` on `/members/{uid}`.
+15. **Forged Pending Invite**: Create `/workspaces/ws-1/pendingInvites/alice@example.com` or `/emailInvites/alice@example.com/invites/ws-1` as a non-owner.
+16. **Presence Timestamp Spoofing**: Update `lastActiveAt` on another member's doc or to a forged past/future client timestamp.
 

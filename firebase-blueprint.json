@@ -294,6 +294,11 @@
           "pattern": "^[a-zA-Z0-9_-]+$",
           "description": "Optional invite code verified during self-join."
         },
+        "lastActiveAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional timestamp marking when the member was last active in this room."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -510,6 +515,37 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "EmailInvite": {
+      "title": "EmailInvite",
+      "description": "In-app pending workspace invitation addressed to a verified lowercase email inbox.",
+      "type": "object",
+      "properties": {
+        "workspaceId": { "type": "string", "minLength": 3, "maxLength": 48, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "workspaceName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "ownerDisplayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "inviteeEmail": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "role": { "type": "string", "enum": ["editor", "viewer"] },
+        "invitedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["workspaceId", "workspaceName", "ownerId", "ownerDisplayName", "inviteeEmail", "role", "invitedByUid", "createdAt", "updatedAt"]
+    },
+    "PendingWorkspaceInvite": {
+      "title": "PendingWorkspaceInvite",
+      "description": "Host-only pending invite mirror under a workspace so owners can review and cancel sent email invites.",
+      "type": "object",
+      "properties": {
+        "workspaceId": { "type": "string", "minLength": 3, "maxLength": 48, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "inviteeEmail": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "role": { "type": "string", "enum": ["editor", "viewer"] },
+        "invitedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["workspaceId", "inviteeEmail", "role", "invitedByUid", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -531,7 +567,11 @@
     },
     "/workspaces/{workspaceId}/members/{memberId}": {
       "schema": "WorkspaceMember",
-      "description": "Non-PII workspace membership records enforcing owner/editor/viewer RBAC."
+      "description": "Non-PII workspace membership records enforcing owner/editor/viewer RBAC and optional lastActiveAt presence."
+    },
+    "/workspaces/{workspaceId}/pendingInvites/{inviteeEmail}": {
+      "schema": "PendingWorkspaceInvite",
+      "description": "Owner-only pending email invites list for review and cancellation."
     },
     "/workspaces/{workspaceId}/state/{stateId}": {
       "schema": "WorkspaceBroadcastState",
@@ -540,6 +580,10 @@
     "/workspaceInvites/{inviteCode}": {
       "schema": "WorkspaceInvite",
       "description": "Exact-get-only invite lookup document enabling secure invite-code workspace joining."
+    },
+    "/emailInvites/{inviteeEmail}/invites/{workspaceId}": {
+      "schema": "EmailInvite",
+      "description": "Recipient-scoped in-app email invite inbox requiring verified matching email."
     },
     "/users/{userId}/workspaces/{workspaceId}": {
       "schema": "UserWorkspaceRef",

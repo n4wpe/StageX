@@ -216,6 +216,21 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidEmailKey(email) {
+      return email is string
+        && email.size() >= 3
+        && email.size() <= 160
+        && email == email.lower()
+        && email.matches('^[^/\\s@]+@[^/\\s@]+\\.[^/\\s@]+$');
+    }
+
+    function hasVerifiedEmailMatch(email) {
+      return isVerifiedUser()
+        && ('email' in request.auth.token)
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() == email;
+    }
+
     // Validation Blueprint: WorkspaceMember (Zero-PII: email forbidden)
     function isValidWorkspaceMember(data, workspaceId, memberId) {
       return data.keys().hasAll([
@@ -233,6 +248,7 @@ service cloud.firestore {
           'photoURL',
           'role',
           'inviteCodeUsed',
+          'lastActiveAt',
           'createdAt',
           'updatedAt'
         ])
@@ -244,6 +260,72 @@ service cloud.firestore {
         && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500))
         && isValidWorkspaceRole(data.role)
         && (!('inviteCodeUsed' in data) || isValidInviteCode(data.inviteCodeUsed))
+        && (!('lastActiveAt' in data) || data.lastActiveAt == null || data.lastActiveAt is timestamp)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: EmailInvite
+    function isValidEmailInvite(data, inviteeEmail, workspaceId) {
+      return data.keys().hasAll([
+          'workspaceId',
+          'workspaceName',
+          'ownerId',
+          'ownerDisplayName',
+          'inviteeEmail',
+          'role',
+          'invitedByUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'workspaceId',
+          'workspaceName',
+          'ownerId',
+          'ownerDisplayName',
+          'inviteeEmail',
+          'role',
+          'invitedByUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.workspaceId == workspaceId
+        && isValidWorkspaceId(data.workspaceId)
+        && data.workspaceName is string && data.workspaceName.size() >= 1 && data.workspaceName.size() <= 80
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.ownerDisplayName is string && data.ownerDisplayName.size() >= 1 && data.ownerDisplayName.size() <= 80
+        && data.inviteeEmail == inviteeEmail
+        && isValidEmailKey(data.inviteeEmail)
+        && data.role is string && data.role in ['editor', 'viewer']
+        && data.invitedByUid is string && isValidId(data.invitedByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: PendingWorkspaceInvite
+    function isValidPendingWorkspaceInvite(data, workspaceId, inviteeEmail) {
+      return data.keys().hasAll([
+          'workspaceId',
+          'inviteeEmail',
+          'role',
+          'invitedByUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'workspaceId',
+          'inviteeEmail',
+          'role',
+          'invitedByUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.workspaceId == workspaceId
+        && isValidWorkspaceId(data.workspaceId)
+        && data.inviteeEmail == inviteeEmail
+        && isValidEmailKey(data.inviteeEmail)
+        && data.role is string && data.role in ['editor', 'viewer']
+        && data.invitedByUid is string && isValidId(data.invitedByUid)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -532,7 +614,8 @@ service cloud.firestore {
           && (isWorkspaceOwner(workspaceId) || isWorkspaceMember(workspaceId));
 
         // Either creator initializes own 'owner' member doc in the create batch,
-        // or a verified user self-joins as 'editor' with a valid matching inviteCodeUsed.
+        // or a verified user self-joins as 'editor' with a valid matching inviteCodeUsed,
+        // or a verified user accepts a pending in-app email invite with the exact invited role.
         allow create: if isVerifiedUser()
           && isValidWorkspaceId(workspaceId)
           && isValidId(memberId)
@@ -540,6 +623,7 @@ service cloud.firestore {
           && isValidWorkspaceMember(incoming(), workspaceId, memberId)
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
+          && (!('lastActiveAt' in incoming()) || incoming().lastActiveAt == null || incoming().lastActiveAt == request.time)
           && (
             (incoming().role == 'owner' && isWorkspaceOwnerAfter(workspaceId))
             || (
@@ -548,10 +632,17 @@ service cloud.firestore {
               && exists(/databases/$(database)/documents/workspaceInvites/$(incoming().inviteCodeUsed))
               && get(/databases/$(database)/documents/workspaceInvites/$(incoming().inviteCodeUsed)).data.workspaceId == workspaceId
             )
+            || (
+              incoming().role in ['editor', 'viewer']
+              && ('email' in request.auth.token)
+              && request.auth.token.email is string
+              && exists(/databases/$(database)/documents/emailInvites/$(request.auth.token.email.lower())/invites/$(workspaceId))
+              && get(/databases/$(database)/documents/emailInvites/$(request.auth.token.email.lower())/invites/$(workspaceId)).data.role == incoming().role
+            )
           );
 
         // Owner can change member roles (never assigning 'owner' to another user).
-        // Members can refresh only their own displayName / photoURL.
+        // Members can refresh only their own displayName / photoURL / lastActiveAt presence.
         allow update: if isVerifiedUser()
           && isValidWorkspaceId(workspaceId)
           && isValidId(memberId)
@@ -570,7 +661,12 @@ service cloud.firestore {
             || (
               memberId == request.auth.uid
               && incoming().role == existing().role
-              && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt'])
+              && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'lastActiveAt', 'updatedAt'])
+              && (
+                !incoming().diff(existing()).affectedKeys().hasAny(['lastActiveAt'])
+                || incoming().lastActiveAt == null
+                || incoming().lastActiveAt == request.time
+              )
             )
           );
 
@@ -583,6 +679,30 @@ service cloud.firestore {
             isWorkspaceOwner(workspaceId)
             || (memberId == request.auth.uid && existing().role != 'owner')
           );
+      }
+
+      // Owner-Only Pending Email Invites Mirror
+      match /pendingInvites/{inviteeEmail} {
+        allow get, list: if isVerifiedUser()
+          && isValidWorkspaceId(workspaceId)
+          && isValidEmailKey(inviteeEmail)
+          && isWorkspaceOwner(workspaceId);
+
+        allow create: if isVerifiedUser()
+          && isValidWorkspaceId(workspaceId)
+          && isValidEmailKey(inviteeEmail)
+          && isWorkspaceOwner(workspaceId)
+          && isValidPendingWorkspaceInvite(incoming(), workspaceId, inviteeEmail)
+          && incoming().invitedByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if false;
+
+        allow delete: if isVerifiedUser()
+          && isValidWorkspaceId(workspaceId)
+          && isValidEmailKey(inviteeEmail)
+          && (isWorkspaceOwner(workspaceId) || hasVerifiedEmailMatch(inviteeEmail));
       }
 
       // Shared Broadcast State Subcollection (doc ID strictly 'current')
@@ -712,6 +832,29 @@ service cloud.firestore {
         && isValidId(userId)
         && isValidWorkspaceId(workspaceId)
         && request.auth.uid == userId;
+    }
+
+    // Recipient-Scoped In-App Email Invite Inbox
+    match /emailInvites/{inviteeEmail}/invites/{workspaceId} {
+      allow get, list: if isValidEmailKey(inviteeEmail)
+        && hasVerifiedEmailMatch(inviteeEmail);
+
+      allow create: if isVerifiedUser()
+        && isValidEmailKey(inviteeEmail)
+        && isValidWorkspaceId(workspaceId)
+        && isWorkspaceOwner(workspaceId)
+        && isValidEmailInvite(incoming(), inviteeEmail, workspaceId)
+        && incoming().ownerId == request.auth.uid
+        && incoming().invitedByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isVerifiedUser()
+        && isValidEmailKey(inviteeEmail)
+        && isValidWorkspaceId(workspaceId)
+        && (hasVerifiedEmailMatch(inviteeEmail) || existing().ownerId == request.auth.uid);
     }
   }
 }
