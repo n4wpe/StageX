@@ -1,12 +1,15 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   createUserWithEmailAndPassword,
+  EmailAuthProvider,
   onAuthStateChanged,
+  reauthenticateWithCredential,
   sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
+  updatePassword,
   updateProfile,
   type User,
 } from 'firebase/auth';
@@ -136,24 +139,32 @@ interface TeamWorkspaceContextValue {
   signInWithEmail: (email: string, password: string) => Promise<boolean>;
   signUpWithEmail: (input: { email: string; password: string; displayName: string }) => Promise<boolean>;
   resendVerificationEmail: () => Promise<boolean>;
+  resendCooldownSec: number;
   refreshEmailVerification: () => Promise<boolean>;
   sendPasswordReset: (email: string) => Promise<boolean>;
+  hasPasswordProvider: boolean;
+  updateAccountDisplayName: (displayName: string) => Promise<boolean>;
+  changeAccountPassword: (currentPassword: string, newPassword: string) => Promise<boolean>;
   signOutWorkspace: () => Promise<void>;
   refreshWorkspaces: () => Promise<void>;
   selectWorkspace: (workspaceId: string | null, options?: { saveCurrentFirst?: boolean; loadTarget?: boolean }) => Promise<void>;
   createWorkspace: (input: { name: string; description?: string }) => Promise<boolean>;
   joinWorkspaceByInviteCode: (rawCode: string) => Promise<boolean>;
   sendEmailInvite: (input: { email: string; role: 'editor' | 'viewer' }) => Promise<boolean>;
+  updatePendingInviteRole: (inviteeEmail: string, role: 'editor' | 'viewer') => Promise<boolean>;
   cancelPendingInvite: (inviteeEmail: string) => Promise<boolean>;
   acceptIncomingInvite: (invite: IncomingEmailInvite) => Promise<boolean>;
   declineIncomingInvite: (invite: IncomingEmailInvite) => Promise<boolean>;
   updateWorkspaceMeta: (input: { name: string; description?: string }) => Promise<boolean>;
   rotateInviteCode: () => Promise<string | null>;
   updateMemberRole: (memberUid: string, role: 'editor' | 'viewer') => Promise<boolean>;
+  transferOwnership: (targetMemberUid: string) => Promise<boolean>;
   removeMember: (memberUid: string) => Promise<boolean>;
   leaveWorkspace: (workspaceId: string) => Promise<boolean>;
   deleteWorkspace: (workspaceId: string) => Promise<boolean>;
-  pushLocalStateToCloud: () => Promise<boolean>;
+  pushConflict: { updatedByName: string; updatedAtMs: number | null } | null;
+  resolvePushConflict: (action: 'overwrite' | 'pull' | 'cancel') => Promise<boolean>;
+  pushLocalStateToCloud: (options?: { force?: boolean }) => Promise<boolean>;
   pullCloudStateToLocal: (silent?: boolean) => Promise<boolean>;
 }
 
@@ -232,6 +243,9 @@ function friendlyAuthError(error: unknown): string {
   }
   if (/auth\/operation-not-allowed/i.test(raw)) {
     return 'This sign-in method is not enabled in Firebase Authentication yet.';
+  }
+  if (/auth\/unauthorized-domain/i.test(raw)) {
+    return 'This domain is not authorized for sign-in. Add 127.0.0.1 (for the desktop app) under Firebase Console → Authentication → Settings → Authorized domains.';
   }
   return extractFirestoreUserMessage(error);
 }
@@ -387,10 +401,24 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
     }
   });
   const [lastSyncedAtMs, setLastSyncedAtMs] = useState<number | null>(null);
+  const [resendCooldownSec, setResendCooldownSec] = useState(0);
+  const [pushConflict, setPushConflict] = useState<{ updatedByName: string; updatedAtMs: number | null } | null>(null);
 
   const lastAppliedStateMsRef = useRef<number>(0);
   const lastSyncedLocalSigRef = useRef<string | null>(null);
   const autoCreatingPersonalRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    if (resendCooldownSec <= 0) return undefined;
+    const id = window.setInterval(() => {
+      setResendCooldownSec((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [resendCooldownSec]);
+
+  useEffect(() => {
+    setPushConflict(null);
+  }, [activeWorkspaceId]);
 
   const clearFeedback = useCallback(() => setFeedback(null), []);
 
@@ -467,6 +495,60 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
     });
     return unsubscribe;
   }, [isBroadcastOnlyWindow]);
+
+  // Real-time email verification detection: poll every 4s and check immediately
+  // when the user returns to the window/tab, refreshing the ID token right away so
+  // Firestore rules immediately see email_verified == true.
+  useEffect(() => {
+    if (isBroadcastOnlyWindow || !isFirebaseConfigured || !auth || !user || isEmailVerified) {
+      return undefined;
+    }
+    let cancelled = false;
+    let checking = false;
+
+    const checkVerified = async () => {
+      if (cancelled || checking || !auth?.currentUser) return;
+      checking = true;
+      try {
+        await auth.currentUser.reload();
+        if (cancelled || !auth?.currentUser) return;
+        if (auth.currentUser.emailVerified) {
+          await auth.currentUser.getIdToken(true);
+          if (cancelled || !auth?.currentUser) return;
+          setIsEmailVerified(true);
+          setUser(auth.currentUser);
+          setFeedback({ kind: 'ok', text: 'Email verified! Loading your workspace...' });
+        }
+      } catch {
+        // Ignore transient offline/network errors while polling verification status.
+      } finally {
+        checking = false;
+      }
+    };
+
+    const intervalId = window.setInterval(() => {
+      void checkVerified();
+    }, 4000);
+
+    const handleFocus = () => {
+      void checkVerified();
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void checkVerified();
+      }
+    };
+
+    window.addEventListener('focus', handleFocus);
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', handleFocus);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [isBroadcastOnlyWindow, user, isEmailVerified]);
 
   const loadIncomingInvites = useCallback(async (currentUser: User) => {
     if (!db || !currentUser.emailVerified || !currentUser.email) {
@@ -982,12 +1064,153 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
     user,
   ]);
 
+  // Real-time incoming email invites listener (powers sidebar badge & instant inbox updates)
+  useEffect(() => {
+    if (isBroadcastOnlyWindow || !db || !authReady || !user || !isEmailVerified || !user.email) {
+      if (!user || !isEmailVerified) setIncomingInvites([]);
+      return undefined;
+    }
+    const emailKey = normalizeEmail(user.email);
+    const path = `emailInvites/${emailKey}/invites`;
+    const unsubscribe = onSnapshot(
+      query(collection(db, 'emailInvites', emailKey, 'invites'), limit(25)),
+      (snap) => {
+        const list: IncomingEmailInvite[] = snap.docs
+          .map((docSnap) => {
+            const d = docSnap.data();
+            return {
+              workspaceId: d.workspaceId || docSnap.id,
+              workspaceName: d.workspaceName || docSnap.id,
+              ownerId: d.ownerId || '',
+              ownerDisplayName: d.ownerDisplayName || 'Owner',
+              inviteeEmail: d.inviteeEmail || emailKey,
+              role: (d.role === 'viewer' ? 'viewer' : 'editor') as 'editor' | 'viewer',
+              invitedByUid: d.invitedByUid || '',
+              createdAtMs: toMillis(d.createdAt),
+            };
+          })
+          .sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+        setIncomingInvites(list);
+      },
+      (err) => {
+        try {
+          handleFirestoreError(err, OperationType.LIST, path);
+        } catch {
+          // logged
+        }
+      },
+    );
+    return unsubscribe;
+  }, [authReady, isBroadcastOnlyWindow, isEmailVerified, user]);
+
+  // Real-time active room members & presence listener
+  useEffect(() => {
+    if (isBroadcastOnlyWindow || !db || !authReady || !user || !isEmailVerified || !activeWorkspaceId) {
+      return undefined;
+    }
+    const membersPath = `workspaces/${activeWorkspaceId}/members`;
+    const unsubscribe = onSnapshot(
+      query(collection(db, 'workspaces', activeWorkspaceId, 'members'), limit(50)),
+      (memSnap) => {
+        const nextMembers: WorkspaceMemberRecord[] = memSnap.docs.map((docSnap) => {
+          const m = docSnap.data();
+          return {
+            uid: m.uid || docSnap.id,
+            workspaceId: m.workspaceId || activeWorkspaceId,
+            displayName: m.displayName || 'Member',
+            photoURL: typeof m.photoURL === 'string' ? m.photoURL : undefined,
+            role: m.role === 'owner' || m.role === 'viewer' ? m.role : 'editor',
+            lastActiveAtMs: toMillis(m.lastActiveAt),
+            createdAtMs: toMillis(m.createdAt),
+            updatedAtMs: toMillis(m.updatedAt),
+          };
+        });
+        nextMembers.sort((a, b) => {
+          const rank = (r: WorkspaceRole) => (r === 'owner' ? 0 : r === 'editor' ? 1 : 2);
+          return rank(a.role) - rank(b.role) || a.displayName.localeCompare(b.displayName);
+        });
+        setMembers(nextMembers);
+
+        const myMember = nextMembers.find((m) => m.uid === user.uid);
+        if (myMember) {
+          setWorkspaces((prev) =>
+            prev.map((item) =>
+              item.workspaceId === activeWorkspaceId ? { ...item, role: myMember.role } : item,
+            ),
+          );
+          if (myMember.role === 'owner') {
+            setActiveWorkspace((prev) =>
+              prev && prev.workspaceId === activeWorkspaceId && prev.ownerId !== user.uid
+                ? { ...prev, ownerId: user.uid, ownerDisplayName: myMember.displayName }
+                : prev,
+            );
+          }
+        }
+      },
+      (err) => {
+        try {
+          handleFirestoreError(err, OperationType.LIST, membersPath);
+        } catch {
+          // logged
+        }
+      },
+    );
+    return unsubscribe;
+  }, [activeWorkspaceId, authReady, isBroadcastOnlyWindow, isEmailVerified, user]);
+
+  // Real-time owner pending email invites listener
+  useEffect(() => {
+    if (
+      isBroadcastOnlyWindow ||
+      !db ||
+      !authReady ||
+      !user ||
+      !isEmailVerified ||
+      !activeWorkspaceId ||
+      activeWorkspace?.ownerId !== user.uid
+    ) {
+      return undefined;
+    }
+    const pendingPath = `workspaces/${activeWorkspaceId}/pendingInvites`;
+    const unsubscribe = onSnapshot(
+      query(collection(db, 'workspaces', activeWorkspaceId, 'pendingInvites'), limit(50)),
+      (pSnap) => {
+        const list: PendingWorkspaceInviteRecord[] = pSnap.docs
+          .map((docSnap) => {
+            const p = docSnap.data();
+            return {
+              workspaceId: p.workspaceId || activeWorkspaceId,
+              inviteeEmail: p.inviteeEmail || docSnap.id,
+              role: (p.role === 'viewer' ? 'viewer' : 'editor') as 'editor' | 'viewer',
+              invitedByUid: p.invitedByUid || '',
+              createdAtMs: toMillis(p.createdAt),
+            };
+          })
+          .sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+        setPendingInvites(list);
+      },
+      (err) => {
+        try {
+          handleFirestoreError(err, OperationType.LIST, pendingPath);
+        } catch {
+          // logged
+        }
+      },
+    );
+    return unsubscribe;
+  }, [activeWorkspace?.ownerId, activeWorkspaceId, authReady, isBroadcastOnlyWindow, isEmailVerified, user]);
+
   const activeRole = useMemo<WorkspaceRole | null>(() => {
     if (!user || !activeWorkspace) return null;
     if (activeWorkspace.ownerId === user.uid) return 'owner';
     const member = members.find((m) => m.uid === user.uid);
     return member?.role || workspaces.find((w) => w.workspaceId === activeWorkspace.workspaceId)?.role || null;
   }, [activeWorkspace, members, user, workspaces]);
+
+  const hasPasswordProvider = useMemo(
+    () => Boolean(user?.providerData?.some((p) => p.providerId === 'password')),
+    [user],
+  );
 
   const activeCrewCount = useMemo(() => {
     const cutoff = Date.now() - ACTIVE_CREW_WINDOW_MS;
@@ -1074,11 +1297,12 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
         const cred = await createUserWithEmailAndPassword(auth, trimmedEmail, input.password);
         await updateProfile(cred.user, { displayName: trimmedName });
         await sendEmailVerification(cred.user);
+        setResendCooldownSec(60);
         setUser(auth.currentUser);
         setIsEmailVerified(false);
         setFeedback({
           kind: 'ok',
-          text: `Verification email sent to ${trimmedEmail}. Check your inbox (and spam folder), then click "I've Verified".`,
+          text: `Verification email sent to ${trimmedEmail}. This page will unlock automatically once you verify.`,
         });
         return true;
       } catch (err) {
@@ -1092,11 +1316,12 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
   );
 
   const resendVerificationEmail = useCallback(async (): Promise<boolean> => {
-    if (!auth?.currentUser) return false;
+    if (!auth?.currentUser || resendCooldownSec > 0) return false;
     setIsBusy(true);
     setFeedback(null);
     try {
       await sendEmailVerification(auth.currentUser);
+      setResendCooldownSec(60);
       setFeedback({
         kind: 'ok',
         text: `Verification email resent to ${auth.currentUser.email}.`,
@@ -1108,7 +1333,7 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
     } finally {
       setIsBusy(false);
     }
-  }, []);
+  }, [resendCooldownSec]);
 
   const refreshEmailVerification = useCallback(async (): Promise<boolean> => {
     if (!auth?.currentUser) return false;
@@ -1172,7 +1397,85 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
     }
   }, [activeWorkspaceId, setAutoSyncEnabled, updatePresenceTimestamp]);
 
-  const pushLocalStateToCloud = useCallback(async (): Promise<boolean> => {
+  const updateAccountDisplayName = useCallback(
+    async (displayName: string): Promise<boolean> => {
+      const currentUser = auth?.currentUser;
+      if (!currentUser) return false;
+      const trimmed = displayName.trim().slice(0, 80);
+      if (!trimmed) {
+        setFeedback({ kind: 'err', text: 'Display name cannot be empty.' });
+        return false;
+      }
+      setIsBusy(true);
+      setFeedback(null);
+      try {
+        await updateProfile(currentUser, { displayName: trimmed });
+        await currentUser.reload();
+        if (auth?.currentUser) {
+          setUser(auth.currentUser);
+        }
+        if (db && activeWorkspace && currentUser.emailVerified) {
+          const batch = writeBatch(db);
+          batch.update(doc(db, 'workspaces', activeWorkspace.workspaceId, 'members', currentUser.uid), {
+            displayName: trimmed,
+            updatedAt: serverTimestamp(),
+          });
+          if (activeWorkspace.ownerId === currentUser.uid) {
+            batch.update(doc(db, 'workspaces', activeWorkspace.workspaceId), {
+              ownerDisplayName: trimmed,
+              updatedAt: serverTimestamp(),
+            });
+          }
+          await batch.commit();
+          setMembers((prev) =>
+            prev.map((m) => (m.uid === currentUser.uid ? { ...m, displayName: trimmed } : m)),
+          );
+          if (activeWorkspace.ownerId === currentUser.uid) {
+            setActiveWorkspace((prev) => (prev ? { ...prev, ownerDisplayName: trimmed } : prev));
+          }
+        }
+        setFeedback({ kind: 'ok', text: `Display name updated to "${trimmed}".` });
+        return true;
+      } catch (err) {
+        setFeedback({ kind: 'err', text: friendlyAuthError(err) });
+        return false;
+      } finally {
+        setIsBusy(false);
+      }
+    },
+    [activeWorkspace],
+  );
+
+  const changeAccountPassword = useCallback(
+    async (currentPassword: string, newPassword: string): Promise<boolean> => {
+      if (!auth?.currentUser || !auth.currentUser.email) return false;
+      if (!currentPassword) {
+        setFeedback({ kind: 'err', text: 'Enter your current password.' });
+        return false;
+      }
+      if (newPassword.length < 6) {
+        setFeedback({ kind: 'err', text: 'New password must be at least 6 characters.' });
+        return false;
+      }
+      setIsBusy(true);
+      setFeedback(null);
+      try {
+        const credential = EmailAuthProvider.credential(auth.currentUser.email, currentPassword);
+        await reauthenticateWithCredential(auth.currentUser, credential);
+        await updatePassword(auth.currentUser, newPassword);
+        setFeedback({ kind: 'ok', text: 'Password updated successfully.' });
+        return true;
+      } catch (err) {
+        setFeedback({ kind: 'err', text: friendlyAuthError(err) });
+        return false;
+      } finally {
+        setIsBusy(false);
+      }
+    },
+    [],
+  );
+
+  const pushLocalStateToCloud = useCallback(async (options?: { force?: boolean }): Promise<boolean> => {
     if (!auth || !db) return false;
     const currentUser = auth.currentUser;
     if (!currentUser || !currentUser.emailVerified || !activeWorkspace) return false;
@@ -1199,6 +1502,21 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
       const ref = doc(db, 'workspaces', activeWorkspace.workspaceId, 'state', 'current');
       const existingSnap = await getDoc(ref);
       if (existingSnap.exists()) {
+        const remote = existingSnap.data();
+        const remoteMs = toMillis(remote.updatedAt) || 0;
+        const remoteUid = typeof remote.updatedByUid === 'string' ? remote.updatedByUid : '';
+        if (
+          !options?.force &&
+          remoteUid &&
+          remoteUid !== currentUser.uid &&
+          remoteMs > lastAppliedStateMsRef.current
+        ) {
+          setPushConflict({
+            updatedByName: typeof remote.updatedByName === 'string' ? remote.updatedByName : 'Teammate',
+            updatedAtMs: remoteMs || null,
+          });
+          return false;
+        }
         await updateDoc(ref, {
           ...payload,
           updatedAt: serverTimestamp(),
@@ -1210,6 +1528,7 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
           updatedAt: serverTimestamp(),
         });
       }
+      setPushConflict(null);
       void updatePresenceTimestamp(activeWorkspace.workspaceId, currentUser.uid, true);
       const nowMs = Date.now();
       lastAppliedStateMsRef.current = nowMs;
@@ -1598,6 +1917,45 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
     [activeWorkspace, pendingInvites],
   );
 
+  const updatePendingInviteRole = useCallback(
+    async (inviteeEmail: string, role: 'editor' | 'viewer'): Promise<boolean> => {
+      if (!auth || !db || !activeWorkspace) return false;
+      const currentUser = auth.currentUser;
+      if (!currentUser || activeWorkspace.ownerId !== currentUser.uid) return false;
+      const emailKey = normalizeEmail(inviteeEmail);
+      setIsBusy(true);
+      setFeedback(null);
+      try {
+        const batch = writeBatch(db);
+        batch.update(doc(db, 'workspaces', activeWorkspace.workspaceId, 'pendingInvites', emailKey), {
+          role,
+          updatedAt: serverTimestamp(),
+        });
+        batch.update(doc(db, 'emailInvites', emailKey, 'invites', activeWorkspace.workspaceId), {
+          role,
+          updatedAt: serverTimestamp(),
+        });
+        await batch.commit();
+        setPendingInvites((prev) =>
+          prev.map((inv) => (inv.inviteeEmail === emailKey ? { ...inv, role } : inv)),
+        );
+        setFeedback({ kind: 'ok', text: `Updated invite for ${emailKey} to ${role}.` });
+        return true;
+      } catch (err) {
+        setFeedback({ kind: 'err', text: extractFirestoreUserMessage(err) });
+        try {
+          handleFirestoreError(err, OperationType.UPDATE, `workspaces/${activeWorkspace.workspaceId}/pendingInvites/${emailKey}`);
+        } catch {
+          // logged
+        }
+        return false;
+      } finally {
+        setIsBusy(false);
+      }
+    },
+    [activeWorkspace],
+  );
+
   const cancelPendingInvite = useCallback(
     async (inviteeEmail: string): Promise<boolean> => {
       if (!auth || !db || !activeWorkspace) return false;
@@ -1847,6 +2205,85 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
     [activeWorkspace],
   );
 
+  const transferOwnership = useCallback(
+    async (targetMemberUid: string): Promise<boolean> => {
+      if (!auth || !db) return false;
+      const currentUser = auth.currentUser;
+      if (!currentUser || !activeWorkspace || activeWorkspace.ownerId !== currentUser.uid) return false;
+      if (targetMemberUid === currentUser.uid) return false;
+      const target = members.find((m) => m.uid === targetMemberUid);
+      if (!target) {
+        setFeedback({ kind: 'err', text: 'Selected teammate is no longer in this room.' });
+        return false;
+      }
+      const wsId = activeWorkspace.workspaceId;
+      setIsBusy(true);
+      setFeedback(null);
+      try {
+        const batch = writeBatch(db);
+        batch.update(doc(db, 'workspaces', wsId), {
+          ownerId: target.uid,
+          ownerDisplayName: target.displayName,
+          updatedAt: serverTimestamp(),
+        });
+        batch.update(doc(db, 'workspaces', wsId, 'members', target.uid), {
+          role: 'owner',
+          updatedAt: serverTimestamp(),
+        });
+        batch.update(doc(db, 'workspaces', wsId, 'members', currentUser.uid), {
+          role: 'editor',
+          updatedAt: serverTimestamp(),
+        });
+        batch.update(doc(db, 'users', currentUser.uid, 'workspaces', wsId), {
+          role: 'editor',
+          ownerDisplayName: target.displayName,
+          updatedAt: serverTimestamp(),
+        });
+        await batch.commit();
+        setActiveWorkspace((prev) =>
+          prev && prev.workspaceId === wsId
+            ? { ...prev, ownerId: target.uid, ownerDisplayName: target.displayName }
+            : prev,
+        );
+        setMembers((prev) =>
+          prev
+            .map((m) =>
+              m.uid === target.uid
+                ? { ...m, role: 'owner' as WorkspaceRole }
+                : m.uid === currentUser.uid
+                ? { ...m, role: 'editor' as WorkspaceRole }
+                : m,
+            )
+            .sort((a, b) => {
+              const rank = (r: WorkspaceRole) => (r === 'owner' ? 0 : r === 'editor' ? 1 : 2);
+              return rank(a.role) - rank(b.role) || a.displayName.localeCompare(b.displayName);
+            }),
+        );
+        setWorkspaces((prev) =>
+          prev.map((w) =>
+            w.workspaceId === wsId
+              ? { ...w, role: 'editor', ownerDisplayName: target.displayName }
+              : w,
+          ),
+        );
+        setPendingInvites([]);
+        setFeedback({ kind: 'ok', text: `Transferred host role to ${target.displayName}.` });
+        return true;
+      } catch (err) {
+        setFeedback({ kind: 'err', text: extractFirestoreUserMessage(err) });
+        try {
+          handleFirestoreError(err, OperationType.UPDATE, `workspaces/${wsId}`);
+        } catch {
+          // logged
+        }
+        return false;
+      } finally {
+        setIsBusy(false);
+      }
+    },
+    [activeWorkspace, members],
+  );
+
   const removeMember = useCallback(
     async (memberUid: string): Promise<boolean> => {
       if (!auth || !db) return false;
@@ -1965,6 +2402,21 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
     [activeWorkspace, activeWorkspaceId, members, pendingInvites, persistActiveWorkspaceId, refreshWorkspaces],
   );
 
+  const resolvePushConflict = useCallback(
+    async (action: 'overwrite' | 'pull' | 'cancel'): Promise<boolean> => {
+      if (action === 'cancel') {
+        setPushConflict(null);
+        return false;
+      }
+      if (action === 'pull') {
+        setPushConflict(null);
+        return pullCloudStateToLocal(false);
+      }
+      return pushLocalStateToCloud({ force: true });
+    },
+    [pullCloudStateToLocal, pushLocalStateToCloud],
+  );
+
   const value = useMemo<TeamWorkspaceContextValue>(
     () => ({
       isCloudConfigured: isFirebaseConfigured,
@@ -1993,23 +2445,31 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
       signInWithEmail,
       signUpWithEmail,
       resendVerificationEmail,
+      resendCooldownSec,
       refreshEmailVerification,
       sendPasswordReset,
+      hasPasswordProvider,
+      updateAccountDisplayName,
+      changeAccountPassword,
       signOutWorkspace,
       refreshWorkspaces,
       selectWorkspace,
       createWorkspace,
       joinWorkspaceByInviteCode,
       sendEmailInvite,
+      updatePendingInviteRole,
       cancelPendingInvite,
       acceptIncomingInvite,
       declineIncomingInvite,
       updateWorkspaceMeta,
       rotateInviteCode,
       updateMemberRole,
+      transferOwnership,
       removeMember,
       leaveWorkspace,
       deleteWorkspace,
+      pushConflict,
+      resolvePushConflict,
       pushLocalStateToCloud,
       pullCloudStateToLocal,
     }),
@@ -2022,12 +2482,14 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
       authReady,
       autoSyncEnabled,
       cancelPendingInvite,
+      changeAccountPassword,
       clearFeedback,
       cloudState,
       createWorkspace,
       declineIncomingInvite,
       deleteWorkspace,
       feedback,
+      hasPasswordProvider,
       hasUnsavedLocalChanges,
       incomingInvites,
       isBusy,
@@ -2039,11 +2501,14 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
       members,
       pendingInvites,
       pullCloudStateToLocal,
+      pushConflict,
       pushLocalStateToCloud,
       refreshEmailVerification,
       refreshWorkspaces,
       removeMember,
+      resendCooldownSec,
       resendVerificationEmail,
+      resolvePushConflict,
       rotateInviteCode,
       selectWorkspace,
       sendEmailInvite,
@@ -2053,7 +2518,10 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
       signInWithGoogle,
       signOutWorkspace,
       signUpWithEmail,
+      transferOwnership,
+      updateAccountDisplayName,
       updateMemberRole,
+      updatePendingInviteRole,
       updateWorkspaceMeta,
       user,
       workspaces,

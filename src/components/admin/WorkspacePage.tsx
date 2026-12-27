@@ -5,6 +5,9 @@ import {
   CloudDownload,
   CloudUpload,
   Copy,
+  Crown,
+  Eye,
+  EyeOff,
   KeyRound,
   Loader2,
   LogOut,
@@ -13,6 +16,7 @@ import {
   Pencil,
   Plus,
   RefreshCw,
+  Settings,
   Trash2,
   UserMinus,
   Users,
@@ -76,23 +80,31 @@ export function WorkspacePage() {
     signInWithEmail,
     signUpWithEmail,
     resendVerificationEmail,
+    resendCooldownSec,
     refreshEmailVerification,
     sendPasswordReset,
+    hasPasswordProvider,
+    updateAccountDisplayName,
+    changeAccountPassword,
     signOutWorkspace,
     refreshWorkspaces,
     selectWorkspace,
     createWorkspace,
     joinWorkspaceByInviteCode,
     sendEmailInvite,
+    updatePendingInviteRole,
     cancelPendingInvite,
     acceptIncomingInvite,
     declineIncomingInvite,
     updateWorkspaceMeta,
     rotateInviteCode,
     updateMemberRole,
+    transferOwnership,
     removeMember,
     leaveWorkspace,
     deleteWorkspace,
+    pushConflict,
+    resolvePushConflict,
     pushLocalStateToCloud,
     pullCloudStateToLocal,
   } = useTeamWorkspace();
@@ -101,7 +113,21 @@ export function WorkspacePage() {
   const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
   const [emailInput, setEmailInput] = useState('');
   const [passwordInput, setPasswordInput] = useState('');
+  const [confirmPasswordInput, setConfirmPasswordInput] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [localAuthError, setLocalAuthError] = useState<string | null>(null);
   const [displayNameInput, setDisplayNameInput] = useState('');
+
+  // Account settings modal state
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [accountNameInput, setAccountNameInput] = useState('');
+  const [currentPwdInput, setCurrentPwdInput] = useState('');
+  const [newPwdInput, setNewPwdInput] = useState('');
+  const [confirmNewPwdInput, setConfirmNewPwdInput] = useState('');
+  const [accountLocalError, setAccountLocalError] = useState<string | null>(null);
+
+  // Transfer host confirmation modal
+  const [pendingTransferMember, setPendingTransferMember] = useState<{ uid: string; name: string } | null>(null);
 
   // Room UI state
   const [showCreateForm, setShowCreateForm] = useState(false);
@@ -124,11 +150,57 @@ export function WorkspacePage() {
     setConfirmDelete(false);
     setConfirmLeave(false);
     setEditingMeta(false);
+    setPendingTransferMember(null);
   }, [activeWorkspaceId]);
+
+  useEffect(() => {
+    if (!feedback || feedback.kind === 'err') return undefined;
+    const id = window.setTimeout(() => clearFeedback(), 5000);
+    return () => window.clearTimeout(id);
+  }, [feedback, clearFeedback]);
+
+  const handleOpenAccountModal = () => {
+    setAccountNameInput(user?.displayName || user?.email?.split('@')[0] || '');
+    setCurrentPwdInput('');
+    setNewPwdInput('');
+    setConfirmNewPwdInput('');
+    setAccountLocalError(null);
+    setAccountOpen(true);
+  };
+
+  const handleSaveAccountName = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAccountLocalError(null);
+    const ok = await updateAccountDisplayName(accountNameInput);
+    if (ok) {
+      setAccountOpen(false);
+    }
+  };
+
+  const handleSaveAccountPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAccountLocalError(null);
+    if (newPwdInput !== confirmNewPwdInput) {
+      setAccountLocalError('New passwords do not match.');
+      return;
+    }
+    const ok = await changeAccountPassword(currentPwdInput, newPwdInput);
+    if (ok) {
+      setCurrentPwdInput('');
+      setNewPwdInput('');
+      setConfirmNewPwdInput('');
+      setAccountOpen(false);
+    }
+  };
 
   const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setLocalAuthError(null);
     if (authMode === 'signup') {
+      if (passwordInput !== confirmPasswordInput) {
+        setLocalAuthError('Passwords do not match.');
+        return;
+      }
       const ok = await signUpWithEmail({
         email: emailInput,
         password: passwordInput,
@@ -136,6 +208,7 @@ export function WorkspacePage() {
       });
       if (ok) {
         setPasswordInput('');
+        setConfirmPasswordInput('');
       }
     } else {
       const ok = await signInWithEmail(emailInput, passwordInput);
@@ -158,6 +231,7 @@ export function WorkspacePage() {
     const targetId = pendingSwitchRoomId;
     setPendingSwitchRoomId(null);
     if (!targetId) return;
+    clearFeedback();
     await selectWorkspace(targetId, { saveCurrentFirst: saveFirst, loadTarget: true });
   };
 
@@ -239,6 +313,7 @@ export function WorkspacePage() {
                   type="button"
                   onClick={() => {
                     setAuthMode('signin');
+                    setLocalAuthError(null);
                     clearFeedback();
                   }}
                   className={`py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
@@ -253,6 +328,7 @@ export function WorkspacePage() {
                   type="button"
                   onClick={() => {
                     setAuthMode('signup');
+                    setLocalAuthError(null);
                     clearFeedback();
                   }}
                   className={`py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
@@ -313,17 +389,55 @@ export function WorkspacePage() {
                       </button>
                     )}
                   </div>
-                  <input
-                    type="password"
-                    value={passwordInput}
-                    onChange={(e) => setPasswordInput(e.target.value)}
-                    placeholder="At least 6 characters"
-                    disabled={!isCloudConfigured}
-                    required
-                    minLength={6}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs text-[#0F172A] focus:outline-none focus:border-[#1F6A5E] disabled:bg-slate-50"
-                  />
+                  <div className="relative">
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      value={passwordInput}
+                      onChange={(e) => {
+                        setPasswordInput(e.target.value);
+                        if (localAuthError) setLocalAuthError(null);
+                      }}
+                      placeholder="At least 6 characters"
+                      disabled={!isCloudConfigured}
+                      required
+                      minLength={6}
+                      className="w-full px-3 py-2 pr-9 rounded-lg border border-slate-200 text-xs text-[#0F172A] focus:outline-none focus:border-[#1F6A5E] disabled:bg-slate-50"
+                    />
+                    <button
+                      type="button"
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                    >
+                      {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                    </button>
+                  </div>
                 </div>
+
+                {authMode === 'signup' && (
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      Confirm Password
+                    </label>
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      value={confirmPasswordInput}
+                      onChange={(e) => {
+                        setConfirmPasswordInput(e.target.value);
+                        if (localAuthError) setLocalAuthError(null);
+                      }}
+                      placeholder="Repeat your password"
+                      disabled={!isCloudConfigured}
+                      required
+                      minLength={6}
+                      className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs text-[#0F172A] focus:outline-none focus:border-[#1F6A5E] disabled:bg-slate-50"
+                    />
+                  </div>
+                )}
+
+                {localAuthError && (
+                  <p className="text-[11px] font-medium text-rose-600">{localAuthError}</p>
+                )}
 
                 <button
                   type="submit"
@@ -362,6 +476,9 @@ export function WorkspacePage() {
                 <Cloud className="w-4 h-4 text-[#1E6055]" />
                 <span>Continue with Google</span>
               </button>
+              <p className="mt-2 text-[11px] text-slate-400 text-center">
+                If Google popups are blocked or unavailable on your network, use Email &amp; Password above.
+              </p>
             </div>
 
             {!isCloudConfigured && (
@@ -443,8 +560,12 @@ export function WorkspacePage() {
             <p className="text-sm text-slate-500 mt-2.5 max-w-md leading-relaxed">
               We require a verified email address to protect team rooms and email invites. Open the
               verification link sent to{' '}
-              <span className="font-semibold text-[#0F172A]">{user.email}</span>, then click
-              continue below.
+              <span className="font-semibold text-[#0F172A]">{user.email}</span> — this page will
+              unlock automatically as soon as you verify.
+            </p>
+            <p className="mt-2.5 inline-flex items-center gap-1.5 text-xs font-medium text-[#1E6055]">
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              <span>Waiting for verification...</span>
             </p>
 
             {feedback && (
@@ -474,11 +595,11 @@ export function WorkspacePage() {
               </button>
               <button
                 type="button"
-                disabled={isBusy}
+                disabled={isBusy || resendCooldownSec > 0}
                 onClick={() => void resendVerificationEmail()}
-                className="px-4 py-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
+                className="px-4 py-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60 tabular-nums"
               >
-                Resend Email
+                {resendCooldownSec > 0 ? `Resend in ${resendCooldownSec}s` : 'Resend Email'}
               </button>
               <button
                 type="button"
@@ -500,13 +621,31 @@ export function WorkspacePage() {
   const userLabel = user.displayName || user.email?.split('@')[0] || 'Producer';
   const nowMs = Date.now();
 
+  const hasUnsavedNow = Boolean(activeWorkspace && canEdit && hasUnsavedLocalChanges());
+
   return (
     <div className="min-h-screen bg-[#FAFAFA] text-[#0F172A] px-6 py-8 lg:px-10">
       <div className="max-w-[1200px] mx-auto space-y-6">
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
           <div>
-            <div className="text-xs font-medium text-slate-500">Workspace</div>
+            <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
+              <span>Workspace</span>
+              {activeWorkspace && (
+                <>
+                  <span>·</span>
+                  <span className="text-[#0F172A] font-semibold truncate max-w-[220px]">
+                    {activeWorkspace.name}
+                  </span>
+                  {hasUnsavedNow && (
+                    <span className="inline-flex items-center gap-1 text-amber-700 font-medium">
+                      <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                      Unsaved changes
+                    </span>
+                  )}
+                </>
+              )}
+            </div>
             <h1 className="text-[28px] font-bold tracking-tight text-[#0F172A] mt-0.5 leading-tight">
               Team Workspace
             </h1>
@@ -515,7 +654,7 @@ export function WorkspacePage() {
             </p>
           </div>
 
-          <div className="flex items-center gap-3 self-start sm:self-auto">
+          <div className="flex items-center gap-2.5 self-start sm:self-auto">
             <div className="flex items-center gap-2.5 pr-3 border-r border-slate-200">
               {user.photoURL ? (
                 <img
@@ -538,6 +677,16 @@ export function WorkspacePage() {
                 </div>
               </div>
             </div>
+
+            <button
+              type="button"
+              onClick={handleOpenAccountModal}
+              title="Account settings"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+            >
+              <Settings className="w-3.5 h-3.5" />
+              <span>Account</span>
+            </button>
 
             <button
               type="button"
@@ -991,17 +1140,34 @@ export function WorkspacePage() {
                                   {inv.inviteeEmail}
                                 </span>
                                 <span className="text-slate-400 ml-2">
-                                  {roleLabel(inv.role)} · {formatRelativeTime(inv.createdAtMs)}
+                                  {formatRelativeTime(inv.createdAtMs)}
                                 </span>
                               </div>
-                              <button
-                                type="button"
-                                disabled={isBusy}
-                                onClick={() => void cancelPendingInvite(inv.inviteeEmail)}
-                                className="text-[11px] font-semibold text-rose-600 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
-                              >
-                                Cancel
-                              </button>
+                              <div className="flex items-center gap-2 shrink-0">
+                                <select
+                                  aria-label={`Pending invite role for ${inv.inviteeEmail}`}
+                                  value={inv.role}
+                                  disabled={isBusy}
+                                  onChange={(e) =>
+                                    void updatePendingInviteRole(
+                                      inv.inviteeEmail,
+                                      e.target.value as 'editor' | 'viewer',
+                                    )
+                                  }
+                                  className="px-2 py-1 rounded-md border border-slate-200 bg-white text-[11px] font-medium text-[#0F172A] focus:outline-none focus:border-[#1F6A5E] cursor-pointer"
+                                >
+                                  <option value="editor">Editor</option>
+                                  <option value="viewer">Viewer</option>
+                                </select>
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => void cancelPendingInvite(inv.inviteeEmail)}
+                                  className="text-[11px] font-semibold text-rose-600 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+                                >
+                                  Cancel
+                                </button>
+                              </div>
                             </div>
                           ))}
                         </div>
@@ -1131,6 +1297,20 @@ export function WorkspacePage() {
                                   <option value="editor">Editor</option>
                                   <option value="viewer">Viewer</option>
                                 </select>
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  title={`Make ${member.displayName} the host`}
+                                  onClick={() =>
+                                    setPendingTransferMember({
+                                      uid: member.uid,
+                                      name: member.displayName,
+                                    })
+                                  }
+                                  className="p-1.5 rounded-md border border-slate-200 text-slate-500 hover:text-amber-700 hover:border-amber-200 hover:bg-amber-50 transition-colors cursor-pointer disabled:opacity-50"
+                                >
+                                  <Crown className="w-3.5 h-3.5" />
+                                </button>
                                 <button
                                   type="button"
                                   disabled={isBusy}
@@ -1276,6 +1456,232 @@ export function WorkspacePage() {
                 Yes
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Push Conflict Warning Modal */}
+      {pushConflict && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="push-conflict-dialog-title"
+          className="fixed inset-0 z-[100] bg-slate-900/40 flex items-center justify-center p-4"
+        >
+          <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-md p-6 space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2
+                  id="push-conflict-dialog-title"
+                  className="text-base font-bold text-[#0F172A]"
+                >
+                  Someone updated this room
+                </h2>
+                <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                  <span className="font-semibold text-[#0F172A]">
+                    {pushConflict.updatedByName}
+                  </span>{' '}
+                  saved newer changes
+                  {pushConflict.updatedAtMs
+                    ? ` (${formatRelativeTime(pushConflict.updatedAtMs)})`
+                    : ''}
+                  . Do you want to pull theirs first or overwrite with yours?
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Cancel push"
+                onClick={() => void resolvePushConflict('cancel')}
+                className="p-1 rounded text-slate-400 hover:text-[#0F172A] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => void resolvePushConflict('cancel')}
+                className="px-3.5 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-600 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => void resolvePushConflict('pull')}
+                className="px-4 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-[#0F172A] cursor-pointer"
+              >
+                Pull Theirs
+              </button>
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => void resolvePushConflict('overwrite')}
+                className="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold cursor-pointer"
+              >
+                Overwrite
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Transfer Ownership Confirmation Modal */}
+      {pendingTransferMember && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="transfer-host-dialog-title"
+          className="fixed inset-0 z-[100] bg-slate-900/40 flex items-center justify-center p-4"
+        >
+          <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-sm p-6 space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2
+                  id="transfer-host-dialog-title"
+                  className="text-base font-bold text-[#0F172A]"
+                >
+                  Transfer host role?
+                </h2>
+                <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                  Make{' '}
+                  <span className="font-semibold text-[#0F172A]">
+                    {pendingTransferMember.name}
+                  </span>{' '}
+                  the new host of this room. You will stay in the room as an Editor and can leave
+                  anytime.
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Cancel transfer"
+                onClick={() => setPendingTransferMember(null)}
+                className="p-1 rounded text-slate-400 hover:text-[#0F172A] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setPendingTransferMember(null)}
+                className="px-4 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => {
+                  const targetUid = pendingTransferMember.uid;
+                  setPendingTransferMember(null);
+                  void transferOwnership(targetUid);
+                }}
+                className="px-4 py-2 rounded-lg bg-[#1F6A5E] hover:bg-[#19574D] text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+              >
+                Make Host
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Account Settings Modal */}
+      {accountOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="account-settings-title"
+          className="fixed inset-0 z-[100] bg-slate-900/40 flex items-center justify-center p-4"
+        >
+          <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-md p-6 space-y-5">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 id="account-settings-title" className="text-base font-bold text-[#0F172A]">
+                  Account Settings
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">{user.email}</p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close account settings"
+                onClick={() => setAccountOpen(false)}
+                className="p-1 rounded text-slate-400 hover:text-[#0F172A] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={(e) => void handleSaveAccountName(e)} className="space-y-2.5">
+              <label className="block text-[11px] font-semibold text-slate-600">
+                Display Name
+              </label>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={accountNameInput}
+                  onChange={(e) => setAccountNameInput(e.target.value)}
+                  maxLength={80}
+                  required
+                  className="flex-1 min-w-0 px-3 py-2 rounded-lg border border-slate-200 text-xs text-[#0F172A] focus:outline-none focus:border-[#1F6A5E]"
+                />
+                <button
+                  type="submit"
+                  disabled={isBusy || !accountNameInput.trim()}
+                  className="px-4 py-2 rounded-lg bg-[#1F6A5E] hover:bg-[#19574D] text-white text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+                >
+                  Save
+                </button>
+              </div>
+            </form>
+
+            {hasPasswordProvider && (
+              <form
+                onSubmit={(e) => void handleSaveAccountPassword(e)}
+                className="pt-4 border-t border-slate-200 space-y-2.5"
+              >
+                <div className="text-xs font-semibold text-[#0F172A]">Change Password</div>
+                <input
+                  type="password"
+                  value={currentPwdInput}
+                  onChange={(e) => setCurrentPwdInput(e.target.value)}
+                  placeholder="Current password"
+                  required
+                  className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs text-[#0F172A] focus:outline-none focus:border-[#1F6A5E]"
+                />
+                <input
+                  type="password"
+                  value={newPwdInput}
+                  onChange={(e) => setNewPwdInput(e.target.value)}
+                  placeholder="New password (at least 6 characters)"
+                  required
+                  minLength={6}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs text-[#0F172A] focus:outline-none focus:border-[#1F6A5E]"
+                />
+                <input
+                  type="password"
+                  value={confirmNewPwdInput}
+                  onChange={(e) => setConfirmNewPwdInput(e.target.value)}
+                  placeholder="Confirm new password"
+                  required
+                  minLength={6}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs text-[#0F172A] focus:outline-none focus:border-[#1F6A5E]"
+                />
+                {accountLocalError && (
+                  <p className="text-[11px] font-medium text-rose-600">{accountLocalError}</p>
+                )}
+                <button
+                  type="submit"
+                  disabled={isBusy}
+                  className="w-full px-4 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-[#0F172A] cursor-pointer disabled:opacity-50"
+                >
+                  Update Password
+                </button>
+              </form>
+            )}
           </div>
         </div>
       )}

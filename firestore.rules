@@ -586,17 +586,32 @@ service cloud.firestore {
         && isValidWorkspaceId(workspaceId)
         && isValidTeamWorkspace(incoming(), workspaceId)
         && existing().ownerId == request.auth.uid
-        && incoming().ownerId == existing().ownerId
         && incoming().workspaceId == existing().workspaceId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly([
-          'name',
-          'description',
-          'ownerDisplayName',
-          'inviteCode',
-          'updatedAt'
-        ]);
+        && (
+          (
+            incoming().ownerId == existing().ownerId
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'name',
+              'description',
+              'ownerDisplayName',
+              'inviteCode',
+              'updatedAt'
+            ])
+          )
+          || (
+            incoming().ownerId != existing().ownerId
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'ownerId',
+              'ownerDisplayName',
+              'updatedAt'
+            ])
+            && exists(/databases/$(database)/documents/workspaces/$(workspaceId)/members/$(incoming().ownerId))
+            && getAfter(/databases/$(database)/documents/workspaces/$(workspaceId)/members/$(incoming().ownerId)).data.role == 'owner'
+            && getAfter(/databases/$(database)/documents/workspaces/$(workspaceId)/members/$(existing().ownerId)).data.role == 'editor'
+          )
+        );
 
       allow delete: if isVerifiedUser()
         && isValidWorkspaceId(workspaceId)
@@ -659,6 +674,20 @@ service cloud.firestore {
               && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'updatedAt'])
             )
             || (
+              isWorkspaceOwner(workspaceId)
+              && memberId != request.auth.uid
+              && incoming().role == 'owner'
+              && getAfter(/databases/$(database)/documents/workspaces/$(workspaceId)).data.ownerId == memberId
+              && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'updatedAt'])
+            )
+            || (
+              isWorkspaceOwner(workspaceId)
+              && memberId == request.auth.uid
+              && incoming().role == 'editor'
+              && getAfter(/databases/$(database)/documents/workspaces/$(workspaceId)).data.ownerId != request.auth.uid
+              && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'updatedAt'])
+            )
+            || (
               memberId == request.auth.uid
               && incoming().role == existing().role
               && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'lastActiveAt', 'updatedAt'])
@@ -683,9 +712,13 @@ service cloud.firestore {
 
       // Owner-Only Pending Email Invites Mirror
       match /pendingInvites/{inviteeEmail} {
-        allow get, list: if isVerifiedUser()
+        allow get: if isVerifiedUser()
           && isValidWorkspaceId(workspaceId)
           && isValidEmailKey(inviteeEmail)
+          && isWorkspaceOwner(workspaceId);
+
+        allow list: if isVerifiedUser()
+          && isValidWorkspaceId(workspaceId)
           && isWorkspaceOwner(workspaceId);
 
         allow create: if isVerifiedUser()
@@ -697,7 +730,17 @@ service cloud.firestore {
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time;
 
-        allow update: if false;
+        allow update: if isVerifiedUser()
+          && isValidWorkspaceId(workspaceId)
+          && isValidEmailKey(inviteeEmail)
+          && isWorkspaceOwner(workspaceId)
+          && isValidPendingWorkspaceInvite(incoming(), workspaceId, inviteeEmail)
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().inviteeEmail == existing().inviteeEmail
+          && incoming().invitedByUid == existing().invitedByUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'updatedAt']);
 
         allow delete: if isVerifiedUser()
           && isValidWorkspaceId(workspaceId)
@@ -849,7 +892,19 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
 
-      allow update: if false;
+      allow update: if isVerifiedUser()
+        && isValidEmailKey(inviteeEmail)
+        && isValidWorkspaceId(workspaceId)
+        && isWorkspaceOwner(workspaceId)
+        && existing().ownerId == request.auth.uid
+        && isValidEmailInvite(incoming(), inviteeEmail, workspaceId)
+        && incoming().workspaceId == existing().workspaceId
+        && incoming().ownerId == existing().ownerId
+        && incoming().inviteeEmail == existing().inviteeEmail
+        && incoming().invitedByUid == existing().invitedByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'updatedAt']);
 
       allow delete: if isVerifiedUser()
         && isValidEmailKey(inviteeEmail)

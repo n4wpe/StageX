@@ -31,6 +31,7 @@ import {
 } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 import { useStageX } from '../../context/StageXContext';
+import { useTeamWorkspace } from '../../context/TeamWorkspaceContext';
 import type { SupportedLanguageCode } from '../../utils/clientPreferences';
 import type { GsiGameSource, HudPreviewBackdrop, SocketStatus } from '../../types/stagex';
 import {
@@ -225,6 +226,20 @@ export function TopSwitcherBar({
     languages,
     format,
   } = useLanguage();
+
+  const {
+    user: wsUser,
+    isEmailVerified: wsVerified,
+    incomingInvites: wsIncomingInvites,
+    activeWorkspace: wsActiveWorkspace,
+    activeRole: wsActiveRole,
+    hasUnsavedLocalChanges: wsHasUnsavedLocalChanges,
+  } = useTeamWorkspace();
+
+  const wsPendingInviteCount = wsUser && wsVerified ? wsIncomingInvites.length : 0;
+  const wsHasUnsaved =
+    Boolean(wsUser && wsVerified && wsActiveWorkspace && wsActiveRole !== 'viewer') &&
+    wsHasUnsavedLocalChanges();
 
   const [isCollapsed, setIsCollapsed] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
@@ -646,7 +661,13 @@ export function TopSwitcherBar({
                   type="button"
                   onClick={() => onNavigate(tab.route)}
                   aria-current={active ? 'page' : undefined}
-                  title={isCollapsed ? label : undefined}
+                  title={
+                    tab.route === '/workspace' && wsUser && wsVerified && wsActiveWorkspace
+                      ? `${label} · ${wsActiveWorkspace.name}${wsHasUnsaved ? ' (Unsaved changes)' : ''}`
+                      : isCollapsed
+                      ? label
+                      : undefined
+                  }
                   className={`relative w-full flex items-center rounded-md text-[13px] whitespace-nowrap transition-colors cursor-pointer ${
                     isCollapsed ? 'justify-center p-2' : 'gap-2.5 px-2.5 py-1.5'
                   } ${
@@ -665,6 +686,28 @@ export function TopSwitcherBar({
                           ? 'absolute top-1.5 right-1.5 w-1.5 h-1.5'
                           : 'ml-auto w-1.5 h-1.5'
                       } rounded-full shrink-0 ${active ? 'bg-emerald-400' : liveDotColor}`}
+                    />
+                  )}
+                  {tab.route === '/workspace' && wsPendingInviteCount > 0 && (
+                    <span
+                      data-testid="nav-workspace-invite-badge"
+                      className={`${
+                        isCollapsed
+                          ? 'absolute top-0.5 right-0.5 min-w-[14px] h-[14px] px-0.5 text-[9px]'
+                          : 'ml-auto min-w-[18px] h-[18px] px-1 text-[10px]'
+                      } inline-flex items-center justify-center rounded-full bg-[#1F6A5E] text-white font-bold tabular-nums leading-none shrink-0`}
+                    >
+                      {wsPendingInviteCount > 9 ? '9+' : wsPendingInviteCount}
+                    </span>
+                  )}
+                  {tab.route === '/workspace' && wsPendingInviteCount === 0 && wsHasUnsaved && (
+                    <span
+                      data-testid="nav-workspace-unsaved-dot"
+                      className={`${
+                        isCollapsed
+                          ? 'absolute top-1.5 right-1.5 w-1.5 h-1.5'
+                          : 'ml-auto w-1.5 h-1.5'
+                      } rounded-full bg-amber-500 shrink-0`}
                     />
                   )}
                 </button>

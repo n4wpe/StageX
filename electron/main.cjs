@@ -755,43 +755,59 @@ function createMainWindow() {
     }
   });
 
+  function getChromeCompatibleUserAgent(rawUa) {
+    return String(rawUa || '')
+      .replace(/\sElectron\/[^\s]+/gi, '')
+      .replace(/\sStageX[^\s]*/gi, '')
+      .replace(/\sstagex-hud\/[^\s]+/gi, '')
+      .trim();
+  }
+
   function isAllowedAuthPopupUrl(rawUrl) {
     if (!rawUrl || rawUrl === 'about:blank') {
       return true;
     }
     try {
       const parsed = new URL(rawUrl);
+      if (parsed.origin === info.baseUrl) {
+        return true;
+      }
       if (parsed.protocol !== 'https:') return false;
       const host = parsed.hostname.toLowerCase();
       return (
-        host === 'accounts.google.com' ||
-        host === 'apis.google.com' ||
+        host === 'google.com' ||
+        host.endsWith('.google.com') ||
         host.endsWith('.firebaseapp.com') ||
         host.endsWith('.web.app') ||
-        host.endsWith('.googleusercontent.com')
+        host.endsWith('.googleusercontent.com') ||
+        host.endsWith('.gstatic.com')
       );
     } catch {
       return false;
     }
   }
 
-  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+  // IMPORTANT: sandbox must match mainWindow's sandbox: false. Mismatched sandbox flags
+  // cause Electron to open the popup window visually while returning null to window.open(),
+  // which triggers Firebase auth/popup-blocked and breaks window.opener postMessage.
+  const buildAuthPopupResponse = () => ({
+    action: 'allow',
+    overrideBrowserWindowOptions: {
+      width: 520,
+      height: 680,
+      autoHideMenuBar: true,
+      modal: false,
+      webPreferences: {
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: false,
+      },
+    },
+  });
+
+  const handleExternalOrAuthWindowOpen = ({ url }) => {
     if (isAllowedAuthPopupUrl(url)) {
-      return {
-        action: 'allow',
-        overrideBrowserWindowOptions: {
-          width: 520,
-          height: 680,
-          autoHideMenuBar: true,
-          parent: mainWindow,
-          modal: false,
-          webPreferences: {
-            contextIsolation: true,
-            nodeIntegration: false,
-            sandbox: true,
-          },
-        },
-      };
+      return buildAuthPopupResponse();
     }
     try {
       const parsed = new URL(url);
@@ -802,7 +818,29 @@ function createMainWindow() {
       // Ignore malformed URLs
     }
     return { action: 'deny' };
+  };
+
+  const attachAuthPopupHandlers = (childWindow) => {
+    if (!childWindow || childWindow.isDestroyed()) return;
+    const cleanUa = getChromeCompatibleUserAgent(childWindow.webContents.getUserAgent());
+    if (cleanUa) {
+      childWindow.webContents.setUserAgent(cleanUa);
+    }
+    childWindow.webContents.setWindowOpenHandler(handleExternalOrAuthWindowOpen);
+    childWindow.webContents.on('did-create-window', (nestedChild, nestedDetails) => {
+      if (isAllowedAuthPopupUrl(nestedDetails.url)) {
+        attachAuthPopupHandlers(nestedChild);
+      }
+    });
+  };
+
+  mainWindow.webContents.on('did-create-window', (childWindow, details) => {
+    if (isAllowedAuthPopupUrl(details.url)) {
+      attachAuthPopupHandlers(childWindow);
+    }
   });
+
+  mainWindow.webContents.setWindowOpenHandler(handleExternalOrAuthWindowOpen);
 
   mainWindow.on('hide', () => {
     if (mainWindow && !mainWindow.isDestroyed()) {
