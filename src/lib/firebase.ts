@@ -21,7 +21,16 @@ const localConfigModules = import.meta.glob<{ default?: Partial<FirebaseClientCo
 );
 
 function cleanConfigString(value: unknown): string {
-  return typeof value === 'string' ? value.trim() : '';
+  if (typeof value !== 'string') return '';
+  const trimmed = value.replace(/[\r\n]+/g, '').trim();
+  if (
+    trimmed.length >= 2 &&
+    ((trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+      (trimmed.startsWith("'") && trimmed.endsWith("'")))
+  ) {
+    return trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
 }
 
 const REQUIRED_FIREBASE_ENV_KEYS = [

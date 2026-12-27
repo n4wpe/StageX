@@ -104,7 +104,7 @@ jobs:
         shell: pwsh
         run: npm install --no-audit --no-fund
 
-      - name: Validate Firebase Cloud Sync configuration
+      - name: Configure Firebase Cloud Sync (optional)
         shell: pwsh
         env:
           RAW_VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY || vars.VITE_FIREBASE_API_KEY }}
@@ -116,15 +116,24 @@ jobs:
           RAW_VITE_FIREBASE_MEASUREMENT_ID: ${{ secrets.VITE_FIREBASE_MEASUREMENT_ID || vars.VITE_FIREBASE_MEASUREMENT_ID }}
           RAW_VITE_FIREBASE_FIRESTORE_DATABASE_ID: ${{ secrets.VITE_FIREBASE_FIRESTORE_DATABASE_ID || vars.VITE_FIREBASE_FIRESTORE_DATABASE_ID }}
         run: |
+          function Clean-EnvVal([string]$raw) {
+            if ($null -eq $raw) { return '' }
+            $v = ($raw -replace '[\r\n]+', '').Trim()
+            if ($v.Length -ge 2 -and (($v.StartsWith('"') -and $v.EndsWith('"')) -or ($v.StartsWith("'") -and $v.EndsWith("'")))) {
+              $v = $v.Substring(1, $v.Length - 2).Trim()
+            }
+            return $v
+          }
+
           $pairs = [ordered]@{
-            VITE_FIREBASE_API_KEY               = ($env:RAW_VITE_FIREBASE_API_KEY               -replace '[\r\n]+', '').Trim()
-            VITE_FIREBASE_AUTH_DOMAIN           = ($env:RAW_VITE_FIREBASE_AUTH_DOMAIN           -replace '[\r\n]+', '').Trim()
-            VITE_FIREBASE_PROJECT_ID            = ($env:RAW_VITE_FIREBASE_PROJECT_ID            -replace '[\r\n]+', '').Trim()
-            VITE_FIREBASE_STORAGE_BUCKET        = ($env:RAW_VITE_FIREBASE_STORAGE_BUCKET        -replace '[\r\n]+', '').Trim()
-            VITE_FIREBASE_MESSAGING_SENDER_ID   = ($env:RAW_VITE_FIREBASE_MESSAGING_SENDER_ID   -replace '[\r\n]+', '').Trim()
-            VITE_FIREBASE_APP_ID                = ($env:RAW_VITE_FIREBASE_APP_ID                -replace '[\r\n]+', '').Trim()
-            VITE_FIREBASE_MEASUREMENT_ID        = ($env:RAW_VITE_FIREBASE_MEASUREMENT_ID        -replace '[\r\n]+', '').Trim()
-            VITE_FIREBASE_FIRESTORE_DATABASE_ID = ($env:RAW_VITE_FIREBASE_FIRESTORE_DATABASE_ID -replace '[\r\n]+', '').Trim()
+            VITE_FIREBASE_API_KEY               = Clean-EnvVal $env:RAW_VITE_FIREBASE_API_KEY
+            VITE_FIREBASE_AUTH_DOMAIN           = Clean-EnvVal $env:RAW_VITE_FIREBASE_AUTH_DOMAIN
+            VITE_FIREBASE_PROJECT_ID            = Clean-EnvVal $env:RAW_VITE_FIREBASE_PROJECT_ID
+            VITE_FIREBASE_STORAGE_BUCKET        = Clean-EnvVal $env:RAW_VITE_FIREBASE_STORAGE_BUCKET
+            VITE_FIREBASE_MESSAGING_SENDER_ID   = Clean-EnvVal $env:RAW_VITE_FIREBASE_MESSAGING_SENDER_ID
+            VITE_FIREBASE_APP_ID                = Clean-EnvVal $env:RAW_VITE_FIREBASE_APP_ID
+            VITE_FIREBASE_MEASUREMENT_ID        = Clean-EnvVal $env:RAW_VITE_FIREBASE_MEASUREMENT_ID
+            VITE_FIREBASE_FIRESTORE_DATABASE_ID = Clean-EnvVal $env:RAW_VITE_FIREBASE_FIRESTORE_DATABASE_ID
           }
 
           $required = @(
@@ -142,15 +151,20 @@ jobs:
           }
 
           if ($missing.Count -gt 0) {
-            Write-Error ("Missing required Firebase build configuration (set as GitHub Actions Repository Secrets or Variables): " + ($missing -join ', '))
-            exit 1
+            $msg = "Missing optional Firebase Cloud Sync keys ($($missing -join ', ')). Building desktop app in local-only mode. Add these as GitHub Actions Repository Secrets or Variables to enable Team Workspace cloud sync."
+            Write-Output "::warning title=Firebase Cloud Sync not configured::$msg"
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "### Firebase Cloud Sync`n- **Status:** Skipped (local-only build)`n- **Missing keys:** ``$($missing -join ', ')``" -Encoding utf8
+            exit 0
           }
 
           foreach ($entry in $pairs.GetEnumerator()) {
-            "$($entry.Key)=$($entry.Value)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+            if (-not [string]::IsNullOrWhiteSpace($entry.Value)) {
+              Add-Content -Path $env:GITHUB_ENV -Value "$($entry.Key)=$($entry.Value)" -Encoding utf8
+            }
           }
 
-          Write-Host "Firebase Cloud Sync config validated for project: $($pairs['VITE_FIREBASE_PROJECT_ID'])"
+          Write-Host "Firebase Cloud Sync config loaded for project: $($pairs['VITE_FIREBASE_PROJECT_ID'])"
+          Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "### Firebase Cloud Sync`n- **Status:** Enabled (``$($pairs['VITE_FIREBASE_PROJECT_ID'])``)" -Encoding utf8
 
       - name: Build StageX Web + Server bundle
         shell: pwsh
