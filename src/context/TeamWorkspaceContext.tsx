@@ -26,6 +26,7 @@ import {
   extractFirestoreUserMessage,
   googleProvider,
   handleFirestoreError,
+  isFirebaseConfigured,
   OperationType,
 } from '../lib/firebase';
 import { useStageX } from './StageXContext';
@@ -83,6 +84,7 @@ interface WorkspaceFeedback {
 }
 
 interface TeamWorkspaceContextValue {
+  isCloudConfigured: boolean;
   authReady: boolean;
   user: User | null;
   isSigningIn: boolean;
@@ -305,9 +307,9 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
     }
   }, []);
 
-  // Auth listener (never runs in OBS / Overlay windows)
+  // Auth listener (never runs in OBS / Overlay windows or when unconfigured)
   useEffect(() => {
-    if (isBroadcastOnlyWindow) {
+    if (isBroadcastOnlyWindow || !isFirebaseConfigured || !auth) {
       setAuthReady(true);
       return undefined;
     }
@@ -326,6 +328,7 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
 
   const loadWorkspaceDetails = useCallback(
     async (workspaceId: string, currentUser: User): Promise<boolean> => {
+      if (!db) return false;
       const wsPath = `workspaces/${workspaceId}`;
       try {
         const wsSnap = await getDoc(doc(db, 'workspaces', workspaceId));
@@ -448,6 +451,7 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
   );
 
   const refreshWorkspaces = useCallback(async () => {
+    if (!auth || !db) return;
     const currentUser = auth.currentUser;
     if (!currentUser || isBroadcastOnlyWindow) return;
     const path = `users/${currentUser.uid}/workspaces`;
@@ -562,7 +566,7 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
 
   // Optional live auto-sync listener (gated on auth, active workspace, and toggle)
   useEffect(() => {
-    if (isBroadcastOnlyWindow || !authReady || !user || !activeWorkspaceId || !autoSyncEnabled) {
+    if (isBroadcastOnlyWindow || !db || !authReady || !user || !activeWorkspaceId || !autoSyncEnabled) {
       return undefined;
     }
     const statePath = `workspaces/${activeWorkspaceId}/state/current`;
@@ -627,6 +631,13 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
   }, [activeWorkspace, members, user, workspaces]);
 
   const signInWithGoogle = useCallback(async (): Promise<boolean> => {
+    if (!auth || !googleProvider) {
+      setFeedback({
+        kind: 'info',
+        text: 'Cloud Sync is not configured in this build. Local production works normally without login.',
+      });
+      return false;
+    }
     if (isSigningIn) return false;
     setIsSigningIn(true);
     setFeedback(null);
@@ -643,6 +654,7 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
   }, [isSigningIn]);
 
   const signOutWorkspace = useCallback(async () => {
+    if (!auth) return;
     setFeedback(null);
     try {
       await signOut(auth);
@@ -656,7 +668,7 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
     async (workspaceId: string | null) => {
       persistActiveWorkspaceId(workspaceId);
       setFeedback(null);
-      if (!workspaceId || !auth.currentUser) {
+      if (!workspaceId || !auth?.currentUser) {
         setActiveWorkspace(null);
         setMembers([]);
         setCloudState(null);
@@ -676,6 +688,7 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
 
   const createWorkspace = useCallback(
     async (input: { name: string; description?: string }): Promise<boolean> => {
+      if (!auth || !db) return false;
       const currentUser = auth.currentUser;
       if (!currentUser) return false;
       const trimmedName = input.name.trim().slice(0, 80);
@@ -763,6 +776,7 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
 
   const joinWorkspaceByInviteCode = useCallback(
     async (rawCode: string): Promise<boolean> => {
+      if (!auth || !db) return false;
       const currentUser = auth.currentUser;
       if (!currentUser) return false;
       const code = rawCode.trim();
@@ -841,6 +855,7 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
 
   const updateWorkspaceMeta = useCallback(
     async (input: { name: string; description?: string }): Promise<boolean> => {
+      if (!auth || !db) return false;
       const currentUser = auth.currentUser;
       if (!currentUser || !activeWorkspace || activeWorkspace.ownerId !== currentUser.uid) return false;
       const trimmedName = input.name.trim().slice(0, 80);
@@ -889,6 +904,7 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
   );
 
   const rotateInviteCode = useCallback(async (): Promise<string | null> => {
+    if (!auth || !db) return null;
     const currentUser = auth.currentUser;
     if (!currentUser || !activeWorkspace || activeWorkspace.ownerId !== currentUser.uid) return null;
     const oldCode = activeWorkspace.inviteCode;
@@ -932,6 +948,7 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
 
   const updateMemberRole = useCallback(
     async (memberUid: string, role: 'editor' | 'viewer'): Promise<boolean> => {
+      if (!auth || !db) return false;
       const currentUser = auth.currentUser;
       if (!currentUser || !activeWorkspace || activeWorkspace.ownerId !== currentUser.uid) return false;
       if (memberUid === currentUser.uid) return false;
@@ -963,6 +980,7 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
 
   const removeMember = useCallback(
     async (memberUid: string): Promise<boolean> => {
+      if (!auth || !db) return false;
       const currentUser = auth.currentUser;
       if (!currentUser || !activeWorkspace || activeWorkspace.ownerId !== currentUser.uid) return false;
       if (memberUid === currentUser.uid) return false;
@@ -991,6 +1009,7 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
 
   const leaveWorkspace = useCallback(
     async (workspaceId: string): Promise<boolean> => {
+      if (!auth || !db) return false;
       const currentUser = auth.currentUser;
       if (!currentUser) return false;
       setIsBusy(true);
@@ -1023,6 +1042,7 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
 
   const deleteWorkspace = useCallback(
     async (workspaceId: string): Promise<boolean> => {
+      if (!auth || !db) return false;
       const currentUser = auth.currentUser;
       if (!currentUser || !activeWorkspace || activeWorkspace.workspaceId !== workspaceId) return false;
       if (activeWorkspace.ownerId !== currentUser.uid) return false;
@@ -1066,6 +1086,7 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
   );
 
   const pushLocalStateToCloud = useCallback(async (): Promise<boolean> => {
+    if (!auth || !db) return false;
     const currentUser = auth.currentUser;
     if (!currentUser || !activeWorkspace) return false;
     if (activeRole === 'viewer') {
@@ -1137,6 +1158,7 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
 
   const pullCloudStateToLocal = useCallback(
     async (silent = false): Promise<boolean> => {
+      if (!auth || !db) return false;
       const currentUser = auth.currentUser;
       if (!currentUser || !activeWorkspace) return false;
       const statePath = `workspaces/${activeWorkspace.workspaceId}/state/current`;
@@ -1181,6 +1203,7 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
 
   const value = useMemo<TeamWorkspaceContextValue>(
     () => ({
+      isCloudConfigured: isFirebaseConfigured,
       authReady,
       user,
       isSigningIn,

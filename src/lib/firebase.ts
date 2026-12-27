@@ -1,14 +1,83 @@
-import { initializeApp, getApps, getApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider } from 'firebase/auth';
-import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
-import firebaseConfig from '../../firebase-applet-config.json';
+import { initializeApp, getApps, getApp, type FirebaseApp } from 'firebase/app';
+import { getAuth, GoogleAuthProvider, type Auth } from 'firebase/auth';
+import { doc, getDocFromServer, getFirestore, type Firestore } from 'firebase/firestore';
 
-const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
+interface FirebaseClientConfig {
+  projectId: string;
+  appId: string;
+  apiKey: string;
+  authDomain: string;
+  firestoreDatabaseId?: string;
+  storageBucket?: string;
+  messagingSenderId?: string;
+  measurementId?: string;
+}
 
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
-export const auth = getAuth(app);
-export const googleProvider = new GoogleAuthProvider();
-googleProvider.setCustomParameters({ prompt: 'select_account' });
+// Optional local config loaded via glob so CI/GitHub builds succeed when
+// gitignored firebase-applet-config.json is absent.
+const localConfigModules = import.meta.glob<{ default?: Partial<FirebaseClientConfig> }>(
+  '../../firebase-applet-config.json',
+  { eager: true },
+);
+
+function resolveFirebaseConfig(): FirebaseClientConfig | null {
+  const env = import.meta.env;
+  const apiKey = env.VITE_FIREBASE_API_KEY;
+  const projectId = env.VITE_FIREBASE_PROJECT_ID;
+  const appId = env.VITE_FIREBASE_APP_ID;
+  const authDomain = env.VITE_FIREBASE_AUTH_DOMAIN;
+  if (apiKey && projectId && appId && authDomain) {
+    return {
+      apiKey,
+      projectId,
+      appId,
+      authDomain,
+      firestoreDatabaseId: env.VITE_FIREBASE_FIRESTORE_DATABASE_ID || undefined,
+      storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET || undefined,
+      messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID || undefined,
+      measurementId: env.VITE_FIREBASE_MEASUREMENT_ID || undefined,
+    };
+  }
+
+  const fromFile = Object.values(localConfigModules)[0]?.default;
+  if (fromFile?.apiKey && fromFile?.projectId && fromFile?.appId && fromFile?.authDomain) {
+    return {
+      projectId: fromFile.projectId,
+      appId: fromFile.appId,
+      apiKey: fromFile.apiKey,
+      authDomain: fromFile.authDomain,
+      firestoreDatabaseId: fromFile.firestoreDatabaseId,
+      storageBucket: fromFile.storageBucket,
+      messagingSenderId: fromFile.messagingSenderId,
+      measurementId: fromFile.measurementId,
+    };
+  }
+
+  return null;
+}
+
+const resolvedConfig = resolveFirebaseConfig();
+
+export const isFirebaseConfigured = resolvedConfig !== null;
+
+const app: FirebaseApp | null = resolvedConfig
+  ? getApps().length > 0
+    ? getApp()
+    : initializeApp(resolvedConfig)
+  : null;
+
+export const db: Firestore | null = app
+  ? resolvedConfig?.firestoreDatabaseId
+    ? getFirestore(app, resolvedConfig.firestoreDatabaseId)
+    : getFirestore(app)
+  : null;
+
+export const auth: Auth | null = app ? getAuth(app) : null;
+
+export const googleProvider: GoogleAuthProvider | null = app ? new GoogleAuthProvider() : null;
+if (googleProvider) {
+  googleProvider.setCustomParameters({ prompt: 'select_account' });
+}
 
 export enum OperationType {
   CREATE = 'create',
@@ -41,16 +110,17 @@ export function handleFirestoreError(
   operationType: OperationType,
   path: string | null,
 ): never {
+  const currentUser = auth?.currentUser;
   const errInfo: FirestoreErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
     authInfo: {
-      userId: auth.currentUser?.uid,
-      email: auth.currentUser?.email,
-      emailVerified: auth.currentUser?.emailVerified,
-      isAnonymous: auth.currentUser?.isAnonymous,
-      tenantId: auth.currentUser?.tenantId,
+      userId: currentUser?.uid,
+      email: currentUser?.email,
+      emailVerified: currentUser?.emailVerified,
+      isAnonymous: currentUser?.isAnonymous,
+      tenantId: currentUser?.tenantId,
       providerInfo:
-        auth.currentUser?.providerData?.map((provider) => ({
+        currentUser?.providerData?.map((provider) => ({
           providerId: provider.providerId,
           email: provider.email,
         })) || [],
@@ -98,7 +168,7 @@ export function extractFirestoreUserMessage(error: unknown): string {
 let connectionTested = false;
 
 export async function testConnection(): Promise<void> {
-  if (connectionTested) return;
+  if (connectionTested || !db) return;
   connectionTested = true;
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));

@@ -46,6 +46,7 @@ function initials(name: string): string {
 
 export function WorkspacePage() {
   const {
+    isCloudConfigured,
     authReady,
     user,
     isSigningIn,
@@ -160,7 +161,7 @@ export function WorkspacePage() {
             <button
               type="button"
               data-testid="workspace-login-btn"
-              disabled={!authReady || isSigningIn}
+              disabled={!authReady || isSigningIn || !isCloudConfigured}
               onClick={() => void signInWithGoogle()}
               className="mt-8 inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-lg bg-[#1F6A5E] hover:bg-[#19574D] text-white text-sm font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer disabled:opacity-60"
             >
@@ -169,8 +170,20 @@ export function WorkspacePage() {
               ) : (
                 <Cloud className="w-4 h-4" />
               )}
-              <span>{isSigningIn ? 'Signing in...' : 'Login Cloud Sync'}</span>
+              <span>
+                {!isCloudConfigured
+                  ? 'Cloud Sync Unavailable'
+                  : isSigningIn
+                  ? 'Signing in...'
+                  : 'Login Cloud Sync'}
+              </span>
             </button>
+
+            {!isCloudConfigured && (
+              <p className="mt-3 text-xs text-slate-500 max-w-md">
+                Cloud Sync is not configured in this build. Local production works normally without login.
+              </p>
+            )}
 
             {feedback && (
               <div
