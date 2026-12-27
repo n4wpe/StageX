@@ -151,9 +151,8 @@ jobs:
           }
 
           if ($missing.Count -gt 0) {
-            $msg = "Missing optional Firebase Cloud Sync keys ($($missing -join ', ')). Building desktop app in local-only mode. Add these as GitHub Actions Repository Secrets or Variables to enable Team Workspace cloud sync."
-            Write-Output "::warning title=Firebase Cloud Sync not configured::$msg"
-            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "### Firebase Cloud Sync`n- **Status:** Skipped (local-only build)`n- **Missing keys:** ``$($missing -join ', ')``" -Encoding utf8
+            Write-Host "No full VITE_FIREBASE_* override found in GitHub Secrets/Variables; using built-in public config (stagex-ezreal)."
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "### Firebase Cloud Sync`n- **Status:** Enabled via built-in config (``stagex-ezreal``)`n- **Override vars not set:** ``$($missing -join ', ')``" -Encoding utf8
             exit 0
           }
 

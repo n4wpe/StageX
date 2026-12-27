@@ -40,6 +40,20 @@ const REQUIRED_FIREBASE_ENV_KEYS = [
   'VITE_FIREBASE_APP_ID',
 ] as const;
 
+// Public Firebase Web SDK config for the stagex-ezreal project.
+// Firebase web config values are scoped public client identifiers (not server secrets);
+// data protection is enforced by Firestore Security Rules and Firebase Auth.
+// Priority: VITE_FIREBASE_* env vars > local firebase-applet-config.json > this fallback.
+const PUBLIC_FALLBACK_FIREBASE_CONFIG: FirebaseClientConfig = {
+  apiKey: 'AIzaSyA3pw0_2OEHsZv0tMYKUB23MLf6cmfZzZo',
+  authDomain: 'stagex-ezreal.firebaseapp.com',
+  projectId: 'stagex-ezreal',
+  storageBucket: 'stagex-ezreal.firebasestorage.app',
+  messagingSenderId: '492546325880',
+  appId: '1:492546325880:web:13ecde566d5c7616eddc8d',
+  measurementId: 'G-0Q4SYDHPET',
+};
+
 function resolveFirebaseConfig(): { config: FirebaseClientConfig | null; missingKeys: string[] } {
   const env = import.meta.env;
   const apiKey = cleanConfigString(env.VITE_FIREBASE_API_KEY);
@@ -81,6 +95,18 @@ function resolveFirebaseConfig(): { config: FirebaseClientConfig | null; missing
         messagingSenderId: cleanConfigString(fromFile?.messagingSenderId) || undefined,
         measurementId: cleanConfigString(fromFile?.measurementId) || undefined,
       },
+      missingKeys: [],
+    };
+  }
+
+  if (
+    PUBLIC_FALLBACK_FIREBASE_CONFIG.apiKey &&
+    PUBLIC_FALLBACK_FIREBASE_CONFIG.authDomain &&
+    PUBLIC_FALLBACK_FIREBASE_CONFIG.projectId &&
+    PUBLIC_FALLBACK_FIREBASE_CONFIG.appId
+  ) {
+    return {
+      config: PUBLIC_FALLBACK_FIREBASE_CONFIG,
       missingKeys: [],
     };
   }
