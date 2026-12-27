@@ -6,14 +6,17 @@ import {
   Check,
   Clapperboard,
   Crosshair,
+  Disc,
   Film,
   Globe,
   Lock,
   Pin,
   PinOff,
   Play,
+  Radio,
   RotateCcw,
   Save,
+  Square,
   Sun,
   Zap,
 } from 'lucide-react';
@@ -61,6 +64,8 @@ export const MobileCopilotPage: React.FC<{ onNavigateDesktop?: () => void }> = (
     obsReplayStatus,
     obsReplayBusy,
     toggleObsReplayBuffer,
+    toggleObsRecord,
+    toggleObsStream,
     markObsHighlight,
     clearObsHighlight,
     saveObsReplay,
@@ -305,6 +310,8 @@ export const MobileCopilotPage: React.FC<{ onNavigateDesktop?: () => void }> = (
   const bridgeConnected = Boolean(bridgeStatus?.netconConnected || bridgeStatus?.rconConnected);
   const obsConnected = Boolean(obsReplayStatus?.connected && obsReplayStatus?.identified);
   const obsBufferActive = Boolean(obsReplayStatus?.replayBufferActive);
+  const obsRecordActive = Boolean(obsReplayStatus?.recordActive);
+  const obsStreamActive = Boolean(obsReplayStatus?.streamActive);
   const activeMark = obsReplayStatus?.activeHighlightMark ?? null;
   const lastClip = obsReplayStatus?.lastSavedClip ?? null;
 
@@ -804,6 +811,93 @@ export const MobileCopilotPage: React.FC<{ onNavigateDesktop?: () => void }> = (
                 </button>
               </div>
             )}
+
+            {/* OBS Companion Record & Stream Toggles */}
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                data-testid="copilot-obs-record-btn"
+                disabled={obsReplayBusy || !obsConnected}
+                onClick={async () => {
+                  const target = !obsRecordActive;
+                  const res = await toggleObsRecord(target);
+                  if (res.ok) {
+                    showToast(
+                      'ok',
+                      target
+                        ? isZh
+                          ? 'OBS 开始录制'
+                          : 'OBS recording started'
+                        : isZh
+                        ? 'OBS 已停止录制'
+                        : 'OBS recording stopped',
+                    );
+                  } else {
+                    showToast('err', res.error || 'Failed to toggle recording');
+                  }
+                }}
+                className={`min-h-[46px] px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-transform active:scale-95 cursor-pointer disabled:bg-slate-800 disabled:text-slate-500 disabled:border-slate-700 ${
+                  obsRecordActive
+                    ? 'bg-rose-600 border-rose-500 text-white'
+                    : 'bg-slate-800/90 hover:bg-slate-800 border-slate-700 text-slate-100'
+                }`}
+              >
+                {obsRecordActive ? (
+                  <>
+                    <span className="h-2 w-2 rounded-full bg-white animate-pulse shrink-0" />
+                    <Square className="w-3.5 h-3.5 fill-current shrink-0" />
+                    <span className="whitespace-nowrap">{isZh ? '停止录制' : 'Stop Record'}</span>
+                  </>
+                ) : (
+                  <>
+                    <Disc className="w-4 h-4 text-rose-400 shrink-0" />
+                    <span className="whitespace-nowrap">{isZh ? '开始录制' : 'Start Record'}</span>
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                data-testid="copilot-obs-stream-btn"
+                disabled={obsReplayBusy || !obsConnected}
+                onClick={async () => {
+                  const target = !obsStreamActive;
+                  const res = await toggleObsStream(target);
+                  if (res.ok) {
+                    showToast(
+                      'ok',
+                      target
+                        ? isZh
+                          ? 'OBS 开始推流'
+                          : 'OBS stream started'
+                        : isZh
+                        ? 'OBS 已停止推流'
+                        : 'OBS stream stopped',
+                    );
+                  } else {
+                    showToast('err', res.error || 'Failed to toggle stream');
+                  }
+                }}
+                className={`min-h-[46px] px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-transform active:scale-95 cursor-pointer disabled:bg-slate-800 disabled:text-slate-500 disabled:border-slate-700 ${
+                  obsStreamActive
+                    ? 'bg-rose-600 border-rose-500 text-white'
+                    : 'bg-slate-800/90 hover:bg-slate-800 border-slate-700 text-slate-100'
+                }`}
+              >
+                {obsStreamActive ? (
+                  <>
+                    <span className="h-2 w-2 rounded-full bg-white animate-pulse shrink-0" />
+                    <Square className="w-3.5 h-3.5 fill-current shrink-0" />
+                    <span className="whitespace-nowrap">{isZh ? '停止推流' : 'Stop Stream'}</span>
+                  </>
+                ) : (
+                  <>
+                    <Radio className="w-4 h-4 text-sky-400 shrink-0" />
+                    <span className="whitespace-nowrap">{isZh ? '开始推流' : 'Start Stream'}</span>
+                  </>
+                )}
+              </button>
+            </div>
 
             {/* Two-Key Workflow Buttons: Mark (←) / Save Clip (→) / Play or Return Live */}
             <div className="grid grid-cols-3 gap-2">

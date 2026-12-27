@@ -17,6 +17,7 @@ import {
   splitNetconCommandLines,
 } from './cs2CommandBridge';
 import { inferGameSourceFromNetconLine } from '../src/utils/stagexLogic';
+import { getCommandCompatWarning } from '../src/utils/csConsoleCommands';
 
 test('sanitizeCs2Command accepts allowlisted observer, camera, and demo commands', () => {
   const valid = [
@@ -40,12 +41,42 @@ test('sanitizeCs2Command accepts allowlisted observer, camera, and demo commands
     'viewmodel_offset_y 2',
     'viewmodel_offset_z -1',
     'demo_togglepause',
+    'switchhands',
+    'cl_righthand 0',
+    'demo_goto 12800',
+    'demo_goto +500 relative',
+    'volume 0.5',
+    'r_fullscreen_gamma 2.2',
+    'cl_hud_telemetry_frametime_show 2',
+    'cq_netgraph 1',
   ];
 
   for (const cmd of valid) {
     const res = sanitizeCs2Command(cmd);
     assert.equal(res.ok, true, `Expected "${cmd}" to be allowed`);
   }
+
+  // Exact Windows backslash demo path reported by user
+  const userDemo = sanitizeCs2Command(
+    'playdemo D:\\ESL-Pro-League-Season10-Finals-astralis-vs-mousesports-bo3\\astralis-vs-mousesports-m1-train.dem',
+  );
+  assert.deepEqual(userDemo, {
+    ok: true,
+    cmd: 'playdemo D:/ESL-Pro-League-Season10-Finals-astralis-vs-mousesports-bo3/astralis-vs-mousesports-m1-train.dem',
+  });
+
+  // Path with spaces gets normalized and quoted automatically
+  const spacedDemo = sanitizeCs2Command('playdemo D:\\My Demos\\astralis train.dem');
+  assert.deepEqual(spacedDemo, {
+    ok: true,
+    cmd: 'playdemo "D:/My Demos/astralis train.dem"',
+  });
+
+  // Compatibility mismatch warnings between CS:GO Legacy and CS2
+  assert.ok(getCommandCompatWarning('cl_righthand', 'CS2', 'UNKNOWN'));
+  assert.ok(getCommandCompatWarning('switchhands', 'CSGO_LEGACY', 'UNKNOWN'));
+  assert.equal(getCommandCompatWarning('playdemo', 'CS2', 'UNKNOWN'), null);
+  assert.equal(getCommandCompatWarning('playdemo', 'CSGO_LEGACY', 'UNKNOWN'), null);
 });
 
 test('sanitizeCs2Command blocks disallowed commands, injection attempts, and invalid arguments', () => {
@@ -80,6 +111,11 @@ test('sanitizeCs2Command blocks disallowed commands, injection attempts, and inv
     'echo `id`',
     'sv_cheats 1',
     'rcon_password secret',
+    'playdemo',
+    'playdemo ..\\secret.dem',
+    'playdemo \\\\server\\share\\match.dem',
+    'playdemo http://example.com/match.dem',
+    'playdemo D:\\match.dem; quit',
   ];
 
   for (const cmd of blocked) {

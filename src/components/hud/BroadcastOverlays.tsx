@@ -235,7 +235,11 @@ export const BroadcastOverlays: React.FC<BroadcastOverlaysProps> = ({
     demo1v1Enabled,
     clutch1v1Latch,
     isObsMode,
+    isOverlayMode,
   } = useHudDemoPreview();
+  const radarSizePx = isOverlayMode ? 420 : 349;
+  const radarLeftClass = isOverlayMode ? 'left-[28px]' : 'left-[41px]';
+  const radarSlideOutPx = isOverlayMode ? -480 : -410;
   const { standardHudHidden, standardHudReturnDelayMs } = useTimeoutHudChoreography();
   const effectiveHudHidden = !replayMinimalOnly && standardHudHidden;
   const choreoTransition = computeTimeoutHudTransition(
@@ -648,16 +652,17 @@ export const BroadcastOverlays: React.FC<BroadcastOverlaysProps> = ({
       <div
         data-testid="hud-radar-timeout-choreo"
         style={{
-          transform: effectiveHudHidden ? 'translate3d(-410px, 0, 0)' : 'translate3d(0, 0, 0)',
+          width: `${radarSizePx}px`,
+          transform: effectiveHudHidden ? `translate3d(${radarSlideOutPx}px, 0, 0)` : 'translate3d(0, 0, 0)',
           opacity: effectiveHudHidden ? 0 : 1,
           transitionProperty: 'transform, opacity',
           transitionDuration: `${choreoTransition.durationMs}ms`,
           transitionTimingFunction: choreoTransition.easing,
           transitionDelay: `${choreoTransition.delayMs}ms`,
         }}
-        className="pointer-events-none absolute top-[20px] left-[41px] z-20 w-[349px] select-none"
+        className={`pointer-events-none absolute top-[20px] ${radarLeftClass} z-20 select-none`}
       >
-        <div className="animate-swift-slide-down w-[349px]">
+        <div className="animate-swift-slide-down" style={{ width: `${radarSizePx}px` }}>
           <TacticalBladeWipe
             isOpen={replayMinimalOnly || overlayFlags.showRadar}
             triggerKey={radarTrigger.triggerKey}
@@ -667,10 +672,11 @@ export const BroadcastOverlays: React.FC<BroadcastOverlaysProps> = ({
             accentColor={hudTheme.mapInfoAccentColor}
             durationMs={520}
             testId="hud-radar-cutout"
-            className="w-[349px] rounded-[5px]"
+            style={{ width: `${radarSizePx}px` }}
+            className="rounded-[5px]"
           >
             <BroadcastMinimap
-              sizePx={349}
+              sizePx={radarSizePx}
               hideHeaderBar={replayMinimalOnly || hideMapInfoPanelsForSeries}
               pauseMasterBgMeasure={effectiveHudHidden || !overlayFlags.showRadar}
             />
@@ -1006,6 +1012,7 @@ export const BroadcastOverlays: React.FC<BroadcastOverlaysProps> = ({
         data-testid="hud-top-right-timeout-choreo"
         data-component-visible={String(!topRightHidden)}
         style={{
+          top: isOverlayMode ? '122px' : '20px',
           transform: topRightHidden ? 'translate3d(440px, 0, 0)' : 'translate3d(0, 0, 0)',
           opacity: topRightHidden ? 0 : 1,
           transitionProperty: 'transform, opacity',
@@ -1013,7 +1020,7 @@ export const BroadcastOverlays: React.FC<BroadcastOverlaysProps> = ({
           transitionTimingFunction: topRightEasing,
           transitionDelay: `${topRightDelayMs}ms`,
         }}
-        className="pointer-events-none absolute top-[20px] right-[41px] z-20 select-none"
+        className="pointer-events-none absolute right-[41px] z-20 select-none"
       >
         <div className="relative flex flex-col items-end">
           {!replayMinimalOnly && seriesMapSteps.length > 0 && (
@@ -1264,7 +1271,8 @@ export const BroadcastOverlays: React.FC<BroadcastOverlaysProps> = ({
             </div>
           )}
 
-          {/* 152px x 75px Players Alive / Clutch Situation Module (24px Header + 51px Counter Box) */}
+          {/* 152px x 75px Players Alive / Clutch Situation Module (hidden strictly in Open Overlay mode) */}
+          {!isOverlayMode && (
           <div
             data-testid="hud-players-alive-box"
             data-clutch-situation={isClutchSituation ? 'true' : 'false'}
@@ -1338,6 +1346,7 @@ export const BroadcastOverlays: React.FC<BroadcastOverlaysProps> = ({
               />
             </div>
           </div>
+          )}
         </div>
       </div>
       </HudComponentAnchor>

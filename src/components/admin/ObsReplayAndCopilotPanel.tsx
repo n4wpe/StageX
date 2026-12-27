@@ -4,11 +4,13 @@ import {
   Bookmark,
   Check,
   Copy,
+  Disc,
   ExternalLink,
   Film,
   Link2,
   Play,
   QrCode,
+  Radio,
   RefreshCw,
   RotateCcw,
   Save,
@@ -16,6 +18,7 @@ import {
   Square,
   Unplug,
   Wifi,
+  X,
 } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 import { useSmartObserver } from '../../context/SmartObserverContext';
@@ -41,6 +44,9 @@ export const ObsReplayAndCopilotPanel: React.FC<{
     connectObsReplayServer,
     disconnectObsReplayServer,
     toggleObsReplayBuffer,
+    toggleObsRecord,
+    toggleObsStream,
+    clearObsError,
     markObsHighlight,
     clearObsHighlight,
     saveObsReplay,
@@ -219,6 +225,10 @@ export const ObsReplayAndCopilotPanel: React.FC<{
 
   const obsConnected = Boolean(obsReplayStatus?.connected && obsReplayStatus?.identified);
   const obsBufferActive = Boolean(obsReplayStatus?.replayBufferActive);
+  const obsRecordActive = Boolean(obsReplayStatus?.recordActive);
+  const obsStreamActive = Boolean(obsReplayStatus?.streamActive);
+  const obsRecordTimecode = obsReplayStatus?.recordTimecode?.split('.')[0] ?? null;
+  const obsStreamTimecode = obsReplayStatus?.streamTimecode?.split('.')[0] ?? null;
   const activeMark = obsReplayStatus?.activeHighlightMark ?? null;
   const recentClips = obsReplayStatus?.recentClips ?? [];
 
@@ -388,6 +398,8 @@ export const ObsReplayAndCopilotPanel: React.FC<{
                     : isZh
                     ? '未连接 OBS WebSocket'
                     : 'OBS WebSocket Disconnected'}
+                  {obsConnected && obsRecordActive ? ' · REC' : ''}
+                  {obsConnected && obsStreamActive ? ' · LIVE' : ''}
                 </span>
               </div>
               <p className="text-xs text-slate-500 mt-0.5">
@@ -474,15 +486,127 @@ export const ObsReplayAndCopilotPanel: React.FC<{
           <div
             role="status"
             data-testid="obs-replay-feedback"
-            className={`rounded-lg border px-3 py-2 text-xs font-medium ${
+            className={`rounded-lg border px-3 py-2 text-xs font-medium flex items-start justify-between gap-2 ${
               feedback?.kind === 'ok'
                 ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
                 : 'bg-rose-50 border-rose-200 text-rose-800'
             }`}
           >
-            {feedback?.text ?? obsReplayStatus?.lastError}
+            <div className="min-w-0 leading-relaxed">
+              <span>{feedback?.text ?? obsReplayStatus?.lastError}</span>
+            </div>
+            <button
+              type="button"
+              aria-label={isZh ? '关闭提示' : 'Dismiss message'}
+              onClick={() => {
+                setFeedback(null);
+                if (feedbackTimerRef.current !== null) {
+                  window.clearTimeout(feedbackTimerRef.current);
+                  feedbackTimerRef.current = null;
+                }
+                if (obsReplayStatus?.lastError) {
+                  void clearObsError();
+                }
+              }}
+              className="shrink-0 p-0.5 rounded hover:bg-black/5 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
           </div>
         )}
+
+        {/* Primary OBS Companion Controls: Record & Stream Toggles */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <button
+            type="button"
+            data-testid="obs-companion-record-btn"
+            disabled={obsReplayBusy || !obsConnected}
+            onClick={async () => {
+              const target = !obsRecordActive;
+              const res = await toggleObsRecord(target);
+              if (res.ok) {
+                showFeedback(
+                  'ok',
+                  target
+                    ? isZh
+                      ? 'OBS 开始录制'
+                      : 'OBS recording started'
+                    : isZh
+                    ? 'OBS 已停止录制'
+                    : 'OBS recording stopped',
+                );
+              } else {
+                showFeedback('err', res.error || (target ? 'Failed to start recording' : 'Failed to stop recording'));
+              }
+            }}
+            className={`px-3.5 py-2.5 rounded-lg border text-xs font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors disabled:opacity-45 ${
+              obsRecordActive
+                ? 'bg-rose-600 border-rose-600 text-white hover:bg-rose-700'
+                : 'bg-white border-slate-300 text-slate-800 hover:bg-slate-50'
+            }`}
+          >
+            {obsRecordActive ? (
+              <>
+                <span className="h-2 w-2 rounded-full bg-white animate-pulse shrink-0" />
+                <Square className="w-3.5 h-3.5 shrink-0 fill-current" />
+                <span>
+                  {isZh ? '停止录制' : 'Stop Record'}
+                  {obsRecordTimecode ? ` · ${obsRecordTimecode}` : ''}
+                </span>
+              </>
+            ) : (
+              <>
+                <Disc className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                <span>{isZh ? '开始录制' : 'Start Record'}</span>
+              </>
+            )}
+          </button>
+
+          <button
+            type="button"
+            data-testid="obs-companion-stream-btn"
+            disabled={obsReplayBusy || !obsConnected}
+            onClick={async () => {
+              const target = !obsStreamActive;
+              const res = await toggleObsStream(target);
+              if (res.ok) {
+                showFeedback(
+                  'ok',
+                  target
+                    ? isZh
+                      ? 'OBS 开始推流'
+                      : 'OBS stream started'
+                    : isZh
+                    ? 'OBS 已停止推流'
+                    : 'OBS stream stopped',
+                );
+              } else {
+                showFeedback('err', res.error || (target ? 'Failed to start stream' : 'Failed to stop stream'));
+              }
+            }}
+            className={`px-3.5 py-2.5 rounded-lg border text-xs font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors disabled:opacity-45 ${
+              obsStreamActive
+                ? 'bg-rose-600 border-rose-600 text-white hover:bg-rose-700'
+                : 'bg-white border-slate-300 text-slate-800 hover:bg-slate-50'
+            }`}
+          >
+            {obsStreamActive ? (
+              <>
+                <span className="h-2 w-2 rounded-full bg-white animate-pulse shrink-0" />
+                <Square className="w-3.5 h-3.5 shrink-0 fill-current" />
+                <span>
+                  {isZh ? '停止推流' : 'Stop Stream'}
+                  {obsStreamTimecode ? ` · ${obsStreamTimecode}` : ''}
+                </span>
+              </>
+            ) : (
+              <>
+                <Radio className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                <span>{isZh ? '开始推流' : 'Start Stream'}</span>
+              </>
+            )}
+          </button>
+        </div>
 
         {/* Primary Replay Workflow Actions: Mark -> Save -> Play / Return Live */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">

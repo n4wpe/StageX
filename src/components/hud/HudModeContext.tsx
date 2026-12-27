@@ -64,6 +64,7 @@ export interface HudDemoPreviewContextValue {
   setDemo1v1CamsEnabled: (enabled: boolean) => void;
   clutch1v1Latch: Clutch1v1LatchState;
   isObsMode: boolean;
+  isOverlayMode: boolean;
 }
 
 const HudDemoPreviewContext = createContext<HudDemoPreviewContextValue>({
@@ -85,6 +86,7 @@ const HudDemoPreviewContext = createContext<HudDemoPreviewContextValue>({
   setDemo1v1CamsEnabled: () => {},
   clutch1v1Latch: INACTIVE_CLUTCH_1V1_LATCH,
   isObsMode: false,
+  isOverlayMode: false,
 });
 
 export const HudDemoPreviewProvider: React.FC<{

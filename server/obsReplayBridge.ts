@@ -82,6 +82,14 @@ export interface ObsReplayStatus {
   obsVersion: string | null;
   obsWebSocketVersion: string | null;
   replayBufferActive: boolean;
+  recordActive: boolean;
+  recordPaused: boolean;
+  recordDurationMs: number;
+  recordTimecode: string | null;
+  streamActive: boolean;
+  streamReconnecting: boolean;
+  streamDurationMs: number;
+  streamTimecode: string | null;
   currentProgramScene: string | null;
   previousLiveScene: string | null;
   isShowingReplayScene: boolean;
@@ -351,6 +359,14 @@ export class ObsReplayBridge {
   private obsVersion: string | null = null;
   private obsWebSocketVersion: string | null = null;
   private replayBufferActive = false;
+  private recordActive = false;
+  private recordPaused = false;
+  private recordDurationMs = 0;
+  private recordTimecode: string | null = null;
+  private streamActive = false;
+  private streamReconnecting = false;
+  private streamDurationMs = 0;
+  private streamTimecode: string | null = null;
   private currentProgramScene: string | null = null;
   private previousLiveScene: string | null = null;
   private availableScenes: string[] = [];
@@ -366,6 +382,7 @@ export class ObsReplayBridge {
   private autoReturnTimer: NodeJS.Timeout | null = null;
   private reconnectTimer: NodeJS.Timeout | null = null;
   private manualDisconnect = false;
+  private reconnectAttempts = 0;
 
   constructor(options?: {
     configFilePath?: string;
@@ -441,6 +458,14 @@ export class ObsReplayBridge {
       obsVersion: this.obsVersion,
       obsWebSocketVersion: this.obsWebSocketVersion,
       replayBufferActive: this.replayBufferActive,
+      recordActive: this.recordActive,
+      recordPaused: this.recordPaused,
+      recordDurationMs: this.recordDurationMs,
+      recordTimecode: this.recordTimecode,
+      streamActive: this.streamActive,
+      streamReconnecting: this.streamReconnecting,
+      streamDurationMs: this.streamDurationMs,
+      streamTimecode: this.streamTimecode,
       currentProgramScene: this.currentProgramScene,
       previousLiveScene: this.previousLiveScene,
       isShowingReplayScene,
@@ -486,6 +511,55 @@ export class ObsReplayBridge {
     return { ok: true, status: this.getStatus() };
   }
 
+  public clearError(): ObsReplayStatus {
+    this.lastError = null;
+    this.emitStatus();
+    return this.getStatus();
+  }
+
+  private formatObsConnectionError(urlStr: string, rawErr: unknown): string {
+    const rawMsg = rawErr instanceof Error ? rawErr.message : String(rawErr ?? 'OBS WebSocket connection error');
+    let hostLabel = urlStr;
+    let portLabel = '4455';
+    try {
+      const parsed = new URL(urlStr);
+      hostLabel = parsed.hostname;
+      portLabel = parsed.port || '4455';
+    } catch {
+      // Keep fallback urlStr
+    }
+    if (/ECONNREFUSED/i.test(rawMsg)) {
+      return `Cannot reach OBS Studio at ${hostLabel}:${portLabel}. Open OBS Studio → Tools → WebSocket Server Settings, enable "Enable WebSocket server", and verify port ${portLabel}.`;
+    }
+    if (/ENOTFOUND|EAI_AGAIN/i.test(rawMsg)) {
+      return `OBS host "${hostLabel}" could not be resolved. Check your OBS WebSocket URL.`;
+    }
+    if (/EHOSTUNREACH|ENETUNREACH/i.test(rawMsg)) {
+      return `OBS host ${hostLabel}:${portLabel} is unreachable on this network.`;
+    }
+    return `OBS WebSocket error (${urlStr}): ${rawMsg}`;
+  }
+
+  private getLoopbackFallbackUrls(primaryUrl: string): string[] {
+    try {
+      const parsed = new URL(primaryUrl);
+      const port = parsed.port || '4455';
+      const host = parsed.hostname.toLowerCase();
+      if (host === 'localhost') {
+        return [`${parsed.protocol}//127.0.0.1:${port}`, `${parsed.protocol}//[::1]:${port}`];
+      }
+      if (host === '127.0.0.1') {
+        return [`${parsed.protocol}//[::1]:${port}`];
+      }
+      if (host === '[::1]' || host === '::1') {
+        return [`${parsed.protocol}//127.0.0.1:${port}`];
+      }
+    } catch {
+      // Ignore malformed URLs
+    }
+    return [];
+  }
+
   public async connect(): Promise<ObsReplayActionResult> {
     this.manualDisconnect = false;
     this.clearReconnectTimer();
@@ -509,33 +583,68 @@ export class ObsReplayBridge {
       return { ok: false, error: urlCheck.error, status: this.getStatus() };
     }
 
-    return new Promise<ObsReplayActionResult>((resolve) => {
+    const primaryAttempt = await this.connectOnce(urlCheck.url, 5000);
+    if (primaryAttempt.ok) {
+      this.reconnectAttempts = 0;
+      this.connecting = false;
+      this.emitStatus();
+      return { ok: true, status: this.getStatus() };
+    }
+
+    // If Windows resolves localhost -> ::1 while OBS binds 127.0.0.1 (or vice versa), probe alternate loopback once
+    let finalResult = primaryAttempt;
+    if (primaryAttempt.isRefused) {
+      const alternates = this.getLoopbackFallbackUrls(urlCheck.url);
+      for (const altUrl of alternates) {
+        const retry = await this.connectOnce(altUrl, 1500);
+        if (retry.ok) {
+          this.reconnectAttempts = 0;
+          this.connecting = false;
+          this.emitStatus();
+          return { ok: true, status: this.getStatus() };
+        }
+        if (!retry.isRefused) {
+          finalResult = retry;
+          break;
+        }
+      }
+    }
+
+    this.connecting = false;
+    this.lastError = finalResult.error ?? this.formatObsConnectionError(urlCheck.url, 'Connection failed');
+    this.emitStatus();
+    if (!this.manualDisconnect && this.config.autoConnect) {
+      this.scheduleReconnect();
+    }
+    return { ok: false, error: this.lastError, status: this.getStatus() };
+  }
+
+  private connectOnce(
+    targetUrl: string,
+    timeoutMs: number,
+  ): Promise<{ ok: boolean; error?: string; isRefused?: boolean }> {
+    return new Promise<{ ok: boolean; error?: string; isRefused?: boolean }>((resolve) => {
       let settled = false;
-      const finish = (ok: boolean, error?: string) => {
+      const finish = (ok: boolean, error?: string, isRefused = false) => {
         if (settled) return;
         settled = true;
         clearTimeout(connectTimeout);
-        this.connecting = false;
-        if (!ok && error) {
-          this.lastError = error;
-        }
-        this.emitStatus();
-        resolve({ ok, error, status: this.getStatus() });
+        resolve({ ok, error, isRefused });
       };
 
       const connectTimeout = setTimeout(() => {
-        this.closeSocketInternal(false);
+        this.closeSocketInternal(false, false);
         finish(
           false,
-          `Timed out connecting to OBS WebSocket at ${urlCheck.url}. Enable Tools → WebSocket Server Settings in OBS Studio.`,
+          `Timed out connecting to OBS WebSocket at ${targetUrl}. Enable Tools → WebSocket Server Settings in OBS Studio.`,
         );
-      }, 5000);
+      }, timeoutMs);
 
       let socket: WebSocket;
       try {
-        socket = new WebSocket(urlCheck.url, { handshakeTimeout: 4500 });
+        socket = new WebSocket(targetUrl, { handshakeTimeout: Math.max(1000, timeoutMs - 500) });
       } catch (err) {
-        finish(false, err instanceof Error ? err.message : 'Failed to open OBS WebSocket connection.');
+        finish(false, this.formatObsConnectionError(targetUrl, err));
         return;
       }
 
@@ -563,13 +672,13 @@ export class ObsReplayBridge {
             typeof d.obsWebSocketVersion === 'string' ? d.obsWebSocketVersion : null;
           const identifyData: Record<string, unknown> = {
             rpcVersion: typeof d.rpcVersion === 'number' ? d.rpcVersion : 1,
-            // Subscribe to General(1) + Scenes(4) + Outputs(64) = 69 (includes ReplayBufferSaved + CurrentProgramSceneChanged)
+            // Subscribe to General(1) + Scenes(4) + Outputs(64) = 69 (ReplayBuffer, Record, Stream & Scene changes)
             eventSubscriptions: 1 | 4 | 64,
           };
           const auth = d.authentication as { challenge?: string; salt?: string } | undefined;
           if (auth && typeof auth.challenge === 'string' && typeof auth.salt === 'string') {
             if (!this.config.password) {
-              this.closeSocketInternal(false);
+              this.closeSocketInternal(false, false);
               finish(false, 'OBS WebSocket requires a password. Enter your OBS Server Password and try again.');
               return;
             }
@@ -626,11 +735,12 @@ export class ObsReplayBridge {
 
       socket.on('error', (err) => {
         if (this.ws !== socket) return;
-        const msg = err instanceof Error ? err.message : 'OBS WebSocket connection error';
+        const rawMsg = err instanceof Error ? err.message : String(err ?? '');
+        const isRefused = /ECONNREFUSED/i.test(rawMsg);
         if (!settled) {
-          finish(false, `OBS WebSocket error (${urlCheck.url}): ${msg}`);
+          finish(false, this.formatObsConnectionError(targetUrl, err), isRefused);
         } else {
-          this.lastError = msg;
+          this.lastError = this.formatObsConnectionError(targetUrl, err);
           this.emitStatus();
         }
       });
@@ -639,8 +749,7 @@ export class ObsReplayBridge {
         if (this.ws !== socket) return;
         const reasonText = reasonBuf?.toString('utf8') || '';
         this.ws = null;
-        this.connected = false;
-        this.identified = false;
+        this.resetLiveConnectionFlags();
         this.rejectAllPendingRequests('OBS WebSocket connection closed.');
 
         if (!settled) {
@@ -664,6 +773,7 @@ export class ObsReplayBridge {
 
   public disconnect(): ObsReplayStatus {
     this.manualDisconnect = true;
+    this.reconnectAttempts = 0;
     this.clearReconnectTimer();
     this.clearAutoReturnTimer();
     this.closeSocketInternal(true);
@@ -672,7 +782,21 @@ export class ObsReplayBridge {
     return this.getStatus();
   }
 
-  private closeSocketInternal(emit: boolean): void {
+  private resetLiveConnectionFlags(): void {
+    this.connected = false;
+    this.identified = false;
+    this.replayBufferActive = false;
+    this.recordActive = false;
+    this.recordPaused = false;
+    this.recordDurationMs = 0;
+    this.recordTimecode = null;
+    this.streamActive = false;
+    this.streamReconnecting = false;
+    this.streamDurationMs = 0;
+    this.streamTimecode = null;
+  }
+
+  private closeSocketInternal(emit: boolean, clearConnecting = true): void {
     this.rejectAllPendingRequests('OBS WebSocket disconnected.');
     if (this.ws) {
       const sock = this.ws;
@@ -684,9 +808,10 @@ export class ObsReplayBridge {
         // Ignore close error
       }
     }
-    this.connected = false;
-    this.connecting = false;
-    this.identified = false;
+    this.resetLiveConnectionFlags();
+    if (clearConnecting) {
+      this.connecting = false;
+    }
     if (emit) {
       this.emitStatus();
     }
@@ -702,13 +827,15 @@ export class ObsReplayBridge {
 
   private scheduleReconnect(): void {
     this.clearReconnectTimer();
+    const delayMs = Math.min(15000, 5000 + this.reconnectAttempts * 2500);
+    this.reconnectAttempts += 1;
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null;
       if (this.manualDisconnect || !this.config.autoConnect || this.connected || this.connecting) {
         return;
       }
       void this.connect().catch(() => undefined);
-    }, 5000);
+    }, delayMs);
   }
 
   private clearReconnectTimer(): void {
@@ -771,6 +898,43 @@ export class ObsReplayBridge {
       return;
     }
 
+    if (eventType === 'RecordStateChanged') {
+      if (typeof eventData.outputActive === 'boolean') {
+        this.recordActive = eventData.outputActive;
+      }
+      const state = typeof eventData.outputState === 'string' ? eventData.outputState : '';
+      if (state === 'OBS_WEBSOCKET_OUTPUT_PAUSED') {
+        this.recordPaused = true;
+      } else if (
+        state === 'OBS_WEBSOCKET_OUTPUT_RESUMED' ||
+        state === 'OBS_WEBSOCKET_OUTPUT_STARTED' ||
+        state === 'OBS_WEBSOCKET_OUTPUT_STOPPED'
+      ) {
+        this.recordPaused = false;
+      }
+      if (!this.recordActive) {
+        this.recordPaused = false;
+        this.recordDurationMs = 0;
+        this.recordTimecode = null;
+      }
+      this.emitStatus();
+      return;
+    }
+
+    if (eventType === 'StreamStateChanged') {
+      if (typeof eventData.outputActive === 'boolean') {
+        this.streamActive = eventData.outputActive;
+      }
+      const state = typeof eventData.outputState === 'string' ? eventData.outputState : '';
+      this.streamReconnecting = state === 'OBS_WEBSOCKET_OUTPUT_RECONNECTING';
+      if (!this.streamActive && !this.streamReconnecting) {
+        this.streamDurationMs = 0;
+        this.streamTimecode = null;
+      }
+      this.emitStatus();
+      return;
+    }
+
     if (eventType === 'ReplayBufferSaved') {
       const savedPath = typeof eventData.savedReplayPath === 'string' ? eventData.savedReplayPath : '';
       if (savedPath) {
@@ -809,9 +973,11 @@ export class ObsReplayBridge {
     if (!this.connected || !this.identified) {
       return this.getStatus();
     }
-    const [versionRes, bufferRes, scenesRes, inputsRes] = await Promise.allSettled([
+    const [versionRes, bufferRes, recordRes, streamRes, scenesRes, inputsRes] = await Promise.allSettled([
       this.sendRequest('GetVersion'),
       this.sendRequest('GetReplayBufferStatus'),
+      this.sendRequest('GetRecordStatus'),
+      this.sendRequest('GetStreamStatus'),
       this.sendRequest('GetSceneList'),
       this.sendRequest('GetInputList'),
     ]);
@@ -827,6 +993,28 @@ export class ObsReplayBridge {
     } else {
       // Replay buffer may be disabled in OBS Output settings
       this.replayBufferActive = false;
+    }
+
+    if (recordRes.status === 'fulfilled') {
+      const r = recordRes.value;
+      this.recordActive = Boolean(r.outputActive);
+      this.recordPaused = Boolean(r.outputPaused);
+      this.recordDurationMs =
+        typeof r.outputDuration === 'number' && Number.isFinite(r.outputDuration)
+          ? Math.max(0, Math.round(r.outputDuration))
+          : 0;
+      this.recordTimecode = typeof r.outputTimecode === 'string' && r.outputTimecode ? r.outputTimecode : null;
+    }
+
+    if (streamRes.status === 'fulfilled') {
+      const s = streamRes.value;
+      this.streamActive = Boolean(s.outputActive);
+      this.streamReconnecting = Boolean(s.outputReconnecting);
+      this.streamDurationMs =
+        typeof s.outputDuration === 'number' && Number.isFinite(s.outputDuration)
+          ? Math.max(0, Math.round(s.outputDuration))
+          : 0;
+      this.streamTimecode = typeof s.outputTimecode === 'string' && s.outputTimecode ? s.outputTimecode : null;
     }
 
     if (scenesRes.status === 'fulfilled') {
@@ -867,6 +1055,54 @@ export class ObsReplayBridge {
       return { ok: true, status: this.getStatus() };
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to toggle OBS Replay Buffer.';
+      this.lastError = msg;
+      this.emitStatus();
+      return { ok: false, error: msg, status: this.getStatus() };
+    }
+  }
+
+  public async setRecordActive(active: boolean): Promise<ObsReplayActionResult> {
+    if (!this.connected || !this.identified) {
+      const conn = await this.connect();
+      if (!conn.ok) return conn;
+    }
+    try {
+      await this.sendRequest(active ? 'StartRecord' : 'StopRecord');
+      this.recordActive = active;
+      if (!active) {
+        this.recordPaused = false;
+        this.recordDurationMs = 0;
+        this.recordTimecode = null;
+      }
+      this.lastError = null;
+      this.emitStatus();
+      return { ok: true, status: this.getStatus() };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : active ? 'Failed to start OBS recording.' : 'Failed to stop OBS recording.';
+      this.lastError = msg;
+      this.emitStatus();
+      return { ok: false, error: msg, status: this.getStatus() };
+    }
+  }
+
+  public async setStreamActive(active: boolean): Promise<ObsReplayActionResult> {
+    if (!this.connected || !this.identified) {
+      const conn = await this.connect();
+      if (!conn.ok) return conn;
+    }
+    try {
+      await this.sendRequest(active ? 'StartStream' : 'StopStream');
+      this.streamActive = active;
+      if (!active) {
+        this.streamReconnecting = false;
+        this.streamDurationMs = 0;
+        this.streamTimecode = null;
+      }
+      this.lastError = null;
+      this.emitStatus();
+      return { ok: true, status: this.getStatus() };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : active ? 'Failed to start OBS stream.' : 'Failed to stop OBS stream.';
       this.lastError = msg;
       this.emitStatus();
       return { ok: false, error: msg, status: this.getStatus() };

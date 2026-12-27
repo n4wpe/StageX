@@ -46,6 +46,14 @@ export interface ObsReplayStatus {
   obsVersion: string | null;
   obsWebSocketVersion: string | null;
   replayBufferActive: boolean;
+  recordActive: boolean;
+  recordPaused: boolean;
+  recordDurationMs: number;
+  recordTimecode: string | null;
+  streamActive: boolean;
+  streamReconnecting: boolean;
+  streamDurationMs: number;
+  streamTimecode: string | null;
   currentProgramScene: string | null;
   previousLiveScene: string | null;
   isShowingReplayScene: boolean;
@@ -175,6 +183,32 @@ export async function setObsReplayBufferActive(
     typeof active === 'boolean' ? { active } : {},
     token,
   );
+}
+
+export async function setObsRecordActive(
+  active?: boolean,
+  token?: string,
+): Promise<ObsReplayActionResponse> {
+  return postObsAction(
+    '/api/obs-replay/record',
+    typeof active === 'boolean' ? { active } : {},
+    token,
+  );
+}
+
+export async function setObsStreamActive(
+  active?: boolean,
+  token?: string,
+): Promise<ObsReplayActionResponse> {
+  return postObsAction(
+    '/api/obs-replay/stream',
+    typeof active === 'boolean' ? { active } : {},
+    token,
+  );
+}
+
+export async function clearObsReplayError(token?: string): Promise<ObsReplayActionResponse> {
+  return postObsAction('/api/obs-replay/clear-error', {}, token);
 }
 
 export async function markObsReplayHighlight(

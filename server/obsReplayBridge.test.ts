@@ -101,6 +101,8 @@ test('ObsReplayBridge completes OBS WebSocket v5 auth, marks highlight, saves cl
 
   let currentScene = 'Match Live';
   let bufferActive = true;
+  let recordActive = false;
+  let streamActive = false;
 
   wss.on('connection', (socket) => {
     socket.send(
@@ -155,6 +157,38 @@ test('ObsReplayBridge completes OBS WebSocket v5 auth, marks highlight, saves cl
             break;
           case 'GetReplayBufferStatus':
             reply({ outputActive: bufferActive });
+            break;
+          case 'GetRecordStatus':
+            reply({
+              outputActive: recordActive,
+              outputPaused: false,
+              outputDuration: recordActive ? 12345 : 0,
+              outputTimecode: recordActive ? '00:00:12.345' : '00:00:00.000',
+            });
+            break;
+          case 'StartRecord':
+            recordActive = true;
+            reply({});
+            break;
+          case 'StopRecord':
+            recordActive = false;
+            reply({ outputPath: 'C:/Videos/rec.mkv' });
+            break;
+          case 'GetStreamStatus':
+            reply({
+              outputActive: streamActive,
+              outputReconnecting: false,
+              outputDuration: streamActive ? 67890 : 0,
+              outputTimecode: streamActive ? '00:01:07.890' : '00:00:00.000',
+            });
+            break;
+          case 'StartStream':
+            streamActive = true;
+            reply({});
+            break;
+          case 'StopStream':
+            streamActive = false;
+            reply({});
             break;
           case 'GetSceneList':
             reply({
@@ -261,9 +295,43 @@ test('ObsReplayBridge completes OBS WebSocket v5 auth, marks highlight, saves cl
   assert.equal(returned.ok, true);
   assert.equal(returned.status.currentProgramScene, 'Match Live');
   assert.equal(returned.status.isShowingReplayScene, false);
+
+  // Toggle Record ON / OFF
+  const recOn = await bridge.setRecordActive(true);
+  assert.equal(recOn.ok, true);
+  assert.equal(recOn.status.recordActive, true);
+  const recOff = await bridge.setRecordActive(false);
+  assert.equal(recOff.ok, true);
+  assert.equal(recOff.status.recordActive, false);
+
+  // Toggle Stream ON / OFF
+  const streamOn = await bridge.setStreamActive(true);
+  assert.equal(streamOn.ok, true);
+  assert.equal(streamOn.status.streamActive, true);
+  const streamOff = await bridge.setStreamActive(false);
+  assert.equal(streamOff.ok, true);
+  assert.equal(streamOff.status.streamActive, false);
   } finally {
     bridge?.destroy();
     await new Promise<void>((resolve) => wss.close(() => resolve()));
+  }
+});
+
+test('ObsReplayBridge formats ECONNREFUSED into actionable guidance', async () => {
+  const bridge = new ObsReplayBridge({
+    initialConfig: {
+      // Closed loopback port so connection fails deterministically with ECONNREFUSED
+      url: 'ws://127.0.0.1:44599',
+      autoConnect: false,
+    },
+  });
+  try {
+    const res = await bridge.connect();
+    assert.equal(res.ok, false);
+    assert.match(res.error ?? '', /Cannot reach OBS Studio/i);
+    assert.doesNotMatch(res.error ?? '', /ECONNREFUSED/);
+  } finally {
+    bridge.destroy();
   }
 });
 

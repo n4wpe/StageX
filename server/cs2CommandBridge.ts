@@ -22,6 +22,10 @@
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
+import {
+  ALLOWED_NETCON_COMMANDS,
+  CS_CONSOLE_COMMAND_MAP,
+} from '../src/utils/csConsoleCommands';
 
 export type KeypressStatus = 'not_needed_netcon' | 'not_needed_rcon' | 'failed';
 export type CommandTransport = 'netcon' | 'rcon';
@@ -187,7 +191,7 @@ export interface RconTestResult {
   status: CommandBridgeStatus;
 }
 
-const MAX_COMMAND_LENGTH = 256;
+const MAX_COMMAND_LENGTH = 512;
 const MAX_SUBCOMMANDS = 8;
 const MAX_LOG_ENTRIES = 40;
 const STATUS_PROBE_COOLDOWN_MS = 1500;
@@ -197,111 +201,47 @@ const STATUS_PROBE_TIMEOUT_MS = 500;
  * Strict allowlist of safe CS2 & CS:GO spectator, camera, replay, and broadcast HUD commands.
  * Any command outside this set is rejected before touching NetCon or RCON sockets.
  */
-const ALLOWED_CS2_COMMANDS = new Set<string>([
-  // Spectator POV & camera
-  'spec_player',
-  'spec_player_by_accountid',
-  'spec_player_by_name',
-  'spec_mode',
-  'spec_goto',
-  'spec_next',
-  'spec_prev',
-  'spec_xray',
-  'spec_show_xray',
-  'spec_lock_to_accountid',
-  'spec_autodirector',
-  'spec_replay_autostart',
-  'spec_glow_silent_factor',
-  'spec_camera',
-  'spec_freeze_time',
-  'spec_lerpto',
-  'spec_hide_players',
-  'spec_pos',
-  // Demo / replay playback
-  'demo_timescale',
-  'demo_pause',
-  'demo_resume',
-  'demo_togglepause',
-  'demo_gototick',
-  'demoui',
-  'host_timescale',
-  // Broadcast HUD / observer polish
-  'cl_draw_only_deathnotices',
-  'cl_drawhud',
-  'cl_drawhud_force_deathnotices',
-  'cl_trueview_show_status',
-  'cl_show_observer_crosshair',
-  'cl_observercrosshair',
-  'cl_spec_mode',
-  'cl_obs_interp_enable',
-  'cl_obs_interp_pos_rate',
-  'cl_showfps',
-  'hud_scaling',
-  'net_graph',
-  'apply_crosshair_code',
-  'cl_crosshair_drawoutline',
-  'cl_crosshair_outlinethickness',
-  'cl_crosshair_dynamic_maxdist_splitratio',
-  'cl_crosshair_dynamic_splitalpha_innermod',
-  'cl_crosshair_dynamic_splitalpha_outermod',
-  'cl_crosshair_dynamic_splitdist',
-  'cl_crosshair_dynamic_spread_limit',
-  'cl_crosshair_gap',
-  'cl_crosshairgap',
-  'cl_crosshair_length',
-  'cl_crosshairsize',
-  'cl_crosshair_recoil',
-  'cl_crosshair_screen_height',
-  'cl_crosshair_t',
-  'cl_crosshair_thickness',
-  'cl_crosshairthickness',
-  'cl_crosshaircolor',
-  'cl_crosshaircolor_a',
-  'cl_crosshaircolor_b',
-  'cl_crosshaircolor_g',
-  'cl_crosshaircolor_r',
-  'cl_crosshairusealpha',
-  'cl_crosshairalpha',
-  'cl_crosshairdot',
-  'cl_crosshairstyle',
-  'viewmodel_fov',
-  'viewmodel_offset_x',
-  'viewmodel_offset_y',
-  'viewmodel_offset_z',
-  'sv_spec_hear',
-  'tv_nochat',
-  'tv_listen_voice_indices',
-  'tv_listen_voice_indices_h',
-  'voice_enable',
-  // Performance, window focus & safe console diagnostics
-  'fps_max',
-  'snd_mute_losefocus',
-  'engine_no_focus_sleep',
-  'status',
-  'version',
-  // HLAE mirv_* camera, glow, name & killfeed commands
-  'mirv_pgl',
-  'mirv_script_load',
-  'mirv_colors',
-  'mirv_glow',
-  'mirv_fix',
-  'mirv_replace_name',
-  'mirv_campath',
-  'mirv_cam',
-  'mirv_fov',
-  'mirv_input',
-  'mirv_streams',
-  'mirv_time',
-  'mirv_callevents',
-  'mirv_deathmsg',
-  'mirv_cvar_hack',
-  'mirv_snd_timescale',
-  'echo',
-]);
+const ALLOWED_CS2_COMMANDS: ReadonlySet<string> = ALLOWED_NETCON_COMMANDS;
 
-// Safe printable characters for console command arguments (no control chars, backticks, $, |, >, <, \).
-// Semicolons are allowed only when preserved inside double quotes by splitNetconCommandLines().
-const SAFE_SUBCOMMAND_REGEX = /^[a-zA-Z0-9_.\-\s"';:/+\[\]()]+$/;
+// Safe printable characters for console command arguments (no control chars, backticks, $, |, >, <, &).
+// Backslashes are allowed so Windows demo paths (e.g. D:\folder\match.dem) work cleanly and are
+// normalized to forward slashes for playdemo/record. Semicolons are allowed only when preserved
+// inside double quotes by splitNetconCommandLines().
+const SAFE_SUBCOMMAND_REGEX = /^[a-zA-Z0-9_.\-\s"';:/\\+\[\]()]+$/;
+
+function normalizeSafeDemoPathArg(
+  rawArg: string,
+  commandName: 'playdemo' | 'record',
+): { ok: true; arg: string } | { ok: false; error: string } {
+  const unquoted =
+    rawArg.startsWith('"') && rawArg.endsWith('"') && rawArg.length >= 2
+      ? rawArg.slice(1, -1).trim()
+      : rawArg.trim();
+
+  if (!unquoted) {
+    return { ok: false, error: `${commandName} requires a demo file name or path.` };
+  }
+  if (/["`;\r\n\t`$<>|&]/.test(unquoted)) {
+    return { ok: false, error: `${commandName} path contains unsupported characters.` };
+  }
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(unquoted)) {
+    return { ok: false, error: `${commandName} only supports local demo paths, not URLs.` };
+  }
+  if (/^(\\\\|\/\/)/.test(unquoted)) {
+    return { ok: false, error: `${commandName} does not support network UNC paths.` };
+  }
+  if (/(^|[\\/])\.\.([\\/]|$)/.test(unquoted)) {
+    return { ok: false, error: `${commandName} path cannot contain parent-directory traversal (..).` };
+  }
+
+  // Normalize Windows backslashes to forward slashes so both CS:GO (Source 1)
+  // and CS2 (Source 2) parse the path without backslash-escape issues.
+  const normalized = unquoted.replace(/\\/g, '/');
+  return {
+    ok: true,
+    arg: /\s/.test(normalized) ? `"${normalized}"` : normalized,
+  };
+}
 
 const DEFAULT_WINDOWS_CS2_CFG_CANDIDATES = [
   'C:\\Program Files (x86)\\Steam\\steamapps\\common\\Counter-Strike Global Offensive\\game\\csgo\\cfg',
@@ -378,11 +318,20 @@ export function sanitizeCs2Command(
     const argsStr = firstSpace === -1 ? '' : part.slice(firstSpace + 1).trim();
 
     if (!ALLOWED_CS2_COMMANDS.has(commandName)) {
+      const catalogEntry = CS_CONSOLE_COMMAND_MAP.get(commandName);
+      if (catalogEntry && !catalogEntry.allowedInNetcon) {
+        return {
+          ok: false,
+          error: `Command "${commandName}" is blocked in StageX NetCon for safety (${catalogEntry.compat === 'CSGO_ONLY' ? 'CS:GO' : catalogEntry.compat === 'CS2_ONLY' ? 'CS2' : 'CS:GO & CS2'} ${catalogEntry.category.toLowerCase()}).`,
+        };
+      }
       return {
         ok: false,
         error: `Command "${commandName}" is not in the CS2/CS:GO observer/HUD allowlist.`,
       };
     }
+
+    let normalizedArgs = argsStr;
 
     // Extra argument sanity checks on key spectator/demo commands
     if (commandName === 'spec_player') {
@@ -427,6 +376,25 @@ export function sanitizeCs2Command(
       if (!Number.isInteger(tick) || tick < 0) {
         return { ok: false, error: 'demo_gototick requires a non-negative integer tick.' };
       }
+    } else if (commandName === 'demo_goto') {
+      const tokens = argsStr.split(/\s+/).filter(Boolean);
+      const tickToken = tokens[0] ?? '';
+      const validTick = /^[+-]?\d+$/.test(tickToken);
+      const validExtras = tokens
+        .slice(1)
+        .every((tok) => /^(0|1|relative|pause)$/i.test(tok));
+      if (!validTick || tokens.length > 3 || !validExtras) {
+        return {
+          ok: false,
+          error: 'demo_goto requires a tick integer (optional relative/pause flag).',
+        };
+      }
+    } else if (commandName === 'playdemo' || commandName === 'record') {
+      const pathCheck = normalizeSafeDemoPathArg(argsStr, commandName);
+      if (!pathCheck.ok) {
+        return pathCheck;
+      }
+      normalizedArgs = pathCheck.arg;
     } else if (commandName === 'spec_goto') {
       const nums = argsStr.split(/\s+/).filter(Boolean).map(Number);
       if (nums.length < 3 || nums.length > 5 || nums.some((n) => !Number.isFinite(n))) {
@@ -457,7 +425,7 @@ export function sanitizeCs2Command(
       }
     }
 
-    normalizedParts.push(argsStr ? `${commandName} ${argsStr}` : commandName);
+    normalizedParts.push(normalizedArgs ? `${commandName} ${normalizedArgs}` : commandName);
   }
 
   if (

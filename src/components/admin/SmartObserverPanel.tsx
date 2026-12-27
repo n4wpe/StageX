@@ -41,6 +41,14 @@ import {
   type SmartObserverTag,
 } from '../../utils/smartObserverEngine';
 import { clampHostTimescale, normalizeMapKey } from '../../utils/stagexLogic';
+import {
+  CS_CONSOLE_CATALOG_COUNTS,
+  CS_CONSOLE_COMMAND_MAP,
+  getCommandCompatBadgeLabel,
+  getCommandCompatWarning,
+  searchConsoleCommands,
+  type CsCommandCompat,
+} from '../../utils/csConsoleCommands';
 import { ObsReplayAndCopilotPanel } from './ObsReplayAndCopilotPanel';
 
 const TAG_BADGE_STYLES: Record<SmartObserverTag, string> = {
@@ -118,6 +126,8 @@ export function SmartObserverPanel({
   const specModes = getObserverSpecModes(isCsgoLegacy);
 
   const [customCmd, setCustomCmd] = useState('');
+  const [cmdCompatFilter, setCmdCompatFilter] = useState<'ALL' | CsCommandCompat>('ALL');
+  const [showCmdCatalog, setShowCmdCatalog] = useState(false);
   const [cmdFeedback, setCmdFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [watchFeedback, setWatchFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(
     null,
@@ -302,6 +312,39 @@ export function SmartObserverPanel({
     updateConfig({ focusBias });
   };
 
+  const typedCommandName = useMemo(() => {
+    const trimmed = customCmd.trim();
+    if (!trimmed) return '';
+    return (trimmed.split(/\s+/)[0] ?? '').toLowerCase();
+  }, [customCmd]);
+
+  const typedCommandEntry = useMemo(
+    () => (typedCommandName ? CS_CONSOLE_COMMAND_MAP.get(typedCommandName) ?? null : null),
+    [typedCommandName],
+  );
+
+  const typedCommandCompatWarning = useMemo(() => {
+    if (!typedCommandName) return null;
+    if (typedCommandEntry && !typedCommandEntry.allowedInNetcon) {
+      return `"${typedCommandEntry.name}" is blocked in StageX NetCon for safety (${typedCommandEntry.category}).`;
+    }
+    return getCommandCompatWarning(
+      typedCommandName,
+      bridgeStatus?.targetGame ?? 'AUTO',
+      bridgeStatus?.detectedGameSource ?? 'UNKNOWN',
+    );
+  }, [
+    bridgeStatus?.detectedGameSource,
+    bridgeStatus?.targetGame,
+    typedCommandEntry,
+    typedCommandName,
+  ]);
+
+  const commandSuggestions = useMemo(
+    () => searchConsoleCommands(customCmd, cmdCompatFilter, { limit: 12 }),
+    [cmdCompatFilter, customCmd],
+  );
+
   const handleCustomCmdSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = customCmd.trim();
@@ -310,6 +353,7 @@ export function SmartObserverPanel({
     const res = await sendCommand(trimmed, 'manual', 'Manual Console Command');
     if (res.ok) {
       setCustomCmd('');
+      setShowCmdCatalog(false);
       showCmdFeedback('ok', `Sent via ${res.transport ?? 'NetCon'}: ${trimmed}`);
     } else {
       showCmdFeedback(
@@ -1941,20 +1985,36 @@ export function SmartObserverPanel({
         {/* Direct Console Input & Live Dispatch Log */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 pt-2 border-t border-slate-100">
           <form onSubmit={handleCustomCmdSubmit} className="lg:col-span-5 space-y-2">
-            <label
-              htmlFor="so-manual-cmd"
-              className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500"
-            >
-              Direct NetCon Command Console
-            </label>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label
+                htmlFor="so-manual-cmd"
+                className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500"
+              >
+                Direct NetCon Command Console
+              </label>
+              <button
+                type="button"
+                data-testid="smart-observer-cmd-catalog-toggle"
+                onClick={() => setShowCmdCatalog((prev) => !prev)}
+                className="text-[10px] font-semibold text-[#0284C7] hover:underline cursor-pointer"
+              >
+                {showCmdCatalog
+                  ? 'Hide command list'
+                  : `Browse ${CS_CONSOLE_CATALOG_COUNTS.allowed} commands`}
+              </button>
+            </div>
             <div className="flex gap-2">
               <input
                 id="so-manual-cmd"
                 data-testid="smart-observer-cmd-input"
                 type="text"
-                placeholder={`spec_player 3  |  spec_mode ${specModes.firstPerson}  |  demo_timescale 0.5`}
+                placeholder={`playdemo D:\\demos\\match.dem  |  spec_player 3  |  spec_mode ${specModes.firstPerson}`}
                 value={customCmd}
-                onChange={(e) => setCustomCmd(e.target.value)}
+                onFocus={() => setShowCmdCatalog(true)}
+                onChange={(e) => {
+                  setCustomCmd(e.target.value);
+                  if (!showCmdCatalog) setShowCmdCatalog(true);
+                }}
                 className="flex-1 px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 text-xs font-mono text-[#0F172A] focus:outline-none focus:border-[#0284C7] focus:bg-white"
               />
               <button
@@ -1967,6 +2027,93 @@ export function SmartObserverPanel({
                 <span>{isSendingCommand ? 'Sending…' : 'Send'}</span>
               </button>
             </div>
+
+            {typedCommandCompatWarning && (
+              <div
+                data-testid="smart-observer-cmd-compat-warning"
+                className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-medium ${
+                  typedCommandEntry && !typedCommandEntry.allowedInNetcon
+                    ? 'bg-rose-50 border-rose-200 text-rose-700'
+                    : 'bg-amber-50 border-amber-200 text-amber-800'
+                }`}
+              >
+                {typedCommandCompatWarning}
+              </div>
+            )}
+
+            {showCmdCatalog && (
+              <div
+                data-testid="smart-observer-cmd-catalog"
+                className="rounded-lg border border-slate-200 bg-slate-50/90 p-2 space-y-1.5"
+              >
+                <div className="flex flex-wrap items-center gap-1">
+                  {(
+                    [
+                      ['ALL', `All (${CS_CONSOLE_CATALOG_COUNTS.allowed})`],
+                      ['BOTH', `Both (${CS_CONSOLE_CATALOG_COUNTS.both})`],
+                      ['CS2_ONLY', `CS2 (${CS_CONSOLE_CATALOG_COUNTS.cs2Only})`],
+                      ['CSGO_ONLY', `CS:GO (${CS_CONSOLE_CATALOG_COUNTS.csgoOnly})`],
+                    ] as const
+                  ).map(([filterKey, label]) => (
+                    <button
+                      key={filterKey}
+                      type="button"
+                      onClick={() => setCmdCompatFilter(filterKey)}
+                      className={`px-2 py-0.5 rounded text-[10px] font-semibold cursor-pointer transition-colors ${
+                        cmdCompatFilter === filterKey
+                          ? 'bg-[#0F172A] text-white'
+                          : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <div className="max-h-36 overflow-y-auto divide-y divide-slate-200/70 rounded border border-slate-200 bg-white">
+                  {commandSuggestions.length === 0 ? (
+                    <div className="px-2.5 py-2 text-[11px] text-slate-500">
+                      No matching allowed NetCon commands.
+                    </div>
+                  ) : (
+                    commandSuggestions.map((entry) => (
+                      <button
+                        key={entry.name}
+                        type="button"
+                        onClick={() => {
+                          setCustomCmd(entry.syntax ? `${entry.name} ` : entry.name);
+                          setShowCmdCatalog(false);
+                        }}
+                        className="w-full px-2.5 py-1.5 flex items-center justify-between gap-2 text-left hover:bg-sky-50 cursor-pointer"
+                        title={entry.note || `${entry.category} — ${entry.name}${entry.syntax ? ` ${entry.syntax}` : ''}`}
+                      >
+                        <div className="min-w-0">
+                          <span className="font-mono text-[11px] font-semibold text-slate-900">
+                            {entry.name}
+                          </span>
+                          {entry.syntax && (
+                            <span className="ml-1.5 font-mono text-[10px] text-slate-400">
+                              {entry.syntax}
+                            </span>
+                          )}
+                        </div>
+                        <span
+                          className={`shrink-0 rounded px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide ${
+                            entry.compat === 'CS2_ONLY'
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : entry.compat === 'CSGO_ONLY'
+                              ? 'bg-amber-100 text-amber-800'
+                              : 'bg-sky-100 text-sky-800'
+                          }`}
+                        >
+                          {getCommandCompatBadgeLabel(entry.compat)}
+                        </span>
+                      </button>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
+
             {cmdFeedback && (
               <div
                 data-testid="smart-observer-cmd-feedback"
@@ -1980,15 +2127,11 @@ export function SmartObserverPanel({
               </div>
             )}
             <p className="text-[10px] text-slate-500">
-              Allowed commands: <code className="font-mono">spec_player</code>,{' '}
-              <code className="font-mono">spec_player_by_accountid</code>,{' '}
-              <code className="font-mono">spec_mode</code>,{' '}
-              <code className="font-mono">spec_goto</code>,{' '}
-              <code className="font-mono">spec_show_xray</code>,{' '}
-              <code className="font-mono">cl_drawhud</code>,{' '}
-              <code className="font-mono">mirv_*</code>,{' '}
-              <code className="font-mono">demo_timescale</code>,{' '}
-              <code className="font-mono">status</code>.
+              Supports <code className="font-mono">playdemo</code> (Windows backslashes auto-normalized to{' '}
+              <code className="font-mono">/</code>), <code className="font-mono">spec_*</code>,{' '}
+              <code className="font-mono">demo_*</code>, <code className="font-mono">cl_*</code>,{' '}
+              <code className="font-mono">viewmodel_*</code>, <code className="font-mono">snd_*</code>,{' '}
+              <code className="font-mono">mirv_*</code>, and safe diagnostics.
             </p>
           </form>
 

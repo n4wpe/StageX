@@ -112,12 +112,15 @@ function resolveTeamUtilityTier(
   return { adjective: labels.great, noun: labels.noun, color: '#34D399' };
 }
 
+const OVERLAY_SIDEBAR_SCALE = 0.84;
+
 interface TeamUtilityHeaderProps {
   players: NormalizedPlayer[];
   side: TeamSide;
   align: 'left' | 'right';
   visible: boolean;
   hudTheme: HudThemeConfig;
+  widthPx?: number;
 }
 
 const TeamUtilityHeader: React.FC<TeamUtilityHeaderProps> = ({
@@ -126,6 +129,7 @@ const TeamUtilityHeader: React.FC<TeamUtilityHeaderProps> = ({
   align,
   visible,
   hudTheme,
+  widthPx = SIDEBAR_WIDTH_PX,
 }) => {
   const { hud } = useHudTranslation();
   const sideGradient = resolveThemedSideVerticalGradient(side, hudTheme);
@@ -142,7 +146,7 @@ const TeamUtilityHeader: React.FC<TeamUtilityHeaderProps> = ({
       data-testid={`hud-team-utility-${side.toLowerCase()}`}
       data-align={align}
       style={{
-        width: `${SIDEBAR_WIDTH_PX}px`,
+        width: `${widthPx}px`,
         height: `${UTILITY_HEADER_HEIGHT_PX}px`,
         backgroundColor: hexWithOpacityPct(
           hudTheme.panelSurfaceColor,
@@ -237,6 +241,7 @@ export interface SidePlayerBarProps {
   teamMeta?: TeamMetadata | null;
   avatarFallbackMode?: PlayerAvatarFallbackMode;
   mapsPanelLogoMode?: LogoColorMode;
+  hideAvatar?: boolean;
   onFocus: () => void;
 }
 
@@ -446,6 +451,7 @@ export const SidePlayerBar = React.memo(function SidePlayerBar({
   teamMeta,
   avatarFallbackMode = 'SILHOUETTE',
   mapsPanelLogoMode,
+  hideAvatar = false,
   onFocus,
 }: SidePlayerBarProps) {
   const { hud } = useHudTranslation();
@@ -503,7 +509,7 @@ export const SidePlayerBar = React.memo(function SidePlayerBar({
   const rowHeightPx = replayMinimalMode
     ? SIDEBAR_REPLAY_ROW_HEIGHT_PX
     : SIDEBAR_ROW_HEIGHT_PX;
-  const avatarWidthPx = computeSidebarAvatarWidthPx(rowHeightPx);
+  const avatarWidthPx = hideAvatar ? 0 : computeSidebarAvatarWidthPx(rowHeightPx);
   const totalAliveWidthPx = Number((SIDEBAR_CARD_BODY_WIDTH_PX + avatarWidthPx).toFixed(2));
   const totalDeadWidthPx = Number((SIDEBAR_DEAD_BODY_WIDTH_PX + avatarWidthPx).toFixed(2));
   const statusVfx = useMemo(
@@ -653,16 +659,18 @@ export const SidePlayerBar = React.memo(function SidePlayerBar({
             isLeft ? 'flex-row' : 'flex-row-reverse'
           }`}
         >
-          <div
-            data-testid={`player-avatar-bg-${player.steamId64}`}
-            style={{
-              width: `${avatarWidthPx}px`,
-              height: '100%',
-              flexShrink: 0,
-              backgroundColor: hudTheme.cardSurfaceColor,
-              opacity: hudTheme.sidebarsBgOpacity / 100,
-            }}
-          />
+          {!hideAvatar && (
+            <div
+              data-testid={`player-avatar-bg-${player.steamId64}`}
+              style={{
+                width: `${avatarWidthPx}px`,
+                height: '100%',
+                flexShrink: 0,
+                backgroundColor: hudTheme.cardSurfaceColor,
+                opacity: hudTheme.sidebarsBgOpacity / 100,
+              }}
+            />
+          )}
           <div
             data-testid={`player-${player.isAlive ? 'alive' : 'dead'}-bg-${player.steamId64}`}
             style={{
@@ -689,7 +697,8 @@ export const SidePlayerBar = React.memo(function SidePlayerBar({
           playbackRate={hostTimescale}
         />
 
-        {/* Player Avatar Portrait Tile (exact 1090:994 aspect ratio, same height as side card, sits between slot circle and side card body) */}
+        {/* Player Avatar Portrait Tile (hidden strictly in Open Overlay mode) */}
+        {!hideAvatar && (
         <div
           data-testid={`player-sidebar-avatar-${player.steamId64}`}
           data-aspect="1090x994"
@@ -769,6 +778,7 @@ export const SidePlayerBar = React.memo(function SidePlayerBar({
             </div>
           )}
         </div>
+        )}
 
         {/* UNIFIED SYMMETRICAL 3-ROW PLAYER BAR (289px x 86.5px alive <-> 220px x 86.5px dead)
             Outer-edge-relative coordinates for Row 1 (Player Name), Row 2 (K/D/ADR), and Row 3 ($Money)
@@ -1720,7 +1730,10 @@ export function PlayerSidebars({ replayMinimalMode = false }: PlayerSidebarsProp
     demo1v1CamsEnabled,
     clutch1v1Latch,
     isObsMode,
+    isOverlayMode,
   } = useHudDemoPreview();
+  const effectiveSidebarWidthPx = isOverlayMode ? SIDEBAR_CARD_BODY_WIDTH_PX : SIDEBAR_WIDTH_PX;
+  const sidebarScale = isOverlayMode ? OVERLAY_SIDEBAR_SCALE : 1;
   const { standardHudHidden, standardHudReturnDelayMs } = useTimeoutHudChoreography();
   const effectiveHudHidden = !replayMinimalMode && standardHudHidden;
   const choreoTransition = computeTimeoutHudTransition(
@@ -2103,7 +2116,7 @@ export function PlayerSidebars({ replayMinimalMode = false }: PlayerSidebarsProp
           position: 'absolute',
           top: 0,
           left: 0,
-          width: `${SIDEBAR_WIDTH_PX}px`,
+          width: `${effectiveSidebarWidthPx}px`,
           height: `${rowHeightPx}px`,
           display: 'flex',
           alignItems: 'flex-end',
@@ -2138,6 +2151,7 @@ export function PlayerSidebars({ replayMinimalMode = false }: PlayerSidebarsProp
           teamMeta={align === 'left' ? leftTeamView.meta : rightTeamView.meta}
           avatarFallbackMode={overlayFlags.playerAvatarFallback ?? 'SILHOUETTE'}
           mapsPanelLogoMode={overlayFlags.mapsPanelLogoMode}
+          hideAvatar={isOverlayMode}
           onFocus={() => {
             if (isDemoModeActive) {
               setDemoFocusedSteamId(player.steamId64);
@@ -2152,13 +2166,18 @@ export function PlayerSidebars({ replayMinimalMode = false }: PlayerSidebarsProp
 
   return (
     <>
-      {/* Freezetime Left (Team A) "TEAM UTILITY" Header (289px x 70px) directly above Left Player Rail */}
+      {/* Freezetime Left (Team A) "TEAM UTILITY" Header directly above Left Player Rail */}
       {!replayMinimalMode && (
       <HudComponentAnchor anchor="bottom-left" zIndex={20}>
       <div
         style={{
-          bottom: '501.1px',
-          transform: effectiveHudHidden ? 'translate3d(-440px, 0, 0)' : 'translate3d(0, 0, 0)',
+          bottom: isOverlayMode
+            ? `${Number((38.1 + stackHeightPx * sidebarScale + 10).toFixed(1))}px`
+            : '501.1px',
+          transform: effectiveHudHidden
+            ? `translate3d(-440px, 0, 0) scale(${sidebarScale})`
+            : `translate3d(0, 0, 0) scale(${sidebarScale})`,
+          transformOrigin: 'bottom left',
           opacity: effectiveHudHidden ? 0 : 1,
           transitionProperty: 'transform, opacity',
           transitionDuration: `${choreoTransition.durationMs}ms`,
@@ -2173,12 +2192,13 @@ export function PlayerSidebars({ replayMinimalMode = false }: PlayerSidebarsProp
           align="left"
           visible={isFreezetime && showPlayerCards}
           hudTheme={hudTheme}
+          widthPx={effectiveSidebarWidthPx}
         />
       </div>
       </HudComponentAnchor>
       )}
 
-      {/* Left 5 Players Vertical Stack (Team A Roster, Slots 1..5) — Bottom-Left Outer Edge (289px wide, exact 38.1px bottom viewport clearance) */}
+      {/* Left 5 Players Vertical Stack (Team A Roster, Slots 1..5) — Bottom-Left Outer Edge */}
       <HudComponentAnchor anchor="bottom-left" zIndex={20}>
       <div
         data-testid="hud-sidebar-left"
@@ -2187,9 +2207,12 @@ export function PlayerSidebars({ replayMinimalMode = false }: PlayerSidebarsProp
         data-1v1-active={is1v1Active ? 'true' : 'false'}
         style={{
           bottom: '38.1px',
-          width: `${SIDEBAR_WIDTH_PX}px`,
+          width: `${effectiveSidebarWidthPx}px`,
           height: `${stackHeightPx}px`,
-          transform: effectiveHudHidden ? 'translate3d(-440px, 0, 0)' : 'translate3d(0, 0, 0)',
+          transform: effectiveHudHidden
+            ? `translate3d(-440px, 0, 0) scale(${sidebarScale})`
+            : `translate3d(0, 0, 0) scale(${sidebarScale})`,
+          transformOrigin: 'bottom left',
           opacity: effectiveHudHidden ? 0 : 1,
           transitionProperty: 'transform, opacity',
           transitionDuration: `${choreoTransition.durationMs}ms`,
@@ -2221,13 +2244,18 @@ export function PlayerSidebars({ replayMinimalMode = false }: PlayerSidebarsProp
       </div>
       </HudComponentAnchor>
 
-      {/* Freezetime Right (Team B) "TEAM UTILITY" Header (289px x 70px) directly above Right Player Rail */}
+      {/* Freezetime Right (Team B) "TEAM UTILITY" Header directly above Right Player Rail */}
       {!replayMinimalMode && (
       <HudComponentAnchor anchor="bottom-right" zIndex={20}>
       <div
         style={{
-          bottom: '501.1px',
-          transform: effectiveHudHidden ? 'translate3d(440px, 0, 0)' : 'translate3d(0, 0, 0)',
+          bottom: isOverlayMode
+            ? `${Number((38.1 + stackHeightPx * sidebarScale + 10).toFixed(1))}px`
+            : '501.1px',
+          transform: effectiveHudHidden
+            ? `translate3d(440px, 0, 0) scale(${sidebarScale})`
+            : `translate3d(0, 0, 0) scale(${sidebarScale})`,
+          transformOrigin: 'bottom right',
           opacity: effectiveHudHidden ? 0 : 1,
           transitionProperty: 'transform, opacity',
           transitionDuration: `${choreoTransition.durationMs}ms`,
@@ -2242,12 +2270,13 @@ export function PlayerSidebars({ replayMinimalMode = false }: PlayerSidebarsProp
           align="right"
           visible={isFreezetime && showPlayerCards}
           hudTheme={hudTheme}
+          widthPx={effectiveSidebarWidthPx}
         />
       </div>
       </HudComponentAnchor>
       )}
 
-      {/* Right 5 Players Vertical Stack (Team B Roster, Slots 6..0) — Bottom-Right Outer Edge (289px wide, exact 38.1px bottom viewport clearance) */}
+      {/* Right 5 Players Vertical Stack (Team B Roster, Slots 6..0) — Bottom-Right Outer Edge */}
       <HudComponentAnchor anchor="bottom-right" zIndex={20}>
       <div
         data-testid="hud-sidebar-right"
@@ -2256,9 +2285,12 @@ export function PlayerSidebars({ replayMinimalMode = false }: PlayerSidebarsProp
         data-1v1-active={is1v1Active ? 'true' : 'false'}
         style={{
           bottom: '38.1px',
-          width: `${SIDEBAR_WIDTH_PX}px`,
+          width: `${effectiveSidebarWidthPx}px`,
           height: `${stackHeightPx}px`,
-          transform: effectiveHudHidden ? 'translate3d(440px, 0, 0)' : 'translate3d(0, 0, 0)',
+          transform: effectiveHudHidden
+            ? `translate3d(440px, 0, 0) scale(${sidebarScale})`
+            : `translate3d(0, 0, 0) scale(${sidebarScale})`,
+          transformOrigin: 'bottom right',
           opacity: effectiveHudHidden ? 0 : 1,
           transitionProperty: 'transform, opacity',
           transitionDuration: `${choreoTransition.durationMs}ms`,

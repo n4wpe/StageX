@@ -42,6 +42,7 @@ import {
 } from './HudModeContext';
 import { PauseLowerThirdBug } from './PauseLowerThirdBug';
 import { OverlayDemoTimescalePanel } from './OverlayDemoTimescalePanel';
+import { OverlayObsCompanionPanel } from './OverlayObsCompanionPanel';
 import { PlayerSidebars } from './PlayerSidebars';
 import { TimeoutOverlay } from './TimeoutOverlay';
 import { TopScoreboard } from './TopScoreboard';
@@ -310,9 +311,11 @@ export function HudCanvas({
       setDemo1v1CamsEnabled,
       clutch1v1Latch,
       isObsMode,
+      isOverlayMode,
     }),
     [
       isObsMode,
+      isOverlayMode,
       demoCardsEnabled,
       demoPhasePreview,
       demoBombPreview,
@@ -522,6 +525,7 @@ export function HudCanvas({
               <CustomKillfeed replayMinimalOnly />
               <TopScoreboard hideMapWinPips hideEyebrowHeader />
               {isOverlayMode && <OverlayDemoTimescalePanel />}
+              {isOverlayMode && <OverlayObsCompanionPanel />}
               <PlayerSidebars replayMinimalMode />
               <FocusedPlayerCard replayMinimalMode hideSponsorBar />
             </div>
@@ -538,6 +542,7 @@ export function HudCanvas({
             <CustomKillfeed />
             <TopScoreboard />
             {isOverlayMode && <OverlayDemoTimescalePanel />}
+            {isOverlayMode && <OverlayObsCompanionPanel />}
             <PlayerSidebars />
             <FocusedPlayerCard />
             <TimeoutOverlay />

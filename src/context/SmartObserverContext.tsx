@@ -77,7 +77,10 @@ import {
   refreshObsReplayState,
   returnObsToLiveScene,
   saveObsReplayClip,
+  clearObsReplayError,
+  setObsRecordActive,
   setObsReplayBufferActive,
+  setObsStreamActive,
   updateObsReplayConfig,
   type ObsReplayActionResponse,
   type ObsReplayClipContext,
@@ -318,6 +321,9 @@ export interface SmartObserverContextValue {
   connectObsReplayServer: () => Promise<ObsReplayActionResponse>;
   disconnectObsReplayServer: () => Promise<ObsReplayActionResponse>;
   toggleObsReplayBuffer: (active?: boolean) => Promise<ObsReplayActionResponse>;
+  toggleObsRecord: (active?: boolean) => Promise<ObsReplayActionResponse>;
+  toggleObsStream: (active?: boolean) => Promise<ObsReplayActionResponse>;
+  clearObsError: () => Promise<ObsReplayActionResponse>;
   markObsHighlight: (context?: ObsReplayClipContext) => Promise<ObsReplayActionResponse>;
   clearObsHighlight: () => Promise<ObsReplayActionResponse>;
   saveObsReplay: (options?: { context?: ObsReplayClipContext; autoPlay?: boolean }) => Promise<ObsReplayActionResponse>;
@@ -817,6 +823,21 @@ export function SmartObserverProvider({ children }: { children: React.ReactNode 
 
   const toggleObsReplayBuffer = useCallback(
     (active?: boolean) => runObsReplayAction(() => setObsReplayBufferActive(active, commandToken)),
+    [commandToken, runObsReplayAction],
+  );
+
+  const toggleObsRecord = useCallback(
+    (active?: boolean) => runObsReplayAction(() => setObsRecordActive(active, commandToken)),
+    [commandToken, runObsReplayAction],
+  );
+
+  const toggleObsStream = useCallback(
+    (active?: boolean) => runObsReplayAction(() => setObsStreamActive(active, commandToken)),
+    [commandToken, runObsReplayAction],
+  );
+
+  const clearObsError = useCallback(
+    () => runObsReplayAction(() => clearObsReplayError(commandToken)),
     [commandToken, runObsReplayAction],
   );
 
@@ -2419,6 +2440,9 @@ export function SmartObserverProvider({ children }: { children: React.ReactNode 
       connectObsReplayServer,
       disconnectObsReplayServer,
       toggleObsReplayBuffer,
+      toggleObsRecord,
+      toggleObsStream,
+      clearObsError,
       markObsHighlight,
       clearObsHighlight,
       saveObsReplay,
@@ -2476,6 +2500,9 @@ export function SmartObserverProvider({ children }: { children: React.ReactNode 
       connectObsReplayServer,
       disconnectObsReplayServer,
       toggleObsReplayBuffer,
+      toggleObsRecord,
+      toggleObsStream,
+      clearObsError,
       markObsHighlight,
       clearObsHighlight,
       saveObsReplay,

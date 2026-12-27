@@ -30,6 +30,7 @@ export interface TacticalBladeWipeProps {
   /** Release clip-path and overflow-hidden after entrance settles so child glows/markers at edges never clip */
   allowOverflowWhenRevealed?: boolean;
   className?: string;
+  style?: React.CSSProperties;
   testId?: string;
   children: React.ReactNode;
 }
@@ -78,6 +79,7 @@ export const TacticalBladeWipe: React.FC<TacticalBladeWipeProps> = ({
   unmountOnExit = false,
   allowOverflowWhenRevealed = false,
   className = '',
+  style,
   testId,
   children,
 }) => {
@@ -185,6 +187,7 @@ export const TacticalBladeWipe: React.FC<TacticalBladeWipeProps> = ({
       data-testid={testId}
       data-wipe-open={String(isOpen)}
       data-wipe-direction={direction}
+      style={style}
       className={`relative ${shouldReleaseOverflow ? 'overflow-visible' : 'overflow-hidden'} ${className}`}
     >
       {/* Pure GPU Counter-Translate Mask (0 clip-path) */}

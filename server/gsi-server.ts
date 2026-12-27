@@ -6827,6 +6827,39 @@ app.post('/api/obs-replay/buffer', async (req: Request, res: Response) => {
   res.status(result.ok ? 200 : 502).json(result);
 });
 
+app.post('/api/obs-replay/record', async (req: Request, res: Response) => {
+  if (!cs2CommandBridge.isTokenValid(extractCommandToken(req))) {
+    res.status(401).json({ ok: false, error: 'Unauthorized: invalid or missing command token.' });
+    return;
+  }
+  const body = (req.body && typeof req.body === 'object' ? req.body : {}) as { active?: boolean };
+  const targetActive =
+    typeof body.active === 'boolean' ? body.active : !obsReplayBridge.getStatus().recordActive;
+  const result = await obsReplayBridge.setRecordActive(targetActive);
+  res.status(result.ok ? 200 : 502).json(result);
+});
+
+app.post('/api/obs-replay/stream', async (req: Request, res: Response) => {
+  if (!cs2CommandBridge.isTokenValid(extractCommandToken(req))) {
+    res.status(401).json({ ok: false, error: 'Unauthorized: invalid or missing command token.' });
+    return;
+  }
+  const body = (req.body && typeof req.body === 'object' ? req.body : {}) as { active?: boolean };
+  const targetActive =
+    typeof body.active === 'boolean' ? body.active : !obsReplayBridge.getStatus().streamActive;
+  const result = await obsReplayBridge.setStreamActive(targetActive);
+  res.status(result.ok ? 200 : 502).json(result);
+});
+
+app.post('/api/obs-replay/clear-error', (req: Request, res: Response) => {
+  if (!cs2CommandBridge.isTokenValid(extractCommandToken(req))) {
+    res.status(401).json({ ok: false, error: 'Unauthorized: invalid or missing command token.' });
+    return;
+  }
+  const status = obsReplayBridge.clearError();
+  res.json({ ok: true, status });
+});
+
 app.post('/api/obs-replay/mark', (req: Request, res: Response) => {
   if (!cs2CommandBridge.isTokenValid(extractCommandToken(req))) {
     res.status(401).json({ ok: false, error: 'Unauthorized: invalid or missing command token.' });
