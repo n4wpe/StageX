@@ -195,6 +195,321 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "TeamWorkspace": {
+      "title": "TeamWorkspace",
+      "description": "Shared cloud team workspace enabling optional multi-user broadcast collaboration.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 48,
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "description": "URL-safe unique workspace identifier."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Human-readable team workspace name."
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 240,
+          "description": "Optional workspace notes or event label."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "description": "Immutable Firebase Auth UID of the workspace creator."
+        },
+        "ownerDisplayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Non-PII display name of the workspace owner."
+        },
+        "inviteCode": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "description": "Secret rotatable invite code required to join the workspace."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the workspace was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the workspace was last updated."
+        }
+      },
+      "required": ["workspaceId", "name", "ownerId", "ownerDisplayName", "inviteCode", "createdAt", "updatedAt"]
+    },
+    "WorkspaceMember": {
+      "title": "WorkspaceMember",
+      "description": "Non-PII membership record inside a shared team workspace.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "description": "Firebase Auth UID of the member."
+        },
+        "workspaceId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 48,
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "description": "Parent workspace identifier."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Non-PII display name of the member."
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional member avatar URL."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["owner", "editor", "viewer"],
+          "description": "Role-based access level in the workspace."
+        },
+        "inviteCodeUsed": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "description": "Optional invite code verified during self-join."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the member joined."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the membership was last updated."
+        }
+      },
+      "required": ["uid", "workspaceId", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "WorkspaceInvite": {
+      "title": "WorkspaceInvite",
+      "description": "Lookup document mapping a rotatable secret invite code to a TeamWorkspace.",
+      "type": "object",
+      "properties": {
+        "inviteCode": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "description": "Secret invite code used as the document ID."
+        },
+        "workspaceId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 48,
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "description": "Target workspace identifier."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "workspaceName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Display name shown when resolving the invite code."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when invite was generated."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when invite was last updated."
+        }
+      },
+      "required": ["inviteCode", "workspaceId", "ownerId", "workspaceName", "createdAt", "updatedAt"]
+    },
+    "UserWorkspaceRef": {
+      "title": "UserWorkspaceRef",
+      "description": "Per-user private index referencing workspaces the user owns or joined.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 48,
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "description": "Referenced workspace identifier."
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "description": "Owner UID of this index document."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Cached workspace name for fast listing."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["owner", "editor", "viewer"],
+          "description": "Cached role for display."
+        },
+        "ownerDisplayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Cached workspace owner display name."
+        },
+        "joinedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when reference was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when reference was last refreshed."
+        }
+      },
+      "required": ["workspaceId", "userId", "name", "role", "ownerDisplayName", "joinedAt", "updatedAt"]
+    },
+    "WorkspaceBroadcastState": {
+      "title": "WorkspaceBroadcastState",
+      "description": "Shared StageX broadcast configuration synced among workspace members using native Firestore maps and bounded arrays.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 48,
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "description": "Parent workspace identifier."
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "description": "UID of the member who last pushed state."
+        },
+        "updatedByName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Non-PII display name of the member who last pushed state."
+        },
+        "schemaVersion": {
+          "type": "number",
+          "description": "Snapshot schema version integer."
+        },
+        "activeScene": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Active broadcast scene identifier."
+        },
+        "hudMode": {
+          "type": "string",
+          "enum": ["LIVE", "REPLAY"],
+          "description": "Active HUD layout mode."
+        },
+        "activeFixtureId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Optional active fixture ID."
+        },
+        "tournament": {
+          "type": "object",
+          "description": "Shared tournament metadata map."
+        },
+        "teams": {
+          "type": "array",
+          "description": "Shared team metadata records (bounded <= 64)."
+        },
+        "players": {
+          "type": "array",
+          "description": "Shared player metadata records (bounded <= 320)."
+        },
+        "fixtures": {
+          "type": "array",
+          "description": "Shared match fixture records (bounded <= 128)."
+        },
+        "matchConfig": {
+          "type": "object",
+          "description": "Shared match configuration, scores, and veto steps."
+        },
+        "branding": {
+          "type": "object",
+          "description": "Shared HUD theme colors, fonts, and remote logo URLs (data URLs stripped)."
+        },
+        "overlayFlags": {
+          "type": "object",
+          "description": "Shared overlay visibility flags."
+        },
+        "sceneSettings": {
+          "type": "object",
+          "description": "Shared scene configuration settings."
+        },
+        "fixturesScene": {
+          "type": "object",
+          "description": "Shared fixtures scene layout config."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when state was initialized."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when state was last pushed."
+        }
+      },
+      "required": [
+        "workspaceId",
+        "updatedByUid",
+        "updatedByName",
+        "schemaVersion",
+        "activeScene",
+        "hudMode",
+        "tournament",
+        "teams",
+        "players",
+        "fixtures",
+        "matchConfig",
+        "branding",
+        "overlayFlags",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -209,6 +524,26 @@
     "/rooms/{roomId}/config/{configId}": {
       "schema": "RoomBroadcastConfig",
       "description": "Saved per-room tournament, rosters, match config, and branding hydrated by OBS HUDs and remote casters."
+    },
+    "/workspaces/{workspaceId}": {
+      "schema": "TeamWorkspace",
+      "description": "Shared team workspace metadata readable only by members and owner."
+    },
+    "/workspaces/{workspaceId}/members/{memberId}": {
+      "schema": "WorkspaceMember",
+      "description": "Non-PII workspace membership records enforcing owner/editor/viewer RBAC."
+    },
+    "/workspaces/{workspaceId}/state/{stateId}": {
+      "schema": "WorkspaceBroadcastState",
+      "description": "Shared StageX broadcast configuration doc (stateId == 'current') synced among workspace members."
+    },
+    "/workspaceInvites/{inviteCode}": {
+      "schema": "WorkspaceInvite",
+      "description": "Exact-get-only invite lookup document enabling secure invite-code workspace joining."
+    },
+    "/users/{userId}/workspaces/{workspaceId}": {
+      "schema": "UserWorkspaceRef",
+      "description": "User-private index for listing joined and owned workspaces without cross-tenant queries."
     }
   }
 }

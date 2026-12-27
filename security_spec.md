@@ -23,3 +23,29 @@
 10. **Cross-User Config Tampering**: Update `/rooms/room-1/config/broadcast` as a signed-in user who does not own `/rooms/room-1`.
 11. **Value Poisoning on Config Update**: Update `/rooms/room-1/config/broadcast` setting `hudMode: "HACKED"` or `teams: "not-a-list"` or `teams` with > 64 entries.
 12. **Secret Token Weak/Oversized Value**: Write `/rooms/room-1/secrets/ingest` with `gsiToken: "short"` (< 16 chars) or invalid characters (`"abc;drop"`).
+
+## 3. Team Workspace Invariants & Attack Payloads
+
+### Data Invariants
+1. **Verified Auth & Membership Gate**: Every read/write inside `/workspaces/{workspaceId}` requires `isVerifiedUser()` (`email_verified == true`) and membership verification via `/workspaces/{workspaceId}/members/{request.auth.uid}` or parent `ownerId`.
+2. **Zero-PII Members**: `/workspaces/{workspaceId}/members/{memberId}` stores only `uid`, `workspaceId`, `displayName`, optional `photoURL`, `role`, optional `inviteCodeUsed`, `createdAt`, `updatedAt`. `email` is explicitly forbidden by `hasOnly`.
+3. **Hardened Invite Flow**: `/workspaceInvites/{inviteCode}` forbids `list` (`allow list: if false`) and allows exact `get` only to verified users. Self-joining `/workspaces/{workspaceId}/members/{uid}` requires a valid `inviteCodeUsed` that resolves via `exists()`/`get()` to the same `workspaceId` and strictly forces `role == 'editor'`.
+4. **Immutable Ownership & Timestamps**: `workspaceId`, `ownerId`, `createdAt`, and member `uid` are immutable. Every write enforces `updatedAt == request.time` (`createdAt == request.time` on create).
+5. **No Privilege Escalation or Cross-Tenant Scraping**: Only the workspace `owner` can rotate invite codes, change member roles (`editor` ↔ `viewer`), remove other members, or delete the workspace. `owner` role cannot be forged during self-join or assigned to another member. `/workspaces` `list` is restricted to `ownerId == request.auth.uid`.
+6. **Private Per-User Index**: `/users/{userId}/workspaces/{workspaceId}` is strictly readable/writable only by `request.auth.uid == userId` and requires matching membership role via `getAfter` on creation.
+7. **Bounded State Payloads**: `/workspaces/{workspaceId}/state/current` only allows `stateId == 'current'`, requires `owner` or `editor` role to write, bounds `teams <= 64`, `players <= 320`, `fixtures <= 128`, forbids arbitrary shadow keys, and strips `data:` base64 URLs client-side.
+
+### Team Workspace Attack Payloads (All Must Return PERMISSION_DENIED)
+1. **Unverified Self-Join**: Join `/workspaces/ws-1/members/{uid}` with `email_verified: false`.
+2. **Invite-Code Bypass**: Create `/workspaces/ws-1/members/{uid}` with no `inviteCodeUsed` or a mismatched/expired invite code.
+3. **Self-Promotion to Owner**: Self-join `/workspaces/ws-1/members/{uid}` with `role: "owner"`.
+4. **Editor Role Escalation**: Update own `/workspaces/ws-1/members/{uid}` from `editor` to `owner` (or viewer updating self to `editor`).
+5. **Cross-Workspace State Tampering**: Write `/workspaces/ws-2/state/current` as a member of `ws-1` only.
+6. **Viewer State Write**: Update `/workspaces/ws-1/state/current` as a `viewer`.
+7. **Invite Scraping**: `list` `/workspaceInvites` or `list` `/workspaces` without `ownerId == uid`.
+8. **Member PII Injection**: Write `email: "user@example.com"` into `/workspaces/ws-1/members/{uid}`.
+9. **Spoofed User Index**: Write `/users/{victimUid}/workspaces/ws-1` or create `/users/{myUid}/workspaces/ws-nonmember` with `role: "owner"` when not a member.
+10. **Invite Hijack**: Create `/workspaceInvites/fake-code` pointing to a workspace owned by another user.
+11. **Oversized State Poisoning**: Write `/workspaces/ws-1/state/current` with `teams` > 64 entries, `hudMode: "INVALID"`, or `updatedByUid != request.auth.uid`.
+12. **Non-Current State Doc**: Write `/workspaces/ws-1/state/backup` instead of `/state/current`.
+

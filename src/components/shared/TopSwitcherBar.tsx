@@ -5,6 +5,7 @@ import {
   Check,
   ChevronDown,
   Clapperboard,
+  Cloud,
   Download,
   FolderKanban,
   Globe,
@@ -55,6 +56,7 @@ export type StageXRoute =
   | '/players'
   | '/minimap'
   | '/copilot'
+  | '/workspace'
   | '/settings';
 
 interface TopSwitcherBarProps {
@@ -84,6 +86,7 @@ const SIDEBAR_NAV_TABS: Array<{
     | 'players'
     | 'theme'
     | 'hlae'
+    | 'workspace'
     | 'settings';
   fallbackLabel?: string;
   icon: React.ComponentType<{ className?: string }>;
@@ -99,6 +102,7 @@ const SIDEBAR_NAV_TABS: Array<{
   { route: '/players', group: 'match', navKey: 'players', icon: Users },
   { route: '/theme', group: 'system', navKey: 'theme', icon: Palette },
   { route: '/hlae', group: 'system', navKey: 'hlae', icon: Video },
+  { route: '/workspace', group: 'system', navKey: 'workspace', fallbackLabel: 'Workspace', icon: Cloud },
   { route: '/settings', group: 'system', navKey: 'settings', icon: Settings },
 ];
 

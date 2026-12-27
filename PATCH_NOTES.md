@@ -1,5 +1,17 @@
 # StageX HUD Patch Notes
 
+## 1.1.0
+
+- New Features & Improvements
+  - *Team Workspace & Cloud Sync (`/workspace`)*: Added an optional Google sign-in Team Workspace backed by Firebase Firestore so production crews can create or join shared spaces via rotatable invite codes, manage Owner/Editor/Viewer roles, push/pull tournament setup, rosters, fixtures, branding, and HUD settings, and toggle Live Auto-Sync while keeping local production fully independent without login.
+  - *Vietnamese Font Fallback*: Added Noto Sans fallback support for crisp Vietnamese diacritics across the HUD and interface.
+  - *Automatic CS2 / CS:GO Format Detection*: Removed the manual MR12/MR15 chooser so halftime rules derive automatically from the active game source (`CS2` → MR12, `CS:GO` → MR15).
+  - *Sequential Map Score & Overtime Animations*: Refined map score odometer transitions to fully exit before sliding in the new score, and sequenced the Overtime badge with the Freezetime Impact Player and Economy panels so they never overlap.
+- Bug Fixes
+  - *OBS Browser Source Parity & Persistent Shell Audio*: Batched high-frequency HUD/minimap/bar updates for smoother background OBS performance and kept non-HUD shell audio active across StageX admin pages when no OBS browser source is connected.
+
+---
+
 ## 1.0.5
 
 - New Features & Improvements

@@ -15,6 +15,7 @@ import { SettingsPage, type UnsavedChangesGuard } from './components/admin/Setti
 import { TeamsPage } from './components/admin/TeamsPage';
 import { ThemePage } from './components/admin/ThemePage';
 import { TournamentPage } from './components/admin/TournamentPage';
+import { WorkspacePage } from './components/admin/WorkspacePage';
 import { CasterPage } from './components/caster/CasterPage';
 import { BroadcastMinimap } from './components/hud/BroadcastMinimap';
 import { HudAudioStingerLayer } from './components/hud/HudAudioStingerLayer';
@@ -31,6 +32,7 @@ import {
 import { LanguageProvider, useUiTranslation } from './context/LanguageContext';
 import { StageXProvider, useStageX } from './context/StageXContext';
 import { SmartObserverProvider } from './context/SmartObserverContext';
+import { TeamWorkspaceProvider } from './context/TeamWorkspaceContext';
 import { MobileCopilotPage } from './pages/MobileCopilotPage';
 import { WebVetoPage } from './pages/WebVetoPage';
 import type { BroadcastScene, HudPreviewBackdrop } from './types/stagex';
@@ -62,6 +64,7 @@ function resolveRoute(pathname: string): StageXRoute {
   if (pathname.startsWith('/match')) return '/match';
   if (pathname.startsWith('/teams')) return '/teams';
   if (pathname.startsWith('/players')) return '/players';
+  if (pathname.startsWith('/workspace')) return '/workspace';
   if (pathname.startsWith('/settings')) return '/settings';
   return '/hud';
 }
@@ -355,6 +358,7 @@ function StageXShell() {
         {route === '/match' && <MatchOverlaysTab onNavigate={navigate} />}
         {route === '/teams' && <TeamsPage />}
         {route === '/players' && <PlayersPage />}
+        {route === '/workspace' && <WorkspacePage />}
         {route === '/settings' && (
           <SettingsPage
             onOpenCsVersionModal={() => setCsVersionPromptOpen(true)}
@@ -497,7 +501,9 @@ export default function App() {
             <StageXShell />
           ) : (
             <SmartObserverProvider>
-              <StageXShell />
+              <TeamWorkspaceProvider>
+                <StageXShell />
+              </TeamWorkspaceProvider>
             </SmartObserverProvider>
           )}
         </LanguageProvider>
