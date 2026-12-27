@@ -83,8 +83,6 @@ export function MatchOverlaysTab({ onNavigate }: { onNavigate?: (route: StageXRo
     replayVetoAnimation,
     overlayFlags,
     updateOverlayFlags,
-    audioConfig,
-    updateAudioConfig,
     hydratedTeamA,
     hydratedTeamB,
     webVetoSession,
@@ -605,8 +603,8 @@ pause`;
               );
             })()}
 
-            {/* Series Format + Match Format (MR12 / MR15) + Current Map */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            {/* Series Format + Current Map */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <span className="block text-xs font-medium text-[#475569] mb-1.5">{ui.match.seriesFormatLabel}</span>
                 <div className="grid grid-cols-4 gap-1.5 p-1 bg-[#F8FAFC] border border-slate-200 rounded-lg">
@@ -623,36 +621,6 @@ pause`;
                       }`}
                     >
                       {fmt}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <span className="block text-xs font-medium text-[#475569] mb-1.5">{ui.match.rulesFormatLabel}</span>
-                <div
-                  data-testid="match-format-selector"
-                  className="grid grid-cols-2 gap-1.5 p-1 bg-[#F8FAFC] border border-slate-200 rounded-lg"
-                >
-                  {(
-                    [
-                      { id: 'CS2_MR12', label: ui.match.mr12Label },
-                      { id: 'CSGO_MR15', label: ui.match.mr15Label },
-                    ] as const
-                  ).map((rule) => (
-                    <button
-                      key={rule.id}
-                      type="button"
-                      data-testid={`match-format-${rule.id === 'CS2_MR12' ? 'mr12' : 'mr15'}`}
-                      aria-pressed={audioConfig.halftimeFormat === rule.id}
-                      onClick={() => updateAudioConfig({ halftimeFormat: rule.id })}
-                      className={`py-1.5 px-2 rounded-md text-[11px] font-bold transition-colors whitespace-nowrap ${
-                        audioConfig.halftimeFormat === rule.id
-                          ? 'bg-[#0284C7] text-white'
-                          : 'text-slate-700 hover:text-[#0F172A]'
-                      }`}
-                    >
-                      {rule.label}
                     </button>
                   ))}
                 </div>

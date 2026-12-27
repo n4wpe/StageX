@@ -1120,6 +1120,8 @@ export function shouldMuteHudAudioOutput(params: {
   muteLocalPreview: boolean;
   audioOnly?: boolean;
   obsBrowserClients?: number;
+  overlayClients?: number;
+  allowAllCategoriesWhenNoObs?: boolean;
   activeCategory?: MusicCategoryId | null;
   currentTrack?: Pick<MusicTrack, 'category' | 'id' | 'title' | 'fileName' | 'url'> | null;
   lastAudioCommandCategory?: MusicCategoryId | null;
@@ -1142,6 +1144,12 @@ export function shouldMuteHudAudioOutput(params: {
       params.lastAudioCommandCategory === 'TACTICAL_TIMEOUT' ||
       params.lastAudioCommandCategory === 'START_ROUND' ||
       Boolean(params.currentTrack && isTimeoutMusicTrack(params.currentTrack));
+    if (params.allowAllCategoriesWhenNoObs) {
+      if (isInGameAudioCategory && (params.overlayClients ?? 0) > 0) {
+        return true;
+      }
+      return false;
+    }
     return !isInGameAudioCategory;
   }
   return false;

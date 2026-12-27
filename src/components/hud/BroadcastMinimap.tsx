@@ -331,9 +331,12 @@ export const BroadcastMinimap: React.FC<BroadcastMinimapProps> = ({
   };
   const [animNowMs, setAnimNowMs] = useState<number>(() => virtualClockRef.current.virtualMs);
 
-  const isOverlayMode =
+  const isLowOverheadBroadcast =
     typeof window !== 'undefined' &&
-    new URLSearchParams(window.location.search).get('overlay') === 'true';
+    (() => {
+      const params = new URLSearchParams(window.location.search);
+      return params.get('overlay') === 'true' || params.get('obs') === 'true';
+    })();
 
   useEffect(() => {
     if (usingPreviewUtilitySamples) return;
@@ -500,8 +503,8 @@ export const BroadcastMinimap: React.FC<BroadcastMinimapProps> = ({
     };
 
     tick();
-    return subscribeUnthrottledInterval(tick, isOverlayMode ? 50 : 33);
-  }, [hasActiveAnimation, usingPreviewUtilitySamples, normalizedHud.round.phase, hostTimescale]);
+    return subscribeUnthrottledInterval(tick, isLowOverheadBroadcast ? 50 : 33);
+  }, [hasActiveAnimation, usingPreviewUtilitySamples, normalizedHud.round.phase, hostTimescale, isLowOverheadBroadcast]);
 
   const previewShowcaseFrame = useMemo(
     () =>
@@ -1785,14 +1788,16 @@ export const BroadcastMinimap: React.FC<BroadcastMinimapProps> = ({
                   <feFlood floodColor="#FF2A4B" floodOpacity="1" result="redColor" />
                   <feComposite in="redColor" in2="SourceAlpha" operator="in" />
                 </filter>
-                {/* Gunshot muzzle flash white-gold glow (#FFF3C4) */}
-                <filter id={`${svgInstanceId}-muzzle-glow`} x="-120%" y="-120%" width="340%" height="340%">
-                  <feGaussianBlur stdDeviation="2.8" result="blur" />
-                  <feMerge>
-                    <feMergeNode in="blur" />
-                    <feMergeNode in="SourceGraphic" />
-                  </feMerge>
-                </filter>
+                {/* Gunshot muzzle flash white-gold glow (#FFF3C4) — skip CPU Gaussian blur on OBS/overlay */}
+                {!isLowOverheadBroadcast && (
+                  <filter id={`${svgInstanceId}-muzzle-glow`} x="-120%" y="-120%" width="340%" height="340%">
+                    <feGaussianBlur stdDeviation="2.8" result="blur" />
+                    <feMerge>
+                      <feMergeNode in="blur" />
+                      <feMergeNode in="SourceGraphic" />
+                    </feMerge>
+                  </filter>
+                )}
                 {/* CT directional bullet tracer gradient (white-tinted core -> Electric Cyan #00D2FF -> transparent tip) */}
                 <linearGradient id={`${svgInstanceId}-tracer-ct`} x1="0%" y1="100%" x2="0%" y2="0%">
                   <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.96" />
@@ -2105,7 +2110,10 @@ export const BroadcastMinimap: React.FC<BroadcastMinimapProps> = ({
 
                     {/* Crisp glowing white-gold (#FFF3C4) muzzle flash ring & forward arc (120ms) */}
                     {showMuzzle && (
-                      <g opacity={muzzleOpacity} filter={`url(#${svgInstanceId}-muzzle-glow)`}>
+                      <g
+                        opacity={muzzleOpacity}
+                        filter={isLowOverheadBroadcast ? undefined : `url(#${svgInstanceId}-muzzle-glow)`}
+                      >
                         <circle
                           cx={0}
                           cy={barrelY}

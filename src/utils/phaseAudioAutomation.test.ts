@@ -207,3 +207,128 @@ test('evaluatePhaseAudioTransition triggers built-in timeout01..03 track on tact
   assert.equal(liveEnd.action?.type, 'FADE_OUT_STOP');
   assert.equal(liveEnd.action?.reason, 'TIMEOUT_END');
 });
+
+test('shouldMuteHudAudioOutput allows non-HUD main app shell to play all categories when OBS is offline and yields to OBS/overlay', () => {
+  const timeoutTrack = BUILT_IN_TIMEOUT_TRACKS[0];
+  const waitTrack = {
+    id: 'wait-1',
+    category: 'STREAM_WAIT' as const,
+    title: 'Waiting',
+    fileName: 'wait.mp3',
+    url: '/uploads/wait.mp3',
+  };
+
+  // Non-HUD shell with no OBS and no overlay plays both STREAM_WAIT and TACTICAL_TIMEOUT
+  assert.equal(
+    shouldMuteHudAudioOutput({
+      previewVisualOnly: false,
+      isObsMode: false,
+      muteLocalPreview: false,
+      audioOnly: true,
+      allowAllCategoriesWhenNoObs: true,
+      obsBrowserClients: 0,
+      overlayClients: 0,
+      activeCategory: 'STREAM_WAIT',
+      currentTrack: waitTrack,
+      lastAudioCommandCategory: 'STREAM_WAIT',
+    }),
+    false,
+  );
+  assert.equal(
+    shouldMuteHudAudioOutput({
+      previewVisualOnly: false,
+      isObsMode: false,
+      muteLocalPreview: false,
+      audioOnly: true,
+      allowAllCategoriesWhenNoObs: true,
+      obsBrowserClients: 0,
+      overlayClients: 0,
+      activeCategory: 'TACTICAL_TIMEOUT',
+      currentTrack: timeoutTrack,
+      lastAudioCommandCategory: 'TACTICAL_TIMEOUT',
+    }),
+    false,
+  );
+
+  // Non-HUD shell yields in-game timeout/start-round audio to an active Open Overlay while still playing desk music
+  assert.equal(
+    shouldMuteHudAudioOutput({
+      previewVisualOnly: false,
+      isObsMode: false,
+      muteLocalPreview: false,
+      audioOnly: true,
+      allowAllCategoriesWhenNoObs: true,
+      obsBrowserClients: 0,
+      overlayClients: 1,
+      activeCategory: 'TACTICAL_TIMEOUT',
+      currentTrack: timeoutTrack,
+      lastAudioCommandCategory: 'TACTICAL_TIMEOUT',
+    }),
+    true,
+  );
+  assert.equal(
+    shouldMuteHudAudioOutput({
+      previewVisualOnly: false,
+      isObsMode: false,
+      muteLocalPreview: false,
+      audioOnly: true,
+      allowAllCategoriesWhenNoObs: true,
+      obsBrowserClients: 0,
+      overlayClients: 1,
+      activeCategory: 'STREAM_WAIT',
+      currentTrack: waitTrack,
+      lastAudioCommandCategory: 'STREAM_WAIT',
+    }),
+    false,
+  );
+
+  // Non-HUD shell mutes all categories when OBS Browser Source is connected
+  assert.equal(
+    shouldMuteHudAudioOutput({
+      previewVisualOnly: false,
+      isObsMode: false,
+      muteLocalPreview: false,
+      audioOnly: true,
+      allowAllCategoriesWhenNoObs: true,
+      obsBrowserClients: 1,
+      overlayClients: 0,
+      activeCategory: 'STREAM_WAIT',
+      currentTrack: waitTrack,
+      lastAudioCommandCategory: 'STREAM_WAIT',
+    }),
+    true,
+  );
+  assert.equal(
+    shouldMuteHudAudioOutput({
+      previewVisualOnly: false,
+      isObsMode: false,
+      muteLocalPreview: false,
+      audioOnly: true,
+      allowAllCategoriesWhenNoObs: true,
+      obsBrowserClients: 1,
+      overlayClients: 0,
+      activeCategory: 'TACTICAL_TIMEOUT',
+      currentTrack: timeoutTrack,
+      lastAudioCommandCategory: 'TACTICAL_TIMEOUT',
+    }),
+    true,
+  );
+
+  // Honors muteLocalPreview on non-OBS main shell
+  assert.equal(
+    shouldMuteHudAudioOutput({
+      previewVisualOnly: false,
+      isObsMode: false,
+      muteLocalPreview: true,
+      audioOnly: true,
+      allowAllCategoriesWhenNoObs: true,
+      obsBrowserClients: 0,
+      overlayClients: 0,
+      activeCategory: 'STREAM_WAIT',
+      currentTrack: waitTrack,
+      lastAudioCommandCategory: 'STREAM_WAIT',
+    }),
+    true,
+  );
+});
+

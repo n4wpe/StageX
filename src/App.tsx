@@ -17,6 +17,7 @@ import { ThemePage } from './components/admin/ThemePage';
 import { TournamentPage } from './components/admin/TournamentPage';
 import { CasterPage } from './components/caster/CasterPage';
 import { BroadcastMinimap } from './components/hud/BroadcastMinimap';
+import { HudAudioStingerLayer } from './components/hud/HudAudioStingerLayer';
 import { HudCanvas } from './components/hud/HudCanvas';
 import { CsVersionLaunchModal } from './components/shared/CsVersionLaunchModal';
 import { GlobalHotkeyManager } from './components/shared/GlobalHotkeyManager';
@@ -313,10 +314,15 @@ function StageXShell() {
   // unmount heavy visible pages and embedded live HUD monitors to drop CPU usage near 0%
   // while keeping GSI, OBS HUD, Auto-Director, and global hotkeys fully active.
   const canSuspendInBackground = route !== '/hud' && !isCasterRoute;
+  const shouldMountPersistentShellAudio =
+    !isObsMode && !isOverlayMode && route !== '/hud' && !isCasterRoute;
 
   return (
     <>
       <GlobalHotkeyManager disabled={route === '/hud' || isCasterRoute} />
+      {shouldMountPersistentShellAudio && (
+        <HudAudioStingerLayer audioOnly allowAllCategoriesWhenNoObs />
+      )}
       {canSuspendInBackground && isTraySuspended ? null : (
         <div
           className={`flex min-h-screen w-full ${

@@ -10,7 +10,7 @@
   --stagex-cubic-in: var(--stagex-ease-in);
   --stagex-cubic-out: var(--stagex-ease-out);
   --stagex-cubic-ease: var(--stagex-ease-in-out);
-  --stagex-killfeed-font-stack: 'Calps Sans', 'Source Han Sans SC', 'Noto Sans SC', 'HarmonyOS Sans SC', 'Microsoft YaHei', sans-serif;
+  --stagex-killfeed-font-stack: 'Calps Sans', 'Noto Sans', 'Source Han Sans SC', 'Noto Sans SC', 'HarmonyOS Sans SC', 'Microsoft YaHei', sans-serif;
 }
 
 /* ============================================================================
@@ -259,19 +259,19 @@
 }
 
 @theme {
-  --font-sans: 'Intel Clear', ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --font-display: 'Intel Clear', ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --font-legend: 'Legend', 'Calps Sans', ui-sans-serif, system-ui, sans-serif;
-  --font-calps: 'Calps Sans', 'Legend', ui-sans-serif, system-ui, sans-serif;
-  --font-stratum: 'Stratum 2', ui-sans-serif, system-ui, sans-serif;
-  --font-intel-clear: 'Intel Clear Bold', 'Intel Clear', ui-sans-serif, system-ui, sans-serif;
-  --font-intel-regular: 'Intel Clear Regular', 'Intel Clear', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Intel Clear', 'Noto Sans', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-display: 'Intel Clear', 'Noto Sans', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-legend: 'Legend', 'Calps Sans', 'Noto Sans', ui-sans-serif, system-ui, sans-serif;
+  --font-calps: 'Calps Sans', 'Legend', 'Noto Sans', ui-sans-serif, system-ui, sans-serif;
+  --font-stratum: 'Stratum 2', 'Noto Sans', ui-sans-serif, system-ui, sans-serif;
+  --font-intel-clear: 'Intel Clear Bold', 'Intel Clear', 'Noto Sans', ui-sans-serif, system-ui, sans-serif;
+  --font-intel-regular: 'Intel Clear Regular', 'Intel Clear', 'Noto Sans', ui-sans-serif, system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 }
 
 @layer components {
   .font-legend {
-    font-family: var(--stagex-hud-font-legend, 'Legend', 'Calps Sans', ui-sans-serif, system-ui, sans-serif) !important;
+    font-family: var(--stagex-hud-font-legend, 'Legend', 'Calps Sans', 'Noto Sans', ui-sans-serif, system-ui, sans-serif) !important;
     font-kerning: normal;
     font-feature-settings: "kern" 1;
     display: inline-flex;
@@ -284,7 +284,7 @@
   }
 
   .font-calps {
-    font-family: var(--stagex-hud-font-calps, 'Calps Sans', 'Legend', 'Source Han Sans SC', 'Noto Sans SC', 'HarmonyOS Sans SC', 'Microsoft YaHei', ui-sans-serif, system-ui, sans-serif) !important;
+    font-family: var(--stagex-hud-font-calps, 'Calps Sans', 'Legend', 'Noto Sans', 'Source Han Sans SC', 'Noto Sans SC', 'HarmonyOS Sans SC', 'Microsoft YaHei', ui-sans-serif, system-ui, sans-serif) !important;
     font-kerning: normal;
     font-feature-settings: "kern" 1;
     display: inline-flex;
@@ -307,7 +307,7 @@
   }
 
   .font-stratum {
-    font-family: var(--stagex-hud-font-stratum, 'Stratum 2', ui-sans-serif, system-ui, sans-serif) !important;
+    font-family: var(--stagex-hud-font-stratum, 'Stratum 2', 'Noto Sans', ui-sans-serif, system-ui, sans-serif) !important;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -318,7 +318,7 @@
   }
 
   .font-intel-regular {
-    font-family: var(--stagex-hud-font-intel-regular, 'Intel Clear Regular', 'Intel Clear', ui-sans-serif, system-ui, sans-serif) !important;
+    font-family: var(--stagex-hud-font-intel-regular, 'Intel Clear Regular', 'Intel Clear', 'Noto Sans', ui-sans-serif, system-ui, sans-serif) !important;
     font-weight: 400;
     display: inline-flex;
     align-items: center;
@@ -330,7 +330,7 @@
   }
 
   .font-intel-clear {
-    font-family: var(--stagex-hud-font-intel-bold, 'Intel Clear Bold', ui-sans-serif, system-ui, sans-serif) !important;
+    font-family: var(--stagex-hud-font-intel-bold, 'Intel Clear Bold', 'Noto Sans', ui-sans-serif, system-ui, sans-serif) !important;
     font-weight: 700;
     display: inline-flex;
     align-items: center;
@@ -855,7 +855,7 @@
 }
 
 .stagex-non-hud-scene {
-  font-family: var(--stagex-hud-font-legend, 'Legend', 'Calps Sans', ui-sans-serif, system-ui, sans-serif);
+  font-family: var(--stagex-hud-font-legend, 'Legend', 'Calps Sans', 'Noto Sans', ui-sans-serif, system-ui, sans-serif);
 }
 
 .stagex-non-hud-scene h1,
@@ -865,16 +865,16 @@
 .stagex-non-hud-scene .scene-title,
 .stagex-non-hud-scene .team-code,
 .stagex-non-hud-scene .stage-header {
-  font-family: var(--stagex-hud-font-legend, 'Legend', 'Calps Sans', ui-sans-serif, system-ui, sans-serif);
+  font-family: var(--stagex-hud-font-legend, 'Legend', 'Calps Sans', 'Noto Sans', ui-sans-serif, system-ui, sans-serif);
 }
 
 .stagex-starting-soon-wrapper,
 .stagex-starting-soon-wrapper * {
-  font-family: var(--stagex-hud-font-legend, 'Legend', 'Calps Sans', ui-sans-serif, system-ui, sans-serif);
+  font-family: var(--stagex-hud-font-legend, 'Legend', 'Calps Sans', 'Noto Sans', ui-sans-serif, system-ui, sans-serif);
 }
 
 .stagex-admin-panel {
-  font-family: 'Intel Clear', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  font-family: 'Intel Clear', 'Noto Sans', ui-sans-serif, system-ui, -apple-system, sans-serif;
   background-color: #fafafa;
   color: #0f172a;
 }
@@ -883,7 +883,7 @@
 .stagex-admin-panel h2,
 .stagex-admin-panel h3,
 .stagex-admin-panel .panel-title {
-  font-family: 'Intel Clear', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  font-family: 'Intel Clear', 'Noto Sans', ui-sans-serif, system-ui, -apple-system, sans-serif;
 }
 
 /* Minimalist flat elevation for manager surfaces (strictly scoped to admin panel) */
@@ -1026,11 +1026,11 @@
 
 /* OBS Transparent Broadcast Canvas Enforcement (ESL Legend Global Default Font) */
 .obs-canvas {
-  --font-sans: var(--stagex-hud-font-legend, 'Legend', 'Calps Sans', ui-sans-serif, system-ui, sans-serif);
-  --font-display: var(--stagex-hud-font-legend, 'Legend', 'Calps Sans', ui-sans-serif, system-ui, sans-serif);
+  --font-sans: var(--stagex-hud-font-legend, 'Legend', 'Calps Sans', 'Noto Sans', ui-sans-serif, system-ui, sans-serif);
+  --font-display: var(--stagex-hud-font-legend, 'Legend', 'Calps Sans', 'Noto Sans', ui-sans-serif, system-ui, sans-serif);
   width: 1920px;
   height: 1080px;
-  font-family: var(--stagex-hud-font-legend, 'Legend', 'Calps Sans', ui-sans-serif, system-ui, sans-serif);
+  font-family: var(--stagex-hud-font-legend, 'Legend', 'Calps Sans', 'Noto Sans', ui-sans-serif, system-ui, sans-serif);
   font-kerning: normal;
   font-feature-settings: "kern" 1;
   font-variant-numeric: tabular-nums;
@@ -1251,11 +1251,11 @@
 }
 
 .animate-score-odometer-out {
-  animation: score-odometer-out 480ms var(--stagex-ease-in) forwards;
+  animation: score-odometer-out 320ms var(--stagex-ease-in) forwards;
 }
 
 .animate-score-odometer-in {
-  animation: score-odometer-in 480ms var(--stagex-ease-out) forwards;
+  animation: score-odometer-in 360ms var(--stagex-ease-out) forwards;
 }
 
 .animate-alive-odometer-up-out {
@@ -2453,7 +2453,9 @@ html[data-obs-mode="true"] #root {
 }
 
 [data-overlay-mode="true"] [data-testid="focused-player-utility-row"],
-[data-overlay-mode="true"] .stagex-overlay-no-drop-shadow {
+[data-overlay-mode="true"] .stagex-overlay-no-drop-shadow,
+html[data-obs-mode="true"] [data-testid="focused-player-utility-row"],
+html[data-obs-mode="true"] .stagex-overlay-no-drop-shadow {
   filter: none !important;
 }
 

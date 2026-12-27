@@ -36,6 +36,8 @@ interface HudAudioStingerLayerProps {
   isObsMode?: boolean;
   /** Floating in-game overlay mode: zero visual stingers/videos, plays timeout audio only when no OBS Browser Source is connected. */
   audioOnly?: boolean;
+  /** Persistent main-app shell audio outside /hud: plays all music categories when OBS is disconnected (yielding timeout/start-round audio to an open overlay). */
+  allowAllCategoriesWhenNoObs?: boolean;
 }
 
 function resolveBuiltInTimeoutFallbackUrl(
@@ -63,6 +65,7 @@ export function HudAudioStingerLayer({
   previewVisualOnly = false,
   isObsMode = false,
   audioOnly = false,
+  allowAllCategoriesWhenNoObs = false,
 }: HudAudioStingerLayerProps) {
   const {
     live,
@@ -103,6 +106,8 @@ export function HudAudioStingerLayer({
     muteLocalPreview: Boolean(audioConfig.muteLocalPreview),
     audioOnly,
     obsBrowserClients: clientStats.obsBrowserClients ?? 0,
+    overlayClients: clientStats.overlayClients ?? 0,
+    allowAllCategoriesWhenNoObs,
     activeCategory: audioConfig.activeCategory,
     currentTrack,
     lastAudioCommandCategory: lastAudioCommand?.category ?? null,
@@ -1657,7 +1662,7 @@ export function HudAudioStingerLayer({
         <video
           data-testid="obs-preload-gameon-video"
           src={FACE_OFF_GAMEON_VIDEO_URL}
-          preload="auto"
+          preload="metadata"
           muted
           playsInline
           aria-hidden="true"
@@ -1673,7 +1678,7 @@ export function HudAudioStingerLayer({
             <video
               data-testid="obs-preload-stinger"
               src={preloadStingerUrl}
-              preload="auto"
+              preload="metadata"
               muted
               playsInline
               aria-hidden="true"
@@ -1684,7 +1689,7 @@ export function HudAudioStingerLayer({
             <video
               data-testid="obs-preload-broll"
               src={preloadBrollUrl}
-              preload="auto"
+              preload="metadata"
               muted
               playsInline
               aria-hidden="true"

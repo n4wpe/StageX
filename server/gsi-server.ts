@@ -1189,7 +1189,6 @@ let hasServerAuthoritativeState = db.hasAnyData();
 let lastNetconGameSource: GsiGameSource = 'UNKNOWN';
 let lastEmittedGameSource: GsiGameSource = 'UNKNOWN';
 let lastGameSourceOrigin: 'GSI' | 'NETCON' | 'LAUNCH' | 'CONFIG' = 'GSI';
-let manualHalftimeOverrideGame: GsiGameSource | null = null;
 
 function resolveActiveDetectedGameSource(): GsiGameSource {
   if (cache.lastGameSource === 'CS2' || cache.lastGameSource === 'CSGO_LEGACY') {
@@ -1543,13 +1542,9 @@ function syncGameSourceToBroadcastAndRuleset(
     io.emit('stagex:game_source', buildGameSourceSyncPayload(origin, effective));
   }
 
-  if (manualHalftimeOverrideGame !== null && manualHalftimeOverrideGame !== effective) {
-    manualHalftimeOverrideGame = null;
-  }
-
   const desiredFormat = effective === 'CSGO_LEGACY' ? 'CSGO_MR15' : 'CS2_MR12';
   const currentFormat = authoritativeState.audioConfig?.halftimeFormat ?? 'CS2_MR12';
-  if (manualHalftimeOverrideGame !== effective && currentFormat !== desiredFormat) {
+  if (currentFormat !== desiredFormat) {
     authoritativeState = db.syncState({
       ...authoritativeState,
       audioConfig: {
@@ -2522,18 +2517,6 @@ function persistAndBroadcastSnapshot(
     players: mergeGsiStatsIntoPlayers(sanitizedSnapshot.players, currentStatsPatch),
   };
   const prevTeamASide = authoritativeState.matchConfig?.teamASide === 'T' ? 'T' : 'CT';
-  const prevHalftimeFormat = authoritativeState.audioConfig?.halftimeFormat;
-  if (
-    hasServerAuthoritativeState &&
-    resolvedAudioConfig.halftimeFormat &&
-    prevHalftimeFormat &&
-    resolvedAudioConfig.halftimeFormat !== prevHalftimeFormat
-  ) {
-    const activeGame = resolveActiveDetectedGameSource();
-    if (activeGame === 'CS2' || activeGame === 'CSGO_LEGACY') {
-      manualHalftimeOverrideGame = activeGame;
-    }
-  }
   const saved = db.syncState(mergedSnapshot);
   authoritativeState = saved;
   hasServerAuthoritativeState = true;
@@ -3136,7 +3119,6 @@ app.post('/api/profiles/:id/activate', (req: Request, res: Response) => {
     }
 
     db.setActiveProfileId(targetId);
-    manualHalftimeOverrideGame = null;
     authoritativeMatchHistory = target.matchHistory
       ? sanitizeMatchHistoryDatabase(target.matchHistory)
       : createEmptyMatchHistoryDatabase();
@@ -3855,7 +3837,6 @@ app.post('/api/reset', (_req: Request, res: Response) => {
     cache.lastGameSource = 'UNKNOWN';
     lastNetconGameSource = 'UNKNOWN';
     lastEmittedGameSource = 'UNKNOWN';
-    manualHalftimeOverrideGame = null;
     cache.debugLogs = [];
     cache.previousRoundKills.clear();
     cache.previousAliveState.clear();

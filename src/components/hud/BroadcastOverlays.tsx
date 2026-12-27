@@ -12,10 +12,13 @@ import {
   formatEquipValueUsd,
   formatLossBonusUsd,
   FREEZETIME_IMPACT_DURATION_MS,
+  FREEZETIME_SUBPANEL_EXIT_MS,
   isScoreboardMatchPausedState,
   normalizeMapKey,
+  OVERTIME_PANEL_SLIDE_MS,
   resolveFreezetimeSubPanelPhase,
   resolveMapScreenshot,
+  resolveScoreboardOvertimeInfo,
 } from '../../utils/stagexLogic';
 import { computeDualTeamTimeoutEconomy } from '../../utils/tacticalTimeoutLogic';
 import {
@@ -483,11 +486,41 @@ export const BroadcastOverlays: React.FC<BroadcastOverlaysProps> = ({
       !isMatchPausedOrRoundOver;
   const hasImpactPlayerData = isFreezetime && displayRound >= 2 && Boolean(impactPlayer);
 
+  const regulationMaxRounds = screenshotGameVersion === 'CSGO_LEGACY' ? 30 : 24;
+  const isOvertimePeriod = resolveScoreboardOvertimeInfo({
+    displayRound,
+    regulationMaxRounds,
+    leftScore: normalizedHud.teamA.roundScore,
+    rightScore: normalizedHud.teamB.roundScore,
+    roundPhase: live.round.phase,
+    mapPhase: live.map.phase,
+  }).isOvertime;
+
+  // During Overtime freezetime, wait until the OT badge fully slides out before revealing Impact Player or Economy
+  const [otExitCleared, setOtExitCleared] = useState<boolean>(!isOvertimePeriod);
+  useEffect(() => {
+    if (!isOvertimePeriod) {
+      setOtExitCleared(true);
+      return undefined;
+    }
+    if (!isFreezetimeOrWarmup || isTimeoutActive) {
+      setOtExitCleared(false);
+      return undefined;
+    }
+    setOtExitCleared(false);
+    return scheduleUnthrottledTimeout(() => {
+      setOtExitCleared(true);
+    }, OVERTIME_PANEL_SLIDE_MS);
+  }, [isOvertimePeriod, isFreezetimeOrWarmup, isTimeoutActive, displayRound]);
+
+  const isWaitingForOtExit =
+    isOvertimePeriod && isFreezetimeOrWarmup && !isTimeoutActive && !otExitCleared;
+
   // Track 5.0-second Phase 1 (IMPACT PLAYER) -> Phase 2 (Equip. Value / Loss Bonus) handoff
   const [freezetimePastFiveSec, setFreezetimePastFiveSec] = useState(false);
 
   useEffect(() => {
-    if (!isFreezetimeOrWarmup || isTimeoutActive) {
+    if (!isFreezetimeOrWarmup || isTimeoutActive || isWaitingForOtExit) {
       setFreezetimePastFiveSec(false);
       return undefined;
     }
@@ -501,7 +534,7 @@ export const BroadcastOverlays: React.FC<BroadcastOverlaysProps> = ({
     return scheduleUnthrottledTimeout(() => {
       setFreezetimePastFiveSec(true);
     }, FREEZETIME_IMPACT_DURATION_MS);
-  }, [isFreezetimeOrWarmup, isTimeoutActive, hasImpactPlayerData, displayRound]);
+  }, [isFreezetimeOrWarmup, isTimeoutActive, isWaitingForOtExit, hasImpactPlayerData, displayRound]);
 
   const freezetimeSubPanel = resolveFreezetimeSubPanelPhase({
     isFreezetime: isFreezetimeOrWarmup,
@@ -513,11 +546,13 @@ export const BroadcastOverlays: React.FC<BroadcastOverlaysProps> = ({
   });
 
   const showImpactPlayerCard =
-    !standardHudHidden && freezetimeSubPanel.activePanel === 'IMPACT_PLAYER';
+    !standardHudHidden && !isWaitingForOtExit && freezetimeSubPanel.activePanel === 'IMPACT_PLAYER';
   const showFreezetimeEconomyPanel =
-    !standardHudHidden && freezetimeSubPanel.activePanel === 'ECONOMY';
+    !standardHudHidden && !isWaitingForOtExit && freezetimeSubPanel.activePanel === 'ECONOMY';
   const subPanelTransitionDurationMs =
-    freezetimeSubPanel.isRoundStartFlyOut || isMatchPausedOrRoundOver ? 450 : 750;
+    freezetimeSubPanel.isRoundStartFlyOut || isMatchPausedOrRoundOver
+      ? FREEZETIME_SUBPANEL_EXIT_MS
+      : 750;
 
   const economyMoneyColor =
     hudTheme.moneyColor === DEFAULT_HUD_THEME_CONFIG.moneyColor

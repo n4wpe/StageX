@@ -2437,25 +2437,23 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
       // Hidden/unfocused Director windows still advance liveRef/tracker/ledger synchronously on every packet
       // above, but only force immediate React UI commits on structural phase/score/bomb transitions so CS2
       // gunfights never cause 30Hz background re-render storms while StageX is behind CS2/OBS or in tray.
-      // Transparent software-rendered overlay mode also batches spray-damage HP ticks at 66ms (~15Hz) while
-      // keeping kills, focus switches, and structural phase/score/bomb transitions instant.
-      const shouldFlushImmediately = isOverlayMode
+      // Transparent overlay and OBS Browser Source modes batch spray-damage HP ticks at 66ms (~15Hz) while
+      // keeping kills, focus switches, and structural phase/score/bomb transitions instant so OBS never lags
+      // behind CS2 on single-PC setups.
+      const isLowOverheadBroadcast = isOverlayMode || isObsMode;
+      const shouldFlushImmediately = isLowOverheadBroadcast
         ? isStructuralTransition || isKillOrFocusTick
-        : isHudOrObs
-          ? isStructuralTransition || isCombatOrFocusTick
-          : isHiddenDirector || isUnfocusedDirector
-            ? isStructuralTransition
-            : isStructuralTransition || isCombatOrFocusTick;
+        : isHiddenDirector || isUnfocusedDirector
+          ? isStructuralTransition
+          : isStructuralTransition || isCombatOrFocusTick;
 
       const minCommitIntervalMs = isHiddenDirector
         ? 1500
         : isUnfocusedDirector
           ? 500
-          : isOverlayMode
+          : isLowOverheadBroadcast
             ? 66
-            : isHudOrObs
-              ? 33
-              : 16;
+            : 16;
       const nowPerf = typeof performance !== 'undefined' ? performance.now() : Date.now();
       const elapsedMs = nowPerf - lastGsiCommitPerfMs;
 
@@ -2622,7 +2620,7 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
         // Flush secondary commits together with the throttled telemetry batch (never trigger extra
         // unthrottled React context renders between overlay throttle ticks).
         if ((pendingWinStreaksCommit || pendingPlayerStatsPatchCommit) && !hasPendingGsiCommit) {
-          if (!isOverlayMode) {
+          if (!isOverlayMode && !isObsMode) {
             flushPendingGsiCommit();
           } else if (!pendingGsiFlushCancel) {
             const nowPerf = typeof performance !== 'undefined' ? performance.now() : Date.now();
@@ -7428,6 +7426,21 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
 
   const showCs2Ui = preferredCsVersion !== 'CSGO_LEGACY';
   const showCsgoUi = preferredCsVersion !== 'CS2';
+
+  useEffect(() => {
+    const resolvedGame =
+      live.gameSource === 'CSGO_LEGACY' || live.gameSource === 'CS2'
+        ? live.gameSource
+        : preferredCsVersion === 'CSGO_LEGACY' || preferredCsVersion === 'CS2'
+        ? preferredCsVersion
+        : null;
+    if (!resolvedGame) return;
+    const expectedFormat =
+      resolvedGame === 'CSGO_LEGACY' ? 'CSGO_MR15' : 'CS2_MR12';
+    if (audioConfig.halftimeFormat !== expectedFormat) {
+      updateAudioConfig({ halftimeFormat: expectedFormat });
+    }
+  }, [live.gameSource, preferredCsVersion, audioConfig.halftimeFormat, updateAudioConfig]);
 
   const screenshotGameVersion = useMemo(
     () =>

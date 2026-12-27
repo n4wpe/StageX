@@ -514,8 +514,6 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
     killfeedStatus,
     triggerTestKillfeed,
     clearKillfeed,
-    showCs2Ui,
-    showCsgoUi,
     sharedPreferences,
   } = useStageX();
   const swapSidesHotkeyLabel =
@@ -1804,32 +1802,15 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-slate-200">
-            <div className="flex items-center gap-1.5 bg-[#F8FAFC] border border-slate-200 rounded-[10px] p-1">
-              <span className="px-2 text-[11px] font-semibold text-[#475569] uppercase">
+            <div className="flex items-center gap-2 bg-[#F8FAFC] border border-slate-200 rounded-[10px] px-2.5 py-1.5">
+              <span className="text-[11px] font-semibold text-[#475569] uppercase">
                 {tr('Auto Halftime Swap:', '自动半场换边：')}
               </span>
-              {(
-                [
-                  { id: 'CS2_MR12', label: 'CS2 MR12', visible: showCs2Ui },
-                  { id: 'CSGO_MR15', label: 'CS:GO MR15', visible: showCsgoUi },
-                ] as const
-              )
-                .filter((fmt) => fmt.visible)
-                .map((fmt) => (
-                <button
-                  key={fmt.id}
-                  type="button"
-                  data-testid={`director-halftime-${fmt.id.toLowerCase()}`}
-                  onClick={() => updateAudioConfig({ halftimeFormat: fmt.id })}
-                  className={`px-2.5 py-1 rounded-[8px] text-[11px] font-bold transition-colors cursor-pointer ${
-                    audioConfig.halftimeFormat === fmt.id
-                      ? 'bg-[#0284C7] text-white'
-                      : 'text-slate-600 hover:text-[#0F172A]'
-                  }`}
-                >
-                  {fmt.label}
-                </button>
-              ))}
+              <span className="text-[11px] font-bold text-[#0284C7]">
+                {audioConfig.halftimeFormat === 'CSGO_MR15'
+                  ? tr('CS:GO MR15 (After R15)', 'CS:GO MR15（第 15 回合后）')
+                  : tr('CS2 MR12 (After R12)', 'CS2 MR12（第 12 回合后）')}
+              </span>
             </div>
 
             <button
@@ -3358,7 +3339,7 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
               />
             </label>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-200">
+            <div className="grid grid-cols-1 gap-3 pt-2 border-t border-slate-200">
               <div>
                 <label
                   htmlFor="pistol-stinger-mode"
@@ -3381,29 +3362,6 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                 >
                   <option value="CUSTOM_STINGER">{tr('Uploaded Custom Stinger (Exact Lead-In)', '自定义上传转场（精确提前触发）')}</option>
                   <option value="COUNTDOWN_SHOWTIME">{tr('Countdown Showtime Video (Custom File)', '倒计时开场视频（自定义文件）')}</option>
-                </select>
-              </div>
-
-              <div>
-                <label
-                  htmlFor="pistol-halftime-format"
-                  className="block text-[11px] font-medium text-[#475569] mb-1"
-                >
-                  {tr('Match Halftime Rule', '半场赛制规则')}
-                </label>
-                <select
-                  id="pistol-halftime-format"
-                  data-testid="select-pistol-halftime-format"
-                  value={audioConfig.halftimeFormat}
-                  onChange={(e) =>
-                    updateAudioConfig({
-                      halftimeFormat: e.target.value as 'CS2_MR12' | 'CSGO_MR15',
-                    })
-                  }
-                  className="w-full px-3 py-2 bg-white shadow-sm border border-slate-300 rounded-lg text-xs font-semibold text-[#0F172A] focus:outline-none focus:border-[#0284C7]"
-                >
-                  {showCs2Ui && <option value="CS2_MR12">{tr('CS2 MR12 (Round 1 & Round 13)', 'CS2 MR12（第 1 与第 13 回合）')}</option>}
-                  {showCsgoUi && <option value="CSGO_MR15">{tr('CS:GO MR15 (Round 1 & Round 16)', 'CS:GO MR15（第 1 与第 16 回合）')}</option>}
                 </select>
               </div>
             </div>

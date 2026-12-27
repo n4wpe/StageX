@@ -8300,6 +8300,9 @@ export interface ScoreboardOvertimeInfo {
   otRoundInSet: number;
 }
 
+export const OVERTIME_PANEL_SLIDE_MS = 380;
+export const FREEZETIME_SUBPANEL_EXIT_MS = 450;
+
 /**
  * Computes Counter-Strike overtime period metadata for the Top Scoreboard Overtime bar:
  * - Supports standard MR3 overtime (6 rounds per OT set, must win 4/6 -> +3 target per OT period).

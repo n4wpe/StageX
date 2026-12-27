@@ -258,21 +258,25 @@ export const ChromaKeyVideoCanvas: React.FC<ChromaKeyVideoCanvasProps> = ({
       }
     };
 
-    const isOverlayMode =
+    const isLowOverheadBroadcast =
       (typeof document !== 'undefined' &&
-        document.documentElement.dataset.overlayMode === 'true') ||
+        (document.documentElement.dataset.overlayMode === 'true' ||
+          document.documentElement.dataset.obsMode === 'true')) ||
       (typeof window !== 'undefined' &&
-        new URLSearchParams(window.location.search).get('overlay') === 'true');
+        (() => {
+          const params = new URLSearchParams(window.location.search);
+          return params.get('overlay') === 'true' || params.get('obs') === 'true';
+        })());
     const isSoftwareFallback = !webgl && Boolean(ctx2d);
     const minFrameIntervalMs =
-      isSoftwareFallback && isOverlayMode ? 66 : isSoftwareFallback ? 42 : isOverlayMode ? 33 : 0;
+      isSoftwareFallback && isLowOverheadBroadcast ? 66 : isSoftwareFallback ? 42 : isLowOverheadBroadcast ? 33 : 0;
 
     const ensureFallbackPump = () => {
       if (cancelFallbackPump || disposed || video.paused || video.ended) return;
       const pumpIntervalMs =
-        isSoftwareFallback && isOverlayMode ? 66 : isSoftwareFallback ? 42 : isOverlayMode ? 33 : 16;
+        isSoftwareFallback && isLowOverheadBroadcast ? 66 : isSoftwareFallback ? 42 : isLowOverheadBroadcast ? 33 : 16;
       const pumpThresholdMs =
-        isSoftwareFallback && isOverlayMode ? 64 : isSoftwareFallback ? 40 : isOverlayMode ? 32 : 28;
+        isSoftwareFallback && isLowOverheadBroadcast ? 64 : isSoftwareFallback ? 40 : isLowOverheadBroadcast ? 32 : 28;
       cancelFallbackPump = subscribeUnthrottledInterval(() => {
         if (disposed || video.paused || video.ended) {
           if (cancelFallbackPump) {
@@ -316,19 +320,19 @@ export const ChromaKeyVideoCanvas: React.FC<ChromaKeyVideoCanvasProps> = ({
       lastRenderedAtMs = nowPerf;
       if (video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) {
         const maxW =
-          isSoftwareFallback && isOverlayMode
+          isSoftwareFallback && isLowOverheadBroadcast
             ? Math.min(width, 160)
             : isSoftwareFallback
             ? Math.min(width, 320)
-            : isOverlayMode
+            : isLowOverheadBroadcast
             ? Math.min(width, 640)
             : width;
         const maxH =
-          isSoftwareFallback && isOverlayMode
+          isSoftwareFallback && isLowOverheadBroadcast
             ? Math.min(height, 90)
             : isSoftwareFallback
             ? Math.min(height, 180)
-            : isOverlayMode
+            : isLowOverheadBroadcast
             ? Math.min(height, 360)
             : height;
         const targetW = Math.max(1, Math.min(maxW, video.videoWidth || maxW));

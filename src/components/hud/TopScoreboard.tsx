@@ -14,6 +14,7 @@ import {
   isRoundClockWarningActive,
   isScoreboardMatchPausedState,
   FREEZETIME_OPENING_WING_DELAY_MS,
+  FREEZETIME_SUBPANEL_EXIT_MS,
   LIVE_OPENING_WING_HOLD_MS,
   MATCH_POINT_CHAMPIONSHIP_DELAY_MS,
   MATCH_POINT_STANDARD_DELAY_MS,
@@ -21,6 +22,7 @@ import {
   MATCH_WIN_ROUND_HOLD_MS,
   type MatchEndWinnerBannerResult,
   normalizeHexColor,
+  OVERTIME_PANEL_SLIDE_MS,
   type OnFireStreakState,
   resolveHighContrastTextColor,
   resolveMatchEndWinnerBanner,
@@ -99,7 +101,8 @@ import {
 
 // TODO: Insert Mockplus SVG/CSS layout here - Top Scoreboard with Center Tournament Emblem Eyebrow, Solid Accent Crest Tiles, Vertical Flanking Map-Win Pips, Directional Planting/Defusing Wings, and Split Bomb-vs-Defuse Bars
 
-const SCORE_ODOMETER_DURATION_MS = 480;
+const SCORE_ODOMETER_EXIT_MS = 320;
+const SCORE_ODOMETER_ENTER_MS = 360;
 const SCOREBOARD_WING_EXPAND_DURATION_MS = 520;
 
 const ZERO_METRIC_TRIM_STYLE: React.CSSProperties = {
@@ -624,10 +627,12 @@ const ScoreOdometerDigit: React.FC<ScoreOdometerDigitProps> = ({ score, color, t
   const [rollState, setRollState] = useState<{
     outgoing: number | null;
     incoming: number;
+    phase: 'idle' | 'exiting' | 'entering';
     nonce: number;
   }>({
     outgoing: null,
     incoming: score,
+    phase: 'idle',
     nonce: 0,
   });
 
@@ -641,19 +646,32 @@ const ScoreOdometerDigit: React.FC<ScoreOdometerDigitProps> = ({ score, color, t
     }
 
     if (score > prev) {
-      setRollState((cur) => ({
+      const nextNonce = Date.now();
+      // Phase 1: slide the previous map score completely out first
+      setRollState({
         outgoing: prev,
         incoming: score,
-        nonce: cur.nonce + 1,
-      }));
+        phase: 'exiting',
+        nonce: nextNonce,
+      });
       cancelTimerRef.current = scheduleUnthrottledTimeout(() => {
-        setRollState((cur) => ({ ...cur, outgoing: null }));
-        cancelTimerRef.current = null;
-      }, SCORE_ODOMETER_DURATION_MS + 40);
+        // Phase 2: only after the old score has fully exited, slide the new score in
+        setRollState({
+          outgoing: null,
+          incoming: score,
+          phase: 'entering',
+          nonce: nextNonce,
+        });
+        cancelTimerRef.current = scheduleUnthrottledTimeout(() => {
+          setRollState((cur) => ({ ...cur, phase: 'idle' }));
+          cancelTimerRef.current = null;
+        }, SCORE_ODOMETER_ENTER_MS + 40);
+      }, SCORE_ODOMETER_EXIT_MS);
     } else {
       setRollState((cur) => ({
         outgoing: null,
         incoming: score,
+        phase: 'idle',
         nonce: cur.nonce,
       }));
     }
@@ -669,15 +687,16 @@ const ScoreOdometerDigit: React.FC<ScoreOdometerDigitProps> = ({ score, color, t
     };
   }, []);
 
-  const isRolling = rollState.outgoing !== null;
+  const isRolling = rollState.phase !== 'idle';
 
   return (
     <div
       data-testid={`${testId}-odometer`}
       data-rolling={String(isRolling)}
+      data-phase={rollState.phase}
       className="relative h-full w-full overflow-hidden"
     >
-      {isRolling && (
+      {rollState.phase === 'exiting' && rollState.outgoing !== null ? (
         <span
           key={`out-${rollState.nonce}`}
           data-testid={`${testId}-outgoing`}
@@ -687,17 +706,18 @@ const ScoreOdometerDigit: React.FC<ScoreOdometerDigitProps> = ({ score, color, t
         >
           <span className="optical-legend">{rollState.outgoing}</span>
         </span>
+      ) : (
+        <span
+          key={rollState.phase === 'entering' ? `in-${rollState.nonce}` : 'rest'}
+          data-testid={testId}
+          style={{ color }}
+          className={`${
+            rollState.phase === 'entering' ? 'animate-score-odometer-in' : ''
+          } absolute inset-0 flex items-center justify-center font-legend scorebug-cap-58 font-normal tracking-normal tabular-nums`}
+        >
+          <span className="optical-legend">{rollState.incoming}</span>
+        </span>
       )}
-      <span
-        key={isRolling ? `in-${rollState.nonce}` : 'rest'}
-        data-testid={testId}
-        style={{ color }}
-        className={`${
-          isRolling ? 'animate-score-odometer-in' : ''
-        } absolute inset-0 flex items-center justify-center font-legend scorebug-cap-58 font-normal tracking-normal tabular-nums`}
-      >
-        <span className="optical-legend">{rollState.incoming}</span>
-      </span>
     </div>
   );
 };
@@ -1126,6 +1146,7 @@ export const TopScoreboard: React.FC<TopScoreboardProps> = ({
     tournament,
     fixtures,
     normalizedHud,
+    preferredCsVersion,
   } = useStageX();
   const { standardHudHidden, standardHudReturnDelayMs } = useTimeoutHudChoreography();
   const gsiTimeoutSide = resolveGsiTimeoutSide(
@@ -1188,8 +1209,21 @@ export const TopScoreboard: React.FC<TopScoreboardProps> = ({
   const leftFire = getOnFireStreakTier(leftTeam.winStreak);
   const rightFire = getOnFireStreakTier(rightTeam.winStreak);
 
-  const isRegulationMr15 = audioConfig.halftimeFormat === 'CSGO_MR15';
+  const effectiveHalftimeFormat =
+    live.gameSource === 'CSGO_LEGACY'
+      ? 'CSGO_MR15'
+      : live.gameSource === 'CS2'
+      ? 'CS2_MR12'
+      : preferredCsVersion === 'CSGO_LEGACY'
+      ? 'CSGO_MR15'
+      : preferredCsVersion === 'CS2'
+      ? 'CS2_MR12'
+      : audioConfig.halftimeFormat;
+  const isRegulationMr15 = effectiveHalftimeFormat === 'CSGO_MR15';
   const regulationMaxRounds = isRegulationMr15 ? 30 : 24;
+  const isOverlayMode =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('overlay') === 'true';
 
   const hostTimescale = clampHostTimescale(live.round.hostTimescale, 1);
 
@@ -1533,7 +1567,7 @@ export const TopScoreboard: React.FC<TopScoreboardProps> = ({
       }
     };
     syncBarDom();
-    return subscribeUnthrottledInterval(syncBarDom, 33);
+    return subscribeUnthrottledInterval(syncBarDom, 50);
   }, [isPlanted, isDefusing]);
 
   const isFreezetime = live.round.phase === 'freezetime';
@@ -1799,7 +1833,7 @@ export const TopScoreboard: React.FC<TopScoreboardProps> = ({
     winReason: live.round.winReason,
     leftTeam,
     rightTeam,
-    halftimeFormat: audioConfig.halftimeFormat,
+    halftimeFormat: effectiveHalftimeFormat,
   });
 
   const currentTestNonce = overlayFlags.testMatchWinBannerNonce ?? 0;
@@ -2047,7 +2081,7 @@ export const TopScoreboard: React.FC<TopScoreboardProps> = ({
     opponentScore: rightTeam.roundScore,
     teamSeriesScore: leftTeam.seriesScore,
     seriesFormat: matchConfig.seriesFormat,
-    halftimeFormat: audioConfig.halftimeFormat,
+    halftimeFormat: effectiveHalftimeFormat,
     stageStrings,
   });
 
@@ -2056,7 +2090,7 @@ export const TopScoreboard: React.FC<TopScoreboardProps> = ({
     opponentScore: leftTeam.roundScore,
     teamSeriesScore: rightTeam.seriesScore,
     seriesFormat: matchConfig.seriesFormat,
-    halftimeFormat: audioConfig.halftimeFormat,
+    halftimeFormat: effectiveHalftimeFormat,
     stageStrings,
   });
 
@@ -2223,6 +2257,35 @@ export const TopScoreboard: React.FC<TopScoreboardProps> = ({
     !isActivelyDefusing &&
     !isMatchEndActive;
 
+  const shouldShowOvertimeBar =
+    overtimeInfo.isOvertime &&
+    !isFreezetime &&
+    !isBombPlantedLive &&
+    !isActivelyDefusing &&
+    !isTimeoutTimerBarVisible;
+  const [otBarVisible, setOtBarVisible] = useState<boolean>(shouldShowOvertimeBar);
+  const prevIsFreezetimeForOtRef = useRef<boolean>(isFreezetime);
+
+  useEffect(() => {
+    const justLeftFreezetime = prevIsFreezetimeForOtRef.current && !isFreezetime;
+    prevIsFreezetimeForOtRef.current = isFreezetime;
+
+    if (!shouldShowOvertimeBar) {
+      setOtBarVisible(false);
+      return undefined;
+    }
+
+    if (justLeftFreezetime) {
+      // Wait until the Economy / Impact Player sub-panel finishes sliding out before bringing the OT panel back
+      return scheduleUnthrottledTimeout(() => {
+        setOtBarVisible(true);
+      }, FREEZETIME_SUBPANEL_EXIT_MS);
+    }
+
+    setOtBarVisible(true);
+    return undefined;
+  }, [shouldShowOvertimeBar, isFreezetime]);
+
   const activeTimeoutTeamSide: TeamSide | null =
     activeTimeoutCallingSide === 'CT' || activeTimeoutCallingSide === 'T'
       ? activeTimeoutCallingSide
@@ -2341,7 +2404,7 @@ export const TopScoreboard: React.FC<TopScoreboardProps> = ({
       timeoutFillRef.current.style.transform = `scaleX(${Math.max(0, Math.min(1, pct / 100))})`;
     };
     syncTimeoutBarDom();
-    return subscribeUnthrottledInterval(syncTimeoutBarDom, 33);
+    return subscribeUnthrottledInterval(syncTimeoutBarDom, 50);
   }, [isTimeoutTimerBarVisible, computeTimeoutBarPct]);
 
   const rawSite = (normalizedHud.c4.site || '').trim().toUpperCase();
@@ -3107,49 +3170,63 @@ export const TopScoreboard: React.FC<TopScoreboardProps> = ({
           );
         })()}
 
-        {/* OVERTIME BAR — centered directly beneath the round timer box at exact 110 x 34px with 2px top margin */}
-        {overtimeInfo.isOvertime && !isBombPlantedLive && !isActivelyDefusing && !isTimeoutTimerBarVisible && (
+        {/* OVERTIME BAR — clipped slide wrapper centered directly beneath the round timer box (slides out before freezetime sub-panels enter, slides back in after they exit) */}
+        {overtimeInfo.isOvertime && (
           <div
-            data-testid="scorebug-overtime-bar"
-            data-overtime-number={String(overtimeInfo.overtimeNumber)}
-            data-overtime-threshold={String(overtimeInfo.winThreshold)}
             style={{
               width: '110px',
-              height: '34px',
-              boxSizing: 'border-box',
+              height: '38px',
               top: '100%',
               left: '50%',
               transform: 'translateX(-50%)',
-              marginTop: '2px',
-              paddingTop: 0,
-              paddingBottom: 0,
-              paddingLeft: '4px',
-              paddingRight: '4px',
-              rowGap: '1px',
-              border: 'none',
-              boxShadow: 'none',
+              marginTop: isOverlayMode ? '52px' : '2px',
             }}
-            className="pointer-events-none absolute z-20 flex flex-col items-center justify-center overflow-hidden rounded-[5px] border-0 text-center shadow-none"
+            className="pointer-events-none absolute z-20 overflow-hidden"
           >
             <div
-              aria-hidden="true"
-              style={{ backgroundColor: scoreboardCellBgColor, opacity: scoreboardOpacity }}
-              className="pointer-events-none absolute inset-0 z-0"
-            />
-            <span
-              data-testid="scorebug-overtime-number"
-              style={{ lineHeight: 1.15, overflow: 'visible' }}
-              className="relative z-10 whitespace-nowrap font-calps text-[13px] font-semibold tracking-[0.01em] text-[#FFFFFF] tabular-nums"
+              data-testid="scorebug-overtime-bar"
+              data-visible={String(otBarVisible)}
+              data-overtime-number={String(overtimeInfo.overtimeNumber)}
+              data-overtime-threshold={String(overtimeInfo.winThreshold)}
+              style={{
+                width: '110px',
+                height: '34px',
+                boxSizing: 'border-box',
+                paddingTop: 0,
+                paddingBottom: 0,
+                paddingLeft: '4px',
+                paddingRight: '4px',
+                rowGap: '1px',
+                border: 'none',
+                boxShadow: 'none',
+                opacity: otBarVisible ? 1 : 0,
+                transform: otBarVisible ? 'translate3d(0, 0px, 0)' : 'translate3d(0, -115%, 0)',
+                transitionProperty: 'transform, opacity',
+                transitionDuration: `${OVERTIME_PANEL_SLIDE_MS}ms`,
+                transitionTimingFunction: otBarVisible ? HUD_CUBIC_OUT : HUD_CUBIC_IN,
+              }}
+              className="relative flex flex-col items-center justify-center overflow-hidden rounded-[5px] border-0 text-center shadow-none"
             >
-              {format(hud.scoreboard.overtimeNumber, { num: overtimeInfo.overtimeNumber })}
-            </span>
-            <span
-              data-testid="scorebug-overtime-threshold"
-              style={{ lineHeight: 1.15, overflow: 'visible' }}
-              className="relative z-10 whitespace-nowrap font-calps text-[13px] font-semibold tracking-[0.01em] text-[#FFFFFF] tabular-nums"
-            >
-              {format(hud.scoreboard.firstTo, { score: overtimeInfo.winThreshold })}
-            </span>
+              <div
+                aria-hidden="true"
+                style={{ backgroundColor: scoreboardCellBgColor, opacity: scoreboardOpacity }}
+                className="pointer-events-none absolute inset-0 z-0"
+              />
+              <span
+                data-testid="scorebug-overtime-number"
+                style={{ lineHeight: 1.15, overflow: 'visible' }}
+                className="relative z-10 whitespace-nowrap font-calps text-[13px] font-semibold tracking-[0.01em] text-[#FFFFFF] tabular-nums"
+              >
+                {format(hud.scoreboard.overtimeNumber, { num: overtimeInfo.overtimeNumber })}
+              </span>
+              <span
+                data-testid="scorebug-overtime-threshold"
+                style={{ lineHeight: 1.15, overflow: 'visible' }}
+                className="relative z-10 whitespace-nowrap font-calps text-[13px] font-semibold tracking-[0.01em] text-[#FFFFFF] tabular-nums"
+              >
+                {format(hud.scoreboard.firstTo, { score: overtimeInfo.winThreshold })}
+              </span>
+            </div>
           </div>
         )}
       </div>
