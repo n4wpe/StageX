@@ -62,8 +62,27 @@ export const OverlayDemoTimescalePanel: React.FC = () => {
   const [optimisticScale, setOptimisticScale] = useState<number | null>(null);
   const [isPaused, setIsPaused] = useState<boolean>(false);
   const [dispatchFlash, setDispatchFlash] = useState<'idle' | 'ok' | 'error'>('idle');
+  const [overlayInteractive, setOverlayInteractive] = useState(false);
   const flashTimerRef = useRef<number | null>(null);
   const optimisticTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const bridge = window.stagexDesktop;
+    if (!bridge) return undefined;
+    let active = true;
+    void bridge.getHudOverlayState?.().then((state) => {
+      if (active && state) {
+        setOverlayInteractive(Boolean(state.interactive));
+      }
+    });
+    const unsubscribe = bridge.onHudOverlayStateChange?.((state) => {
+      setOverlayInteractive(Boolean(state.interactive));
+    });
+    return () => {
+      active = false;
+      unsubscribe?.();
+    };
+  }, []);
 
   const effectiveScale = optimisticScale ?? liveTimescale;
 
@@ -127,12 +146,16 @@ export const OverlayDemoTimescalePanel: React.FC = () => {
   }, [dispatchDemoCommand]);
 
   const handleMouseEnter = useCallback(() => {
-    window.stagexDesktop?.setOverlayIgnoreMouseEvents?.(false);
-  }, []);
+    if (!overlayInteractive) {
+      window.stagexDesktop?.setOverlayIgnoreMouseEvents?.(false);
+    }
+  }, [overlayInteractive]);
 
   const handleMouseLeave = useCallback(() => {
-    window.stagexDesktop?.setOverlayIgnoreMouseEvents?.(true);
-  }, []);
+    if (!overlayInteractive) {
+      window.stagexDesktop?.setOverlayIgnoreMouseEvents?.(true);
+    }
+  }, [overlayInteractive]);
 
   const handleWheel = useCallback(
     (e: React.WheelEvent<HTMLDivElement>) => {
@@ -157,6 +180,8 @@ export const OverlayDemoTimescalePanel: React.FC = () => {
       ? 'rgba(244, 63, 94, 0.85)'
       : dispatchFlash === 'ok'
       ? 'rgba(56, 189, 248, 0.7)'
+      : overlayInteractive
+      ? 'rgba(56, 189, 248, 0.85)'
       : 'rgba(255, 255, 255, 0.14)';
 
   const isNonStandardSpeed = Math.abs(effectiveScale - 1) >= 0.004;

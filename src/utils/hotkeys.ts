@@ -1,6 +1,7 @@
 export type HotkeyActionId =
   | 'swapSides'
   | 'toggleHudOverlay'
+  | 'toggleHudOverlayInteract'
   | 'toggleScoreboard'
   | 'togglePlayerCards'
   | 'toggleRadar'
@@ -50,6 +51,14 @@ export const HOTKEY_ACTION_DEFS: ReadonlyArray<HotkeyActionDef> = [
     description: 'Open or close the transparent click-through desktop HUD overlay over CS2.',
     category: 'BROADCAST',
     defaultCombo: 'Ctrl+Shift+O',
+    supportsGlobalDesktop: true,
+  },
+  {
+    id: 'toggleHudOverlayInteract',
+    label: 'Overlay Cursor / Interact Mode',
+    description: 'Unlock the mouse cursor directly over borderless CS:GO/CS2 to click overlay panels without alt-tabbing (Esc or press again to return).',
+    category: 'BROADCAST',
+    defaultCombo: 'Alt+I',
     supportsGlobalDesktop: true,
   },
   {

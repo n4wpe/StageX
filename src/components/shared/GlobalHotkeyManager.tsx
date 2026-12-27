@@ -105,6 +105,9 @@ export function GlobalHotkeyManager({ disabled = false }: GlobalHotkeyManagerPro
       case 'toggleHudOverlay':
         void window.stagexDesktop?.toggleHudOverlay('/hud?obs=true&overlay=true&scene=IN_GAME_HUD');
         break;
+      case 'toggleHudOverlayInteract':
+        void window.stagexDesktop?.toggleOverlayInteractive?.();
+        break;
       case 'toggleScoreboard':
         patchFlags({ showScoreboard: !(flags.showScoreboard ?? true) });
         break;

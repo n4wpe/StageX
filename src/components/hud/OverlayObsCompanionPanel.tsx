@@ -3,6 +3,7 @@ import {
   Bookmark,
   Circle,
   Film,
+  MousePointerClick,
   Play,
   Plug,
   Radio,
@@ -57,7 +58,38 @@ export const OverlayObsCompanionPanel: React.FC = () => {
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [dispatchFlash, setDispatchFlash] = useState<'idle' | 'ok' | 'error'>('idle');
   const [localError, setLocalError] = useState<string | null>(null);
+  const [overlayInteractive, setOverlayInteractive] = useState(false);
   const flashTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const bridge = window.stagexDesktop;
+    if (!bridge) return undefined;
+    let active = true;
+    void bridge.getHudOverlayState?.().then((state) => {
+      if (active && state) {
+        setOverlayInteractive(Boolean(state.interactive));
+      }
+    });
+    const unsubscribe = bridge.onHudOverlayStateChange?.((state) => {
+      setOverlayInteractive(Boolean(state.interactive));
+    });
+    return () => {
+      active = false;
+      unsubscribe?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!overlayInteractive) return undefined;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        window.stagexDesktop?.setOverlayInteractive?.(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [overlayInteractive]);
 
   const effectiveStatus = useMemo<ObsReplayStatus | null>(() => {
     if (!statusOverride) return obsReplayStatus;
@@ -147,12 +179,16 @@ export const OverlayObsCompanionPanel: React.FC = () => {
   );
 
   const handleMouseEnter = useCallback(() => {
-    window.stagexDesktop?.setOverlayIgnoreMouseEvents?.(false);
-  }, []);
+    if (!overlayInteractive) {
+      window.stagexDesktop?.setOverlayIgnoreMouseEvents?.(false);
+    }
+  }, [overlayInteractive]);
 
   const handleMouseLeave = useCallback(() => {
-    window.stagexDesktop?.setOverlayIgnoreMouseEvents?.(true);
-  }, []);
+    if (!overlayInteractive) {
+      window.stagexDesktop?.setOverlayIgnoreMouseEvents?.(true);
+    }
+  }, [overlayInteractive]);
 
   const connected = Boolean(effectiveStatus?.connected);
   const connecting = Boolean(effectiveStatus?.connecting);
@@ -175,6 +211,8 @@ export const OverlayObsCompanionPanel: React.FC = () => {
       ? 'rgba(244, 63, 94, 0.85)'
       : dispatchFlash === 'ok'
       ? 'rgba(56, 189, 248, 0.72)'
+      : overlayInteractive
+      ? 'rgba(56, 189, 248, 0.85)'
       : recordActive || streamActive
       ? 'rgba(244, 63, 94, 0.45)'
       : 'rgba(255, 255, 255, 0.14)';
@@ -187,13 +225,23 @@ export const OverlayObsCompanionPanel: React.FC = () => {
     : 'Start Stream';
 
   return (
-    <HudComponentAnchor anchor="top-right" zIndex={36}>
+    <>
+      {overlayInteractive && (
+        <div
+          data-testid="overlay-interact-backdrop"
+          onClick={() => window.stagexDesktop?.setOverlayInteractive?.(false)}
+          className="pointer-events-auto fixed inset-0 z-[34] bg-transparent cursor-default"
+          title="Click anywhere outside panels (or press Esc / Alt+I) to return to CS:GO / CS2"
+        />
+      )}
+      <HudComponentAnchor anchor="top-right" zIndex={36}>
       <div
         data-testid="overlay-obs-companion-slot"
         className="pointer-events-none absolute top-[20px] right-[41px] z-[36] flex w-[286px] flex-col select-none"
       >
         <div
           data-testid="overlay-obs-companion-panel"
+          data-interactive={String(overlayInteractive)}
           onMouseEnter={handleMouseEnter}
           onMouseLeave={handleMouseLeave}
           style={{
@@ -201,9 +249,13 @@ export const OverlayObsCompanionPanel: React.FC = () => {
             backgroundColor: panelBgColor,
             borderColor,
           }}
-          className="font-calps pointer-events-auto flex flex-col gap-[5px] overflow-hidden rounded-[5px] border px-[8px] py-[6px] shadow-[0_6px_18px_rgba(0,0,0,0.48)] transition-colors duration-150"
+          className={`font-calps pointer-events-auto flex flex-col gap-[5px] overflow-hidden rounded-[5px] border px-[8px] py-[6px] transition-colors duration-150 ${
+            overlayInteractive
+              ? 'shadow-[0_0_0_1px_rgba(56,189,248,0.4),0_8px_22px_rgba(0,0,0,0.55)]'
+              : 'shadow-[0_6px_18px_rgba(0,0,0,0.48)]'
+          }`}
         >
-          {/* Row 1: Connection Status + Connect / Clear Error */}
+          {/* Row 1: Connection Status + Cursor Mode Hint + Connect */}
           <div className="flex h-[18px] items-center justify-between gap-[6px]">
             <div
               className="flex min-w-0 items-center gap-[5px]"
@@ -230,6 +282,25 @@ export const OverlayObsCompanionPanel: React.FC = () => {
             </div>
 
             <div className="flex shrink-0 items-center gap-[4px]">
+              {overlayInteractive ? (
+                <button
+                  type="button"
+                  data-testid="overlay-cursor-lock-btn"
+                  onClick={() => window.stagexDesktop?.setOverlayInteractive?.(false)}
+                  title="Return mouse & focus to CS:GO/CS2 (Esc or Alt+I)"
+                  className="flex h-[18px] items-center gap-[3px] rounded-[3px] bg-sky-500 px-[5px] text-[8.5px] font-bold uppercase tracking-[0.06em] text-white hover:bg-sky-400 active:scale-95 cursor-pointer transition-colors"
+                >
+                  <MousePointerClick className="h-[9px] w-[9px]" />
+                  <span>ESC</span>
+                </button>
+              ) : (
+                <span
+                  title="Press Alt+I while in borderless CS:GO/CS2 to unlock cursor over overlay panels"
+                  className="rounded-[3px] border border-white/10 bg-white/[0.06] px-[4px] py-[2px] text-[8.5px] font-bold uppercase tracking-[0.05em] text-white/50 leading-none tabular-nums"
+                >
+                  Alt+I
+                </span>
+              )}
               {recordActive && (
                 <span className="flex items-center gap-[3px] rounded-[3px] bg-rose-500/20 px-[4px] py-[2px] text-[9px] font-bold uppercase tracking-[0.06em] text-rose-300 leading-none tabular-nums">
                   <span className="h-[5px] w-[5px] animate-pulse rounded-full bg-rose-400" />
@@ -393,5 +464,6 @@ export const OverlayObsCompanionPanel: React.FC = () => {
         </div>
       </div>
     </HudComponentAnchor>
+    </>
   );
 };

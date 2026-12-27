@@ -33,6 +33,10 @@ const HOTKEY_ACTION_ZH: Record<HotkeyActionId, { label: string; description: str
     label: '切换游戏内 HUD 悬浮层',
     description: '在 CS2 画面上方开启或关闭透明鼠标穿透桌面 HUD 悬浮层。',
   },
+  toggleHudOverlayInteract: {
+    label: '切换悬浮层鼠标交互模式',
+    description: '在无边框 CS:GO/CS2 画面上直接解锁鼠标点击悬浮层面板，无需切屏（按 Esc 或再次按键返回游戏）。',
+  },
   cutToAir: {
     label: '将预览场景切入直播',
     description: '将导播台当前待命的预览场景立即推送至直播画面。',

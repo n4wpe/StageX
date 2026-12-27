@@ -26,6 +26,7 @@ export interface StageXDesktopGsiInstallResult {
 
 export interface StageXDesktopOverlayState {
   isOpen: boolean;
+  interactive?: boolean;
 }
 
 export interface StageXDesktopBridge {
@@ -36,6 +37,8 @@ export interface StageXDesktopBridge {
   toggleHudOverlay: (routePath?: string) => Promise<StageXDesktopOverlayState>;
   getHudOverlayState: () => Promise<StageXDesktopOverlayState>;
   setOverlayIgnoreMouseEvents?: (ignore: boolean) => void;
+  setOverlayInteractive?: (active: boolean) => void;
+  toggleOverlayInteractive?: () => Promise<StageXDesktopOverlayState>;
   onHudOverlayStateChange: (callback: (state: StageXDesktopOverlayState) => void) => () => void;
   copyObsHudUrl: () => Promise<string>;
   openDataFolder: () => Promise<void>;

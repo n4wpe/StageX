@@ -35,6 +35,7 @@ let mainWindow = null;
 let splashWindow = null;
 let hudWindow = null;
 let overlayWindow = null;
+let overlayInteractive = false;
 let tray = null;
 let hasShownTrayBalloon = false;
 let serverProcess = null;
@@ -46,6 +47,7 @@ let serverLogTail = [];
 const DEFAULT_GLOBAL_DESKTOP_HOTKEYS = {
   swapSides: 'Alt+Y',
   toggleHudOverlay: 'Ctrl+Shift+O',
+  toggleHudOverlayInteract: 'Alt+I',
   forceSyncObs: 'Alt+R',
   obsMarkHighlight: 'Alt+Left',
   obsSaveReplay: 'Alt+Right',
@@ -237,6 +239,10 @@ function clearHotkeyRetryTimer() {
 function dispatchGlobalHotkey(actionId) {
   if (actionId === 'toggleHudOverlay') {
     toggleHudOverlayWindow('/hud?obs=true&overlay=true&scene=IN_GAME_HUD');
+    return;
+  }
+  if (actionId === 'toggleHudOverlayInteract') {
+    toggleHudOverlayInteractive();
     return;
   }
   if (mainWindow && !mainWindow.isDestroyed()) {
@@ -947,7 +953,8 @@ function createTrayIcon() {
 
 function refreshTrayMenu() {
   if (!tray || tray.isDestroyed()) return;
-  const overlayOpen = getHudOverlayState().isOpen;
+  const overlayState = getHudOverlayState();
+  const overlayOpen = overlayState.isOpen;
   const template = [
     {
       label: 'Open StageX Director',
@@ -959,6 +966,13 @@ function refreshTrayMenu() {
       type: 'checkbox',
       checked: overlayOpen,
       click: () => toggleHudOverlayWindow('/hud?obs=true&overlay=true&scene=IN_GAME_HUD'),
+    },
+    {
+      label: 'Overlay Cursor / Interact Mode (Alt+I)',
+      type: 'checkbox',
+      enabled: overlayOpen,
+      checked: Boolean(overlayState.interactive),
+      click: () => toggleHudOverlayInteractive(),
     },
     {
       label: 'Open HUD Preview (16:9)',
@@ -1051,8 +1065,10 @@ function openHudPreviewWindow(routePath = '/hud?obs=true') {
 }
 
 function getHudOverlayState() {
+  const isOpen = Boolean(overlayWindow && !overlayWindow.isDestroyed());
   return {
-    isOpen: Boolean(overlayWindow && !overlayWindow.isDestroyed()),
+    isOpen,
+    interactive: isOpen && overlayInteractive,
   };
 }
 
@@ -1060,6 +1076,9 @@ function broadcastHudOverlayState() {
   const state = getHudOverlayState();
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send('stagex:hud-overlay-state', state);
+  }
+  if (overlayWindow && !overlayWindow.isDestroyed()) {
+    overlayWindow.webContents.send('stagex:hud-overlay-state', state);
   }
   refreshTrayMenu();
 }
@@ -1070,13 +1089,47 @@ function syncOverlayBounds() {
   overlayWindow.setBounds({ x, y, width, height });
 }
 
+function setHudOverlayInteractive(active) {
+  if (!overlayWindow || overlayWindow.isDestroyed()) {
+    overlayInteractive = false;
+    broadcastHudOverlayState();
+    return getHudOverlayState();
+  }
+  overlayInteractive = Boolean(active);
+  syncOverlayBounds();
+  overlayWindow.setAlwaysOnTop(true, 'screen-saver');
+  if (overlayInteractive) {
+    // Allow OS focus & free cursor directly over borderless CS:GO/CS2 without alt-tabbing
+    overlayWindow.setFocusable(true);
+    overlayWindow.setIgnoreMouseEvents(false);
+    overlayWindow.show();
+    overlayWindow.focus();
+  } else {
+    // Restore click-through and return foreground focus back to the game
+    overlayWindow.setIgnoreMouseEvents(true, { forward: true });
+    overlayWindow.blur();
+    overlayWindow.setFocusable(false);
+    overlayWindow.setAlwaysOnTop(true, 'screen-saver');
+  }
+  broadcastHudOverlayState();
+  return getHudOverlayState();
+}
+
+function toggleHudOverlayInteractive() {
+  if (!overlayWindow || overlayWindow.isDestroyed()) {
+    return getHudOverlayState();
+  }
+  return setHudOverlayInteractive(!overlayInteractive);
+}
+
 function closeHudOverlayWindow() {
+  overlayInteractive = false;
   if (overlayWindow && !overlayWindow.isDestroyed()) {
     overlayWindow.close();
   }
   overlayWindow = null;
   broadcastHudOverlayState();
-  return { isOpen: false };
+  return { isOpen: false, interactive: false };
 }
 
 const HUD_OVERLAY_DEFAULT_ROUTE = '/hud?obs=true&overlay=true&scene=IN_GAME_HUD';
@@ -1085,8 +1138,15 @@ function openHudOverlayWindow(_routePath = HUD_OVERLAY_DEFAULT_ROUTE) {
   if (overlayWindow && !overlayWindow.isDestroyed()) {
     syncOverlayBounds();
     overlayWindow.setAlwaysOnTop(true, 'screen-saver');
-    overlayWindow.setIgnoreMouseEvents(true, { forward: true });
-    overlayWindow.showInactive();
+    if (overlayInteractive) {
+      overlayWindow.setFocusable(true);
+      overlayWindow.setIgnoreMouseEvents(false);
+      overlayWindow.show();
+      overlayWindow.focus();
+    } else {
+      overlayWindow.setIgnoreMouseEvents(true, { forward: true });
+      overlayWindow.showInactive();
+    }
     broadcastHudOverlayState();
     return getHudOverlayState();
   }
@@ -1141,13 +1201,14 @@ function openHudOverlayWindow(_routePath = HUD_OVERLAY_DEFAULT_ROUTE) {
   });
 
   overlayWindow.on('closed', () => {
+    overlayInteractive = false;
     overlayWindow = null;
     broadcastHudOverlayState();
   });
 
   void overlayWindow.loadURL(targetUrl);
   broadcastHudOverlayState();
-  return { isOpen: true };
+  return { isOpen: true, interactive: false };
 }
 
 function toggleHudOverlayWindow(routePath = HUD_OVERLAY_DEFAULT_ROUTE) {
@@ -1319,6 +1380,11 @@ function installAppMenu() {
           click: () => toggleHudOverlayWindow(HUD_OVERLAY_DEFAULT_ROUTE),
         },
         {
+          label: 'Toggle Overlay Cursor / Interact Mode',
+          accelerator: 'Alt+I',
+          click: () => toggleHudOverlayInteractive(),
+        },
+        {
           label: 'Open HUD Preview (16:9)',
           accelerator: 'CmdOrCtrl+Shift+H',
           click: () => openHudPreviewWindow('/hud?obs=true'),
@@ -1468,11 +1534,25 @@ function registerIpcHandlers() {
   ipcMain.on('stagex:set-overlay-ignore-mouse', (event, ignore) => {
     if (!overlayWindow || overlayWindow.isDestroyed()) return;
     if (event.sender !== overlayWindow.webContents) return;
+    // Never let hover-leave lock out clicks while Interact/Cursor Mode is pinned ON
+    if (overlayInteractive) return;
     if (ignore) {
       overlayWindow.setIgnoreMouseEvents(true, { forward: true });
     } else {
       overlayWindow.setIgnoreMouseEvents(false);
     }
+  });
+
+  ipcMain.on('stagex:set-overlay-interactive', (event, active) => {
+    if (!overlayWindow || overlayWindow.isDestroyed()) return;
+    const fromOverlay = event.sender === overlayWindow.webContents;
+    const fromMain = mainWindow && !mainWindow.isDestroyed() && event.sender === mainWindow.webContents;
+    if (!fromOverlay && !fromMain) return;
+    setHudOverlayInteractive(Boolean(active));
+  });
+
+  ipcMain.handle('stagex:toggle-overlay-interactive', () => {
+    return toggleHudOverlayInteractive();
   });
 }
 
