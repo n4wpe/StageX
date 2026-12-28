@@ -59,11 +59,28 @@ export function extractCuratedPatchNotes(markdown, version) {
   return section || null;
 }
 
+export function extractUnreleasedPatchNotes(markdown) {
+  if (!markdown) return null;
+  const headingRe = /^##\s+(?:unreleased|next)\b[^\n]*$/im;
+  const match = headingRe.exec(markdown);
+  if (!match) return null;
+
+  const startIdx = match.index + match[0].length;
+  const rest = markdown.slice(startIdx);
+  const nextHeadingMatch = /^##\s+(?:v?\d+\.\d+\.\d+|unreleased|next)\b/im.exec(rest);
+  const section = (nextHeadingMatch ? rest.slice(0, nextHeadingMatch.index) : rest)
+    .replace(/\n---\s*$/, '')
+    .trim();
+
+  return section || null;
+}
+
 export function parseStructuredPatchSection(sectionMarkdown) {
+  const introLines = [];
   const features = [];
   const fixes = [];
   const extraLines = [];
-  if (!sectionMarkdown) return { features, fixes, extraLines };
+  if (!sectionMarkdown) return { introLines, features, fixes, extraLines };
 
   // Strip draft warning banners, rolled-forward notices, version headings, and changelog links
   const cleanedLines = sectionMarkdown
@@ -104,12 +121,14 @@ export function parseStructuredPatchSection(sectionMarkdown) {
       } else {
         features.push(formatted);
       }
+    } else if (activeSection === null && features.length === 0 && fixes.length === 0) {
+      introLines.push(trimmed);
     } else {
       extraLines.push(line);
     }
   }
 
-  return { features, fixes, extraLines };
+  return { introLines, features, fixes, extraLines };
 }
 
 function readGitTagMap(cwd = process.cwd()) {
@@ -139,23 +158,44 @@ function readGitCommitSubjects(fromRef, toRef = 'HEAD', cwd = process.cwd()) {
   try {
     const range = fromRef ? `${fromRef}..${toRef}` : toRef;
     const cmd = fromRef
-      ? `git log ${range} --pretty=format:%s`
-      : `git log -n 25 ${toRef} --pretty=format:%s`;
+      ? `git log ${range} --pretty=format:%x1e%s%x1f%b`
+      : `git log -n 25 ${toRef} --pretty=format:%x1e%s%x1f%b`;
     const output = execSync(cmd, {
       cwd,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
     });
-    return output
-      .split(/\r?\n/)
-      .map((line) => line.trim())
-      .filter(
-        (line) =>
-          Boolean(line) &&
-          !line.includes('[skip ci]') &&
-          !line.toLowerCase().startsWith('chore(release):') &&
-          !line.toLowerCase().startsWith('merge '),
-      );
+    const entries = [];
+    for (const rawRecord of output.split('\x1e')) {
+      const record = rawRecord.trim();
+      if (!record) continue;
+      const [rawSubject = '', rawBody = ''] = record.split('\x1f');
+      const subject = rawSubject.trim();
+      if (
+        !subject ||
+        subject.includes('[skip ci]') ||
+        subject.toLowerCase().startsWith('chore(release):') ||
+        subject.toLowerCase().startsWith('merge ')
+      ) {
+        continue;
+      }
+      const bodyLines = rawBody
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(
+          (line) =>
+            Boolean(line) &&
+            !/^(co-authored-by|signed-off-by|reviewed-by|change-id):/i.test(line),
+        );
+      if (bodyLines.length > 0) {
+        // Keep the first explanatory paragraph/sentence from the commit body so fallback notes explain the "why"
+        const summaryBody = bodyLines.join(' ').replace(/\s+/g, ' ').trim();
+        entries.push(`${subject}\n${summaryBody}`);
+      } else {
+        entries.push(subject);
+      }
+    }
+    return entries;
   } catch {
     return [];
   }
@@ -179,10 +219,23 @@ export function classifyCommitsToBullets(commits) {
   const fixes = [];
 
   for (const raw of commits) {
-    const cleaned = raw.replace(/^(feat|fix|perf|refactor|chore|docs|style|ci)(\([^)]*\))?:\s*/i, '');
-    const formatted = cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
-    const bullet = formatPatchNoteBullet(formatted);
-    if (/^(fix|bug|hotfix)/i.test(raw) || /\b(fix|fixed|bug|stutter|lag|crash|overlap|collision)\b/i.test(raw)) {
+    const [rawSubject = '', ...restLines] = String(raw || '').split(/\r?\n/);
+    const subjectTrimmed = rawSubject.trim();
+    if (!subjectTrimmed) continue;
+    const bodyDetail = restLines.join(' ').replace(/\s+/g, ' ').trim();
+    const cleaned = subjectTrimmed.replace(
+      /^(feat|fix|perf|refactor|chore|docs|style|ci)(\([^)]*\))?:\s*/i,
+      '',
+    );
+    const formattedSubject = cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+    const combined = bodyDetail
+      ? `${formattedSubject.replace(/[.:]+$/, '')}: ${bodyDetail}`
+      : formattedSubject;
+    const bullet = formatPatchNoteBullet(combined);
+    if (
+      /^(fix|bug|hotfix)/i.test(subjectTrimmed) ||
+      /\b(fix|fixed|bug|stutter|lag|crash|overlap|collision)\b/i.test(subjectTrimmed)
+    ) {
       fixes.push(bullet);
     } else {
       features.push(bullet);
@@ -315,6 +368,7 @@ export function generateReleaseNotes({
     compareBaseClean;
 
   const targetVersions = [...failedVersions, cleanVer];
+  const allIntroLines = [];
   const allFeatures = [];
   const allFixes = [];
   const allExtraLines = [];
@@ -326,9 +380,13 @@ export function generateReleaseNotes({
     const sliceEndRef = isCurrent ? 'HEAD' : (tagMap.get(sliceVer) || '');
 
     // 1. Prefer curated PATCH_NOTES.md entry if available for this version
-    const curated = extractCuratedPatchNotes(patchNotesMarkdown, sliceVer);
+    //    (and allow an ## Unreleased fallback section for the active release)
+    const curated =
+      extractCuratedPatchNotes(patchNotesMarkdown, sliceVer) ||
+      (isCurrent ? extractUnreleasedPatchNotes(patchNotesMarkdown) : null);
     if (curated) {
       const parsed = parseStructuredPatchSection(curated);
+      allIntroLines.push(...parsed.introLines);
       allFeatures.push(...parsed.features);
       allFixes.push(...parsed.fixes);
       allExtraLines.push(...parsed.extraLines);
@@ -340,10 +398,12 @@ export function generateReleaseNotes({
     if (!isCurrent && ghAnalysis.draftBodies.has(sliceVer)) {
       const parsedDraft = parseStructuredPatchSection(ghAnalysis.draftBodies.get(sliceVer));
       if (
+        parsedDraft.introLines.length > 0 ||
         parsedDraft.features.length > 0 ||
         parsedDraft.fixes.length > 0 ||
         parsedDraft.extraLines.length > 0
       ) {
+        allIntroLines.push(...parsedDraft.introLines);
         allFeatures.push(...parsedDraft.features);
         allFixes.push(...parsedDraft.fixes);
         allExtraLines.push(...parsedDraft.extraLines);
@@ -362,6 +422,7 @@ export function generateReleaseNotes({
     }
   }
 
+  const introLines = dedupeBullets(allIntroLines);
   const features = dedupeBullets(allFeatures);
   const fixes = dedupeBullets(allFixes);
 
@@ -382,6 +443,11 @@ export function generateReleaseNotes({
     );
   }
 
+  if (introLines.length > 0) {
+    for (const intro of introLines) lines.push(intro);
+    lines.push('');
+  }
+
   if (features.length > 0) {
     lines.push('- New Features & Improvements');
     for (const item of features) lines.push(item);
@@ -397,7 +463,7 @@ export function generateReleaseNotes({
     lines.push(...allExtraLines);
   }
 
-  if (features.length === 0 && fixes.length === 0 && allExtraLines.length === 0) {
+  if (introLines.length === 0 && features.length === 0 && fixes.length === 0 && allExtraLines.length === 0) {
     lines.push(
       '- New Features & Improvements',
       `  - *Maintenance*: General maintenance and stability improvements for StageX HUD ${cleanVer}.`,

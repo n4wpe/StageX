@@ -11,6 +11,8 @@ coverage/
 *.log
 .env*
 !.env.example
+clearbackdrop*.key
+.clearbackdrop*
 firebase-applet-config.json
 public/assets/aistudio/
 db/*.db-wal

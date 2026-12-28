@@ -20,10 +20,24 @@ export const REMOVE_BG_STORAGE_KEY = 'stagex_remove_bg_api_key_v1';
 export const AUTO_REMOVE_BG_STORAGE_KEY = 'stagex_auto_remove_bg_v1';
 export const REMOVE_BG_CONFIG_EVENT = 'stagex:remove-bg-config-changed';
 
+export interface RemoveBgProviderStatus {
+  configured: boolean;
+  source?: 'env' | 'settings' | 'none';
+  maskedKey?: string;
+  endpoint?: string;
+}
+
 export interface RemoveBgServerStatus {
   configured: boolean;
   source?: 'env' | 'settings' | 'none';
   maskedKey?: string;
+  provider?: 'clearbackdrop' | 'remove.bg' | 'none';
+  removeBg?: RemoveBgProviderStatus;
+  clearbackdrop?: RemoveBgProviderStatus;
+}
+
+export function emitRemoveBgConfigChanged(): void {
+  notifyRemoveBgConfigChanged();
 }
 
 function notifyRemoveBgConfigChanged(): void {
@@ -118,15 +132,21 @@ export function isRemoveBgConfigured(serverConfigured = false): boolean {
 export async function fetchRemoveBgServerStatus(): Promise<RemoveBgServerStatus> {
   try {
     const res = await fetch('/api/remove-bg/status');
-    if (!res.ok) return { configured: false, source: 'none' };
+    if (!res.ok) return { configured: false, source: 'none', provider: 'none' };
     const data = (await res.json()) as Partial<RemoveBgServerStatus>;
     return {
       configured: Boolean(data.configured),
       source: data.source ?? (data.configured ? 'env' : 'none'),
       maskedKey: typeof data.maskedKey === 'string' ? data.maskedKey : undefined,
+      provider:
+        data.provider === 'clearbackdrop' || data.provider === 'remove.bg'
+          ? data.provider
+          : 'none',
+      removeBg: data.removeBg,
+      clearbackdrop: data.clearbackdrop,
     };
   } catch {
-    return { configured: false, source: 'none' };
+    return { configured: false, source: 'none', provider: 'none' };
   }
 }
 
@@ -168,8 +188,10 @@ export async function parseRemoveBgResponseToDataUrl(res: Response): Promise<str
 
   if (contentType.includes('application/json') || contentType.includes('text/')) {
     const payload = (await res.json().catch(() => ({}))) as {
-      data?: { result_b64?: string; image?: string; url?: string };
+      data?: { result_b64?: string; result_url?: string; image?: string; image_base64?: string; url?: string };
       result_b64?: string;
+      result_url?: string;
+      image_base64?: string;
       base64?: string;
       image?: string;
       result?: string;
@@ -184,10 +206,14 @@ export async function parseRemoveBgResponseToDataUrl(res: Response): Promise<str
     const candidate =
       payload.data?.result_b64 ||
       payload.result_b64 ||
+      payload.data?.image_base64 ||
+      payload.image_base64 ||
       payload.base64 ||
       payload.data?.image ||
       payload.image ||
       payload.result ||
+      payload.data?.result_url ||
+      payload.result_url ||
       payload.data?.url ||
       payload.url ||
       '';
@@ -263,7 +289,7 @@ export async function removeBackgroundFromImage(
 
   if (!apiKey && !hasServerFallback) {
     throw new Error(
-      'Missing remove.bg API key. Set it in History & System -> GSI & Connections or VITE_REMOVE_BG_API_KEY in .env.',
+      'Missing background removal API key. Set CLEARBACKDROP_API_KEY or VITE_REMOVE_BG_API_KEY in .env, or configure it in History & System -> GSI & Connections.',
     );
   }
 
@@ -272,6 +298,24 @@ export async function removeBackgroundFromImage(
     blob instanceof File
       ? blob
       : new File([blob], 'avatar.png', { type: blob.type || 'image/png' });
+
+  // Prefer the StageX backend proxy when server-side keys (ClearBackdrop or remove.bg)
+  // are configured so secrets remain strictly server-side.
+  if (hasServerFallback && !options?.apiUrl) {
+    const proxyForm = new FormData();
+    proxyForm.append('image_file', uploadFile);
+    proxyForm.append('size', 'auto');
+    const proxyHeaders: Record<string, string> = {};
+    if (apiKey) {
+      proxyHeaders['X-Remove-Bg-Key'] = apiKey;
+    }
+    const proxyRes = await fetch('/api/remove-bg', {
+      method: 'POST',
+      headers: proxyHeaders,
+      body: proxyForm,
+    });
+    return parseRemoveBgResponseToDataUrl(proxyRes);
+  }
 
   if (apiKey) {
     const formData = new FormData();
@@ -287,8 +331,6 @@ export async function removeBackgroundFromImage(
       });
       return await parseRemoveBgResponseToDataUrl(directRes);
     } catch (directErr) {
-      // Fall back to StageX backend proxy when browser CORS blocks direct request;
-      // propagate explicit API HTTP rejections (401/402/403/429/etc.) directly.
       const msg = directErr instanceof Error ? directErr.message : '';
       const isHttpRejection =
         msg.includes('API key') ||

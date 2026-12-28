@@ -1185,6 +1185,8 @@ export interface OverlayFlags {
   showTopRightPanel?: boolean;
   showKillfeed?: boolean;
   showKillfeedTeamTags?: boolean;
+  showOverlayDemoSpeed?: boolean;
+  showOverlayObsCompanion?: boolean;
   minimapMode?: 'CUSTOM' | 'CUTOUT';
   radarAutoZoom?: boolean;
   radarAutoZoomMax?: number;

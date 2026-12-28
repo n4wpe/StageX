@@ -1,5 +1,22 @@
 # StageX HUD Patch Notes
 
+## 1.1.9
+
+This update focuses on making live observing, demo reviews, and remote team collaboration feel effortless — especially if you're running StageX on a single PC or setting up your first CS2 / CS:GO broadcast.
+
+- New Features & Improvements
+  - *OBS Companion Controls (Start / Stop Record & Stream)*: Added live **Start Record / Stop Record** and **Start Stream / Stop Stream** toggle buttons with running timecodes and pulsing `REC` / `LIVE` badges across the desktop OBS panel, Mobile Copilot, and the in-game Open Overlay. Built so you can control OBS Studio directly from StageX like a real broadcast companion instead of constantly alt-tabbing back to OBS mid-round.
+  - *Clickable Open Overlay Panels & Cleaner In-Game Layout*: Added a clickable OBS Companion bar (right next to the clickable Demo Speed bar, both styled in Calps Sans) inside the desktop Open Overlay (`Ctrl+Shift+O`). For the Open Overlay only, player avatars and the Players Alive box are hidden, side player cards are slightly scaled down, and the radar is enlarged — giving observers a cleaner, easier-to-read tactical view over the game while keeping your OBS Browser Source (`/hud?obs=true`) 100% untouched for viewers.
+  - *Overlay Cursor / Interact Mode (`Alt+I`)*: When CS:GO or CS2 is focused, the game normally locks your mouse cursor so you can't click overlay buttons without alt-tabbing. Pressing **`Alt+I`** (rebindable in Settings → Hotkeys) now unlocks your cursor right on top of borderless CS:GO / CS2 so you can click Demo Speed or OBS controls in seconds, then snap straight back into the game by pressing **`Esc`**, pressing **`Alt+I`** again, or clicking any empty space outside the panels.
+  - *Full CS:GO & CS2 NetCon Console with Windows Demo Paths*: Upgraded the Direct NetCon Command Console with a browsable, categorized catalog of safe commands tagged by **Both**, **CS2**, and **CS:GO**, complete with instant warnings if you type a CS:GO-only command while targeting CS2 (or vice versa). It also now accepts standard Windows file paths for `playdemo` and `record` (like `playdemo D:\demos\match.dem`) and automatically converts backslashes so demos launch smoothly while still blocking unsafe admin or cheat commands.
+  - *Cloud Team Workspace & Account Upgrade*: Built our Cloud Sync configuration directly into desktop builds and expanded Team Workspace (`/workspace`) with Email & Password sign-in alongside Google login, real-time email verification detection, password reset, profile/password settings, Pending Invites, and room ownership transfer. This helps producers, observers, and casters collaborate remotely on the same match setup, rosters, and HUD settings right out of the box with zero manual config keys.
+- Bug Fixes
+  - *OBS WebSocket Connection Errors & Auto-Reconnect*: Replaced raw `connect ECONNREFUSED 127.0.0.1:4455` messages with clear step-by-step instructions to enable OBS WebSocket Server, added automatic `127.0.0.1` / `::1` loopback fallback and background retry when Auto-connect is enabled, and added a dismiss button on the error banner so temporary disconnects never get stuck on screen.
+  - *Desktop Sign-In Popup & Email Verification Flow*: Fixed cases where Google sign-in popups could be blocked or stall inside the desktop app, and fixed permission errors right after verifying an email address by polling verification status in real time and refreshing session tokens automatically — so new users land smoothly in their workspace without clicking extra refresh buttons.
+  - *Windows Backslash Rejection in NetCon Console*: Fixed the `"Command contains unsupported characters"` error when pasting Windows demo paths into `playdemo` or `record`, and raised the command length limit so long tournament folder and demo filenames work reliably.
+
+---
+
 ## 1.1.0
 
 - New Features & Improvements

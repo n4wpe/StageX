@@ -94,6 +94,8 @@ interface HudDisplayDraft {
   scoreboardNoTagMode: boolean;
   auto1v1Mode: boolean;
   showKillfeedTeamTags: boolean;
+  showOverlayDemoSpeed: boolean;
+  showOverlayObsCompanion: boolean;
   playerAvatarFallback: 'SILHOUETTE' | 'TEAM_LOGO';
   focusedPlaceholderFallback: 'SILHOUETTE' | 'TEAM_LOGO' | 'TRANSPARENT';
   mapsPanelLogoMode: 'ORIGINAL' | 'MONO_WHITE' | 'MONO_BLACK';
@@ -140,6 +142,8 @@ function pickHudDisplayDraft(flags: OverlayFlags): HudDisplayDraft {
     scoreboardNoTagMode: Boolean(flags.scoreboardNoTagMode),
     auto1v1Mode: flags.auto1v1Mode ?? true,
     showKillfeedTeamTags: flags.showKillfeedTeamTags ?? true,
+    showOverlayDemoSpeed: flags.showOverlayDemoSpeed ?? true,
+    showOverlayObsCompanion: flags.showOverlayObsCompanion ?? true,
     playerAvatarFallback: flags.playerAvatarFallback ?? 'SILHOUETTE',
     focusedPlaceholderFallback: flags.focusedPlaceholderFallback ?? 'SILHOUETTE',
     mapsPanelLogoMode: flags.mapsPanelLogoMode ?? 'ORIGINAL',
@@ -333,6 +337,8 @@ export function SettingsPage({
     overlayFlags.scoreboardNoTagMode,
     overlayFlags.auto1v1Mode,
     overlayFlags.showKillfeedTeamTags,
+    overlayFlags.showOverlayDemoSpeed,
+    overlayFlags.showOverlayObsCompanion,
     overlayFlags.playerAvatarFallback,
     overlayFlags.focusedPlaceholderFallback,
     overlayFlags.mapsPanelLogoMode,
@@ -1460,6 +1466,70 @@ export function SettingsPage({
                 }))
               }
             />
+
+            {/* 2b. Open Overlay Companion Layers (Electron overlay=true only) */}
+            <section
+              data-testid="settings-overlay-companion-layers"
+              className="bg-white border border-slate-200 rounded-xl p-5 space-y-3"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-semibold text-[#0F172A]">Open Overlay Companion Layers</h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Choose which clickable floating panels appear in the desktop Open Overlay. Press{' '}
+                    <span className="font-mono-tabular font-semibold text-slate-700">Alt+I</span> in-game to unlock the cursor, then{' '}
+                    <span className="font-mono-tabular font-semibold text-slate-700">Esc</span> or click outside to return to CS:GO / CS2.
+                  </p>
+                </div>
+                <span className="text-[10px] font-mono-tabular font-semibold uppercase tracking-wider text-slate-500 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded">
+                  Overlay Only
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+                <label className="flex items-start justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50/70 hover:bg-slate-50 px-3.5 py-3 cursor-pointer transition-colors">
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-[#0F172A]">Demo Speed Bar</div>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      Top-center <code className="font-mono-tabular text-slate-700">demo_timescale</code> presets, pause, and scroll-wheel speed control.
+                    </p>
+                  </div>
+                  <input
+                    type="checkbox"
+                    data-testid="settings-toggle-overlay-demo-speed"
+                    checked={hudDisplayDraft.showOverlayDemoSpeed}
+                    onChange={(e) =>
+                      setHudDisplayDraft((prev) => ({
+                        ...prev,
+                        showOverlayDemoSpeed: e.target.checked,
+                      }))
+                    }
+                    className="mt-0.5 h-4 w-4 rounded border-slate-300 accent-[#0284C7] shrink-0 cursor-pointer"
+                  />
+                </label>
+
+                <label className="flex items-start justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50/70 hover:bg-slate-50 px-3.5 py-3 cursor-pointer transition-colors">
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-[#0F172A]">OBS Companion Panel</div>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      Top-right Start/Stop Record, Start/Stop Stream, and instant replay buffer controls.
+                    </p>
+                  </div>
+                  <input
+                    type="checkbox"
+                    data-testid="settings-toggle-overlay-obs-companion"
+                    checked={hudDisplayDraft.showOverlayObsCompanion}
+                    onChange={(e) =>
+                      setHudDisplayDraft((prev) => ({
+                        ...prev,
+                        showOverlayObsCompanion: e.target.checked,
+                      }))
+                    }
+                    className="mt-0.5 h-4 w-4 rounded border-slate-300 accent-[#0284C7] shrink-0 cursor-pointer"
+                  />
+                </label>
+              </div>
+            </section>
 
             {/* 3. Broadcast Connection, Active CS Version & Automation Defaults */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">

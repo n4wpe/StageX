@@ -79,18 +79,6 @@ export const OverlayObsCompanionPanel: React.FC = () => {
     };
   }, []);
 
-  useEffect(() => {
-    if (!overlayInteractive) return undefined;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        window.stagexDesktop?.setOverlayInteractive?.(false);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [overlayInteractive]);
-
   const effectiveStatus = useMemo<ObsReplayStatus | null>(() => {
     if (!statusOverride) return obsReplayStatus;
     if (!obsReplayStatus) return statusOverride;
@@ -225,16 +213,7 @@ export const OverlayObsCompanionPanel: React.FC = () => {
     : 'Start Stream';
 
   return (
-    <>
-      {overlayInteractive && (
-        <div
-          data-testid="overlay-interact-backdrop"
-          onClick={() => window.stagexDesktop?.setOverlayInteractive?.(false)}
-          className="pointer-events-auto fixed inset-0 z-[34] bg-transparent cursor-default"
-          title="Click anywhere outside panels (or press Esc / Alt+I) to return to CS:GO / CS2"
-        />
-      )}
-      <HudComponentAnchor anchor="top-right" zIndex={36}>
+    <HudComponentAnchor anchor="top-right" zIndex={36}>
       <div
         data-testid="overlay-obs-companion-slot"
         className="pointer-events-none absolute top-[20px] right-[41px] z-[36] flex w-[286px] flex-col select-none"
@@ -464,6 +443,5 @@ export const OverlayObsCompanionPanel: React.FC = () => {
         </div>
       </div>
     </HudComponentAnchor>
-    </>
   );
 };

@@ -4627,12 +4627,44 @@ const removeBgMemoryUpload = multer({
 });
 
 const REMOVE_BG_META_KEY = 'remove_bg_api_key';
+const CLEARBACKDROP_META_KEY = 'clearbackdrop_api_key';
+const CLEARBACKDROP_URL_META_KEY = 'clearbackdrop_api_url';
+const DEFAULT_CLEARBACKDROP_ENDPOINT = 'https://clearbackdrop.com/api/v1/remove-background';
 
 function maskSecretKey(raw: string): string {
   const clean = raw.trim();
   if (!clean) return '';
   if (clean.length <= 8) return '••••••••';
   return `${clean.slice(0, 4)}••••${clean.slice(-4)}`;
+}
+
+function validateClearBackdropEndpoint(rawUrl: string): { valid: boolean; url: string; reason?: string } {
+  const clean = rawUrl.trim();
+  if (!clean) {
+    return { valid: true, url: DEFAULT_CLEARBACKDROP_ENDPOINT };
+  }
+  if (clean.length > 512) {
+    return { valid: false, url: '', reason: 'ClearBackdrop endpoint URL is too long.' };
+  }
+  try {
+    const parsed = new URL(clean);
+    const isLocalHttp =
+      parsed.protocol === 'http:' &&
+      (parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost');
+    if (parsed.protocol !== 'https:' && !isLocalHttp) {
+      return {
+        valid: false,
+        url: '',
+        reason: 'ClearBackdrop endpoint URL must use HTTPS (or http://localhost for local testing).',
+      };
+    }
+    if (parsed.username || parsed.password) {
+      return { valid: false, url: '', reason: 'ClearBackdrop endpoint URL must not contain credentials.' };
+    }
+    return { valid: true, url: parsed.toString() };
+  } catch {
+    return { valid: false, url: '', reason: 'ClearBackdrop endpoint URL is not a valid URL.' };
+  }
 }
 
 function resolveServerRemoveBgKeyInfo(headerOverride?: string | null): {
@@ -4663,13 +4695,82 @@ function resolveServerRemoveBgKeyInfo(headerOverride?: string | null): {
   return { key: '', source: 'none' };
 }
 
+function resolveServerClearBackdropInfo(headerOverride?: string | null): {
+  key: string;
+  source: 'header' | 'settings' | 'env' | 'none';
+  endpoint: string;
+} {
+  const rawStoredUrl = (db.getAppMetaValue(CLEARBACKDROP_URL_META_KEY) || '').trim();
+  const rawEnvUrl = (process.env.CLEARBACKDROP_API_URL || '').trim();
+  const checkedUrl = validateClearBackdropEndpoint(rawStoredUrl || rawEnvUrl);
+  const endpoint = checkedUrl.valid ? checkedUrl.url : DEFAULT_CLEARBACKDROP_ENDPOINT;
+
+  const fromHeader = (headerOverride || '').trim();
+  if (fromHeader) {
+    return { key: fromHeader, source: 'header', endpoint };
+  }
+
+  const fromSettings = (db.getAppMetaValue(CLEARBACKDROP_META_KEY) || '').trim();
+  if (fromSettings) {
+    return { key: fromSettings, source: 'settings', endpoint };
+  }
+
+  const fromEnv = (
+    process.env.CLEARBACKDROP_API_KEY ||
+    process.env.VITE_CLEARBACKDROP_API_KEY ||
+    ''
+  ).trim();
+  if (fromEnv) {
+    return { key: fromEnv, source: 'env', endpoint };
+  }
+
+  return { key: '', source: 'none', endpoint };
+}
+
+function buildBackgroundRemovalStatusPayload() {
+  const removeBgInfo = resolveServerRemoveBgKeyInfo();
+  const clearBackdropInfo = resolveServerClearBackdropInfo();
+  const removeBgConfigured = removeBgInfo.key.length > 0;
+  const clearBackdropConfigured = clearBackdropInfo.key.length > 0;
+  const activeProvider: 'clearbackdrop' | 'remove.bg' | 'none' = clearBackdropConfigured
+    ? 'clearbackdrop'
+    : removeBgConfigured
+    ? 'remove.bg'
+    : 'none';
+
+  return {
+    configured: removeBgConfigured || clearBackdropConfigured,
+    source:
+      activeProvider === 'clearbackdrop'
+        ? clearBackdropInfo.source === 'header'
+          ? 'settings'
+          : clearBackdropInfo.source
+        : removeBgInfo.source === 'header'
+        ? 'settings'
+        : removeBgInfo.source,
+    maskedKey:
+      activeProvider === 'clearbackdrop'
+        ? maskSecretKey(clearBackdropInfo.key)
+        : removeBgInfo.key
+        ? maskSecretKey(removeBgInfo.key)
+        : '',
+    provider: activeProvider,
+    removeBg: {
+      configured: removeBgConfigured,
+      source: removeBgInfo.source === 'header' ? 'settings' : removeBgInfo.source,
+      maskedKey: removeBgInfo.key ? maskSecretKey(removeBgInfo.key) : '',
+    },
+    clearbackdrop: {
+      configured: clearBackdropConfigured,
+      source: clearBackdropInfo.source === 'header' ? 'settings' : clearBackdropInfo.source,
+      maskedKey: clearBackdropInfo.key ? maskSecretKey(clearBackdropInfo.key) : '',
+      endpoint: clearBackdropInfo.endpoint,
+    },
+  };
+}
+
 app.get('/api/remove-bg/status', (_req: Request, res: Response) => {
-  const info = resolveServerRemoveBgKeyInfo();
-  res.json({
-    configured: info.key.length > 0,
-    source: info.source === 'header' ? 'settings' : info.source,
-    maskedKey: info.key ? maskSecretKey(info.key) : '',
-  });
+  res.json(buildBackgroundRemovalStatusPayload());
 });
 
 app.post('/api/remove-bg/config', (req: Request, res: Response) => {
@@ -4681,15 +4782,60 @@ app.post('/api/remove-bg/config', (req: Request, res: Response) => {
 
   try {
     db.setAppMetaValue(REMOVE_BG_META_KEY, rawKey.length > 0 ? rawKey : null);
-    const info = resolveServerRemoveBgKeyInfo();
+    res.json({
+      ok: true,
+      ...buildBackgroundRemovalStatusPayload(),
+    });
+  } catch {
+    res.status(500).json({ ok: false, error: 'Failed to save remove.bg API key.' });
+  }
+});
+
+app.get('/api/clearbackdrop/status', (_req: Request, res: Response) => {
+  const info = resolveServerClearBackdropInfo();
+  res.json({
+    configured: info.key.length > 0,
+    source: info.source === 'header' ? 'settings' : info.source,
+    maskedKey: info.key ? maskSecretKey(info.key) : '',
+    endpoint: info.endpoint,
+  });
+});
+
+app.post('/api/clearbackdrop/config', (req: Request, res: Response) => {
+  const rawKey = typeof req.body?.apiKey === 'string' ? req.body.apiKey.trim() : '';
+  const hasEndpointField = typeof req.body?.endpoint === 'string';
+  const rawEndpoint = hasEndpointField ? req.body.endpoint.trim() : '';
+
+  if (rawKey.length > 256) {
+    res.status(400).json({ ok: false, error: 'ClearBackdrop API key is too long.' });
+    return;
+  }
+
+  if (hasEndpointField) {
+    const check = validateClearBackdropEndpoint(rawEndpoint);
+    if (!check.valid) {
+      res.status(400).json({ ok: false, error: check.reason || 'Invalid ClearBackdrop endpoint URL.' });
+      return;
+    }
+  }
+
+  try {
+    if (typeof req.body?.apiKey === 'string') {
+      db.setAppMetaValue(CLEARBACKDROP_META_KEY, rawKey.length > 0 ? rawKey : null);
+    }
+    if (hasEndpointField) {
+      db.setAppMetaValue(CLEARBACKDROP_URL_META_KEY, rawEndpoint.length > 0 ? rawEndpoint : null);
+    }
+    const info = resolveServerClearBackdropInfo();
     res.json({
       ok: true,
       configured: info.key.length > 0,
       source: info.source === 'header' ? 'settings' : info.source,
       maskedKey: info.key ? maskSecretKey(info.key) : '',
+      endpoint: info.endpoint,
     });
   } catch {
-    res.status(500).json({ ok: false, error: 'Failed to save remove.bg API key.' });
+    res.status(500).json({ ok: false, error: 'Failed to save ClearBackdrop configuration.' });
   }
 });
 
@@ -5531,12 +5677,15 @@ app.post('/api/remove-bg', (req: Request, res: Response) => {
       return;
     }
 
-    const { key: apiKey } = resolveServerRemoveBgKeyInfo(req.header('X-Remove-Bg-Key'));
-    if (!apiKey) {
+    const { key: removeBgApiKey } = resolveServerRemoveBgKeyInfo(req.header('X-Remove-Bg-Key'));
+    const clearBackdropInfo = resolveServerClearBackdropInfo(req.header('X-Clearbackdrop-Key'));
+    const clearBackdropKey = clearBackdropInfo.key;
+
+    if (!removeBgApiKey && !clearBackdropKey) {
       res.status(400).json({
         ok: false,
         error:
-          'Missing remove.bg API key. Set it in History & System -> GSI & Connections or VITE_REMOVE_BG_API_KEY in .env.',
+          'Missing background removal API key. Set CLEARBACKDROP_API_KEY or VITE_REMOVE_BG_API_KEY in .env, or configure it in History & System -> GSI & Connections.',
       });
       return;
     }
@@ -5569,75 +5718,130 @@ app.post('/api/remove-bg', (req: Request, res: Response) => {
         ? req.body.size.trim()
         : 'auto';
 
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 30000);
-
-    try {
+    const buildUploadForm = () => {
       const formData = new FormData();
       const fileBlob = new Blob([new Uint8Array(uploaded.buffer)], {
         type: sniff.mimeType || 'image/png',
       });
       formData.append('image_file', fileBlob, uploaded.originalname || 'avatar.png');
       formData.append('size', requestedSize);
+      return formData;
+    };
 
-      const upstream = await fetch('https://api.remove.bg/v1.0/removebg', {
-        method: 'POST',
-        headers: {
-          'X-Api-Key': apiKey,
-        },
-        body: formData,
-        signal: controller.signal,
-      });
-
-      const upstreamContentType = (upstream.headers.get('content-type') || '').toLowerCase();
-      if (!upstream.ok) {
-        const errText = await upstream.text().catch(() => '');
-        let parsedErr = '';
-        try {
-          const parsed = JSON.parse(errText) as {
-            error?: string;
-            message?: string;
-            errors?: Array<{ title?: string; detail?: string }>;
-          };
-          parsedErr =
-            parsed.errors?.[0]?.detail ||
-            parsed.errors?.[0]?.title ||
-            parsed.error ||
-            parsed.message ||
-            '';
-        } catch {
-          parsedErr = errText.trim();
-        }
-        const fallbackMsg =
-          upstream.status === 401 || upstream.status === 403
-            ? 'Invalid or unauthorized remove.bg API key.'
-            : upstream.status === 402 || upstream.status === 429
-            ? 'remove.bg credit quota or rate limit exceeded.'
-            : `remove.bg returned status ${upstream.status}.`;
-
-        res.status(upstream.status).json({
-          ok: false,
-          error: (parsedErr || fallbackMsg).slice(0, 300),
-        });
-        return;
+    const parseUpstreamError = async (upstream: globalThis.Response, providerName: string) => {
+      const errText = await upstream.text().catch(() => '');
+      let parsedErr = '';
+      try {
+        const parsed = JSON.parse(errText) as {
+          error?: string;
+          message?: string;
+          errors?: Array<{ title?: string; detail?: string }>;
+        };
+        parsedErr =
+          parsed.errors?.[0]?.detail ||
+          parsed.errors?.[0]?.title ||
+          parsed.error ||
+          parsed.message ||
+          '';
+      } catch {
+        parsedErr = errText.trim();
       }
+      const fallbackMsg =
+        upstream.status === 401 || upstream.status === 403
+          ? `Invalid or unauthorized ${providerName} API key.`
+          : upstream.status === 402 || upstream.status === 429
+          ? `${providerName} credit quota or rate limit exceeded.`
+          : `${providerName} returned status ${upstream.status}.`;
+      return (parsedErr || fallbackMsg).slice(0, 300);
+    };
 
+    const forwardUpstreamSuccess = async (upstream: globalThis.Response) => {
+      const upstreamContentType = (upstream.headers.get('content-type') || '').toLowerCase();
       if (upstreamContentType.includes('application/json') || upstreamContentType.includes('text/')) {
         const jsonPayload = await upstream.json().catch(() => ({}));
         res.json(jsonPayload);
         return;
       }
-
       const outBytes = Buffer.from(await upstream.arrayBuffer());
       const outMime = upstreamContentType.startsWith('image/')
         ? upstreamContentType.split(';')[0]
         : 'image/png';
       res.setHeader('Content-Type', outMime);
       res.send(outBytes);
+    };
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 30000);
+
+    try {
+      let lastErrorStatus = 502;
+      let lastErrorMessage = 'Background removal request failed or timed out.';
+
+      // 1. Prefer ClearBackdrop when configured (server-side only secret)
+      if (clearBackdropKey) {
+        const cbEndpointCheck = validateClearBackdropEndpoint(clearBackdropInfo.endpoint);
+        if (cbEndpointCheck.valid) {
+          try {
+            let cbRes = await fetch(cbEndpointCheck.url, {
+              method: 'POST',
+              headers: {
+                'X-Api-Key': clearBackdropKey,
+              },
+              body: buildUploadForm(),
+              signal: controller.signal,
+            });
+            if (cbRes.status === 401) {
+              cbRes = await fetch(cbEndpointCheck.url, {
+                method: 'POST',
+                headers: {
+                  Authorization: `Bearer ${clearBackdropKey}`,
+                },
+                body: buildUploadForm(),
+                signal: controller.signal,
+              });
+            }
+            if (cbRes.ok) {
+              await forwardUpstreamSuccess(cbRes);
+              return;
+            }
+            lastErrorStatus = cbRes.status;
+            lastErrorMessage = await parseUpstreamError(cbRes, 'ClearBackdrop');
+          } catch {
+            lastErrorStatus = 502;
+            lastErrorMessage = 'Background removal request to ClearBackdrop failed or timed out.';
+          }
+        } else {
+          lastErrorStatus = 400;
+          lastErrorMessage = cbEndpointCheck.reason || 'Invalid ClearBackdrop endpoint URL.';
+        }
+
+        if (!removeBgApiKey) {
+          res.status(lastErrorStatus).json({ ok: false, error: lastErrorMessage });
+          return;
+        }
+      }
+
+      // 2. Use remove.bg (primary when ClearBackdrop is unset, or fallback if configured)
+      const upstream = await fetch('https://api.remove.bg/v1.0/removebg', {
+        method: 'POST',
+        headers: {
+          'X-Api-Key': removeBgApiKey,
+        },
+        body: buildUploadForm(),
+        signal: controller.signal,
+      });
+
+      if (!upstream.ok) {
+        const msg = await parseUpstreamError(upstream, 'remove.bg');
+        res.status(upstream.status).json({ ok: false, error: msg });
+        return;
+      }
+
+      await forwardUpstreamSuccess(upstream);
     } catch {
       res.status(502).json({
         ok: false,
-        error: 'Background removal request to remove.bg failed or timed out.',
+        error: 'Background removal request failed or timed out.',
       });
     } finally {
       clearTimeout(timeout);

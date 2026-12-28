@@ -155,3 +155,60 @@ test('merges curated PATCH_NOTES.md sections from failed versions together with 
   assert.match(md, /Fixed NSIS variable scope warning/);
   assert.match(md, /compare\/1\.0\.9\.\.\.1\.0\.11/);
 });
+
+test('renders curated intro paragraphs at top and supports ## Unreleased fallback without duplicating on failed builds', () => {
+  const gitTagMap = new Map([
+    ['1.1.8', '1.1.8'],
+  ]);
+  const releasesData = [
+    { tag_name: '1.1.8', draft: false, prerelease: false, body: 'published' },
+  ];
+  const patchNotesMarkdown = [
+    '# StageX HUD Patch Notes',
+    '',
+    '## Unreleased',
+    '',
+    'This update makes OBS control and demo reviews smoother for first-time broadcasters.',
+    '',
+    '- New Features & Improvements',
+    '  - *Overlay Cursor Mode*: Press Alt+I to click overlay controls without alt-tabbing.',
+    '- Bug Fixes',
+    '  - *OBS Reconnect*: Added clearer guidance when OBS WebSocket is turned off.',
+  ].join('\n');
+
+  const md = generateReleaseNotes({
+    version: '1.1.9',
+    previousVersion: '1.1.8',
+    releasesData,
+    patchNotesMarkdown,
+    repoSlug: 'n4wpe/StageX',
+    gitTagMap,
+    readCommitsFn: () => [],
+  });
+
+  const introIdx = md.indexOf('This update makes OBS control');
+  const featuresIdx = md.indexOf('- New Features & Improvements');
+  const fixesIdx = md.indexOf('- Bug Fixes');
+  assert.ok(introIdx > 0 && featuresIdx > introIdx && fixesIdx > featuresIdx);
+  assert.match(md, /\*Overlay Cursor Mode\*: Press Alt\+I/);
+  assert.match(md, /\*OBS Reconnect\*: Added clearer guidance/);
+});
+
+test('preserves multi-line commit body explanations when falling back to git commits', () => {
+  const md = generateReleaseNotes({
+    version: '1.1.10',
+    previousVersion: '1.1.9',
+    releasesData: [{ tag_name: '1.1.9', draft: false, prerelease: false, body: 'published' }],
+    repoSlug: 'n4wpe/StageX',
+    gitTagMap: new Map([['1.1.9', '1.1.9']]),
+    readCommitsFn: () => [
+      'feat: Add Team Workspace\nAdded cloud team workspace so remote crews can share rosters and HUD settings in real time.',
+    ],
+  });
+
+  assert.match(
+    md,
+    /\*Add Team Workspace\*: Added cloud team workspace so remote crews can share rosters and HUD settings in real time\./,
+  );
+});
+

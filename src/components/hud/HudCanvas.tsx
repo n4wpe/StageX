@@ -135,6 +135,45 @@ export function HudCanvas({
       new URLSearchParams(window.location.search).get('overlay') === 'true',
     [],
   );
+  const showOverlayDemoSpeed = isOverlayMode && (overlayFlags.showOverlayDemoSpeed ?? true);
+  const showOverlayObsCompanion = isOverlayMode && (overlayFlags.showOverlayObsCompanion ?? true);
+  const hasOverlayCompanionLayer = showOverlayDemoSpeed || showOverlayObsCompanion;
+  const [overlayInteractive, setOverlayInteractive] = useState(false);
+
+  useEffect(() => {
+    if (!hasOverlayCompanionLayer) {
+      setOverlayInteractive(false);
+      return undefined;
+    }
+    const bridge = window.stagexDesktop;
+    if (!bridge) return undefined;
+    let active = true;
+    void bridge.getHudOverlayState?.().then((state) => {
+      if (active && state) {
+        setOverlayInteractive(Boolean(state.interactive));
+      }
+    });
+    const unsubscribe = bridge.onHudOverlayStateChange?.((state) => {
+      setOverlayInteractive(Boolean(state.interactive));
+    });
+    return () => {
+      active = false;
+      unsubscribe?.();
+    };
+  }, [hasOverlayCompanionLayer]);
+
+  useEffect(() => {
+    if (!overlayInteractive || !hasOverlayCompanionLayer) return undefined;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        window.stagexDesktop?.setOverlayInteractive?.(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [overlayInteractive, hasOverlayCompanionLayer]);
+
   const displayedScene = resolveDisplayedHudScene({
     activeScene,
     sceneOverride,
@@ -524,8 +563,16 @@ export function HudCanvas({
               <BroadcastOverlays replayMinimalOnly />
               <CustomKillfeed replayMinimalOnly />
               <TopScoreboard hideMapWinPips hideEyebrowHeader />
-              {isOverlayMode && <OverlayDemoTimescalePanel />}
-              {isOverlayMode && <OverlayObsCompanionPanel />}
+              {overlayInteractive && hasOverlayCompanionLayer && (
+                <div
+                  data-testid="overlay-interact-backdrop"
+                  onClick={() => window.stagexDesktop?.setOverlayInteractive?.(false)}
+                  className="pointer-events-auto fixed inset-0 z-[34] bg-transparent cursor-default"
+                  title="Click anywhere outside panels (or press Esc / Alt+I) to return to CS:GO / CS2"
+                />
+              )}
+              {showOverlayDemoSpeed && <OverlayDemoTimescalePanel />}
+              {showOverlayObsCompanion && <OverlayObsCompanionPanel />}
               <PlayerSidebars replayMinimalMode />
               <FocusedPlayerCard replayMinimalMode hideSponsorBar />
             </div>
@@ -541,8 +588,16 @@ export function HudCanvas({
             <BroadcastOverlays />
             <CustomKillfeed />
             <TopScoreboard />
-            {isOverlayMode && <OverlayDemoTimescalePanel />}
-            {isOverlayMode && <OverlayObsCompanionPanel />}
+            {overlayInteractive && hasOverlayCompanionLayer && (
+              <div
+                data-testid="overlay-interact-backdrop"
+                onClick={() => window.stagexDesktop?.setOverlayInteractive?.(false)}
+                className="pointer-events-auto fixed inset-0 z-[34] bg-transparent cursor-default"
+                title="Click anywhere outside panels (or press Esc / Alt+I) to return to CS:GO / CS2"
+              />
+            )}
+            {showOverlayDemoSpeed && <OverlayDemoTimescalePanel />}
+            {showOverlayObsCompanion && <OverlayObsCompanionPanel />}
             <PlayerSidebars />
             <FocusedPlayerCard />
             <TimeoutOverlay />

@@ -234,13 +234,13 @@ export function ImageUploader({
     if (!removeBgReady) {
       setStatusMessage({
         type: 'error',
-        text: 'Missing remove.bg API key. Set it in History & System -> GSI & Connections or VITE_REMOVE_BG_API_KEY in .env.',
+        text: 'Missing background removal API key. Set CLEARBACKDROP_API_KEY or VITE_REMOVE_BG_API_KEY in .env, or configure it in History & System -> GSI & Connections.',
       });
       return;
     }
 
     setIsRemovingBg(true);
-    setStatusMessage({ type: 'info', text: 'Removing background via remove.bg...' });
+    setStatusMessage({ type: 'info', text: 'Removing background...' });
     try {
       const cutoutDataUrl = await removeBackgroundFromImage(value.trim(), {
         serverConfigured: serverRemoveBgConfigured,
@@ -556,10 +556,10 @@ export function ImageUploader({
               }}
               className="rounded border-slate-300 text-[#0284C7] focus:ring-[#0284C7]"
             />
-            <span>Auto-Remove Background (remove.bg)</span>
+            <span>Auto-Remove Background (ClearBackdrop / remove.bg)</span>
           </label>
           <span className="text-[10px] font-mono-tabular text-slate-500">
-            {removeBgReady ? 'remove.bg ready' : 'Set key in GSI & Connections'}
+            {removeBgReady ? 'Background removal ready' : 'Set key in GSI & Connections'}
           </span>
         </div>
       )}

@@ -1012,7 +1012,7 @@ export const BroadcastOverlays: React.FC<BroadcastOverlaysProps> = ({
         data-testid="hud-top-right-timeout-choreo"
         data-component-visible={String(!topRightHidden)}
         style={{
-          top: isOverlayMode ? '122px' : '20px',
+          top: isOverlayMode && (overlayFlags.showOverlayObsCompanion ?? true) ? '122px' : '20px',
           transform: topRightHidden ? 'translate3d(440px, 0, 0)' : 'translate3d(0, 0, 0)',
           opacity: topRightHidden ? 0 : 1,
           transitionProperty: 'transform, opacity',
