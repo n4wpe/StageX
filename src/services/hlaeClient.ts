@@ -1,5 +1,5 @@
 import type { GsiGameSource } from '../types/stagex';
-import type { CsgoBuildVersion } from '../utils/stagexLogic';
+import type { Cs2BuildVersion, CsgoBuildVersion } from '../utils/stagexLogic';
 import { resolveCommandApiOrigin } from './cs2CommandClient';
 
 export interface RgbaColor {
@@ -78,13 +78,14 @@ export interface HlaeGsiConfigStatus {
 
 export type HlaeGameTarget = 'CS2' | 'CSGO_LEGACY';
 export type HlaeTargetGameSetting = 'AUTO' | HlaeGameTarget;
-export type { CsgoBuildVersion };
+export type { Cs2BuildVersion, CsgoBuildVersion };
 
 export interface HlaeConfig {
   hlaeDir: string;
   cs2ExePath: string;
   csgoExePath: string;
   targetGame?: HlaeTargetGameSetting;
+  cs2Build?: Cs2BuildVersion;
   csgoBuild?: CsgoBuildVersion;
   selectedReleaseTag?: string;
   launchArgs: HlaeLaunchArgsConfig;
@@ -137,10 +138,13 @@ export interface HlaeStatusResponse {
     cs2ExePath: string;
     cs2ExeExists: boolean;
     cs2BinDir: string | null;
+    detectedCs2PatchVersion?: string | null;
+    suggestedCs2Build?: Cs2BuildVersion | null;
     readyToInject: boolean;
     csgoExePath?: string;
     csgoExeExists?: boolean;
     csgoRootDir?: string | null;
+    detectedCsgoPatchVersion?: string | null;
     readyToInjectCsgo?: boolean;
   };
   detectedInstallations: HlaeDetectionCandidate[];
@@ -208,6 +212,7 @@ export async function saveHlaeConfig(
     cs2ExePath: string;
     csgoExePath: string;
     targetGame: HlaeTargetGameSetting;
+    cs2Build: Cs2BuildVersion;
     csgoBuild: CsgoBuildVersion;
     selectedReleaseTag: string;
     launchArgs: Partial<HlaeLaunchArgsConfig>;
@@ -244,6 +249,7 @@ export async function saveAndApplyHlaeToNetcon(
     cs2ExePath: string;
     csgoExePath: string;
     targetGame: HlaeTargetGameSetting;
+    cs2Build: Cs2BuildVersion;
     csgoBuild: CsgoBuildVersion;
     selectedReleaseTag: string;
     launchArgs: Partial<HlaeLaunchArgsConfig>;

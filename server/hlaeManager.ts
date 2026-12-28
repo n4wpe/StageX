@@ -22,9 +22,13 @@ import { buildGsiCfgContent } from '../src/utils/gsiConfig';
 import type { GsiGameSource } from '../src/types/stagex';
 import {
   CURATED_HLAE_RELEASES,
+  getCs2BuildProfile,
   getCsgoBuildProfile,
+  inferCs2BuildFromPatchVersion,
+  normalizeCs2BuildVersion,
   normalizeCsgoBuildVersion,
   resolveEffectiveHlaeGame,
+  type Cs2BuildVersion,
   type CsgoBuildVersion,
   type HlaeTargetGameSetting,
 } from '../src/utils/stagexLogic';
@@ -32,8 +36,12 @@ import {
 export type HlaeGameTarget = 'CS2' | 'CSGO_LEGACY';
 export {
   CURATED_HLAE_RELEASES,
+  getCs2BuildProfile,
   getCsgoBuildProfile,
+  inferCs2BuildFromPatchVersion,
+  normalizeCs2BuildVersion,
   normalizeCsgoBuildVersion,
+  type Cs2BuildVersion,
   type CsgoBuildVersion,
   type HlaeTargetGameSetting,
 };
@@ -117,6 +125,7 @@ export interface HlaeConfig {
   cs2ExePath: string;
   csgoExePath: string;
   targetGame: HlaeTargetGameSetting;
+  cs2Build: Cs2BuildVersion;
   csgoBuild: CsgoBuildVersion;
   selectedReleaseTag: string;
   launchArgs: HlaeLaunchArgsConfig;
@@ -169,10 +178,13 @@ export interface HlaeStatusResponse {
     cs2ExePath: string;
     cs2ExeExists: boolean;
     cs2BinDir: string | null;
+    detectedCs2PatchVersion?: string | null;
+    suggestedCs2Build?: Cs2BuildVersion | null;
     readyToInject: boolean;
     csgoExePath: string;
     csgoExeExists: boolean;
     csgoRootDir: string | null;
+    detectedCsgoPatchVersion?: string | null;
     readyToInjectCsgo: boolean;
   };
   detectedInstallations: HlaeDetectionCandidate[];
@@ -221,6 +233,7 @@ export const DEFAULT_HLAE_CONFIG: HlaeConfig = {
   cs2ExePath: '',
   csgoExePath: '',
   targetGame: 'AUTO',
+  cs2Build: 'CS2_LATEST',
   csgoBuild: 'CSGO_2023_LEGACY',
   selectedReleaseTag: '',
   launchArgs: {
@@ -256,7 +269,8 @@ export const DEFAULT_HLAE_CONFIG: HlaeConfig = {
 const GITHUB_RELEASE_API_URL =
   'https://api.github.com/repos/advancedfx/advancedfx/releases/latest';
 const GITHUB_RELEASES_LIST_API_URL =
-  'https://api.github.com/repos/advancedfx/advancedfx/releases?per_page=40';
+  'https://api.github.com/repos/advancedfx/advancedfx/releases?per_page=100';
+const GITHUB_RELEASES_MAX_PAGES = 3;
 const GITHUB_RELEASE_BY_TAG_API_PREFIX =
   'https://api.github.com/repos/advancedfx/advancedfx/releases/tags/';
 const HLAE_VERSION_MARKER_FILENAME = '.stagex-hlae-version.json';
@@ -492,15 +506,21 @@ export function buildHlaeStartupCommands(
     mirvWsUrl?: string;
     includeKillfeedSource?: boolean;
     includeCs2MirvScript?: boolean;
+    cs2Build?: Cs2BuildVersion;
   },
 ): string[] {
   const includeKillfeedSource = options?.includeKillfeedSource !== false;
   const mirvWsUrl = (options?.mirvWsUrl || '').trim() || 'ws://127.0.0.1:3001/mirv';
+  const cs2Profile = getCs2BuildProfile(options?.cs2Build);
+  const effectiveIncludeCs2Mirv =
+    options?.includeCs2MirvScript !== undefined
+      ? options.includeCs2MirvScript && cs2Profile.supportsMirvScript
+      : cs2Profile.supportsMirvScript;
   const killfeedCmds = includeKillfeedSource
     ? buildHlaeKillfeedStartupCommands({
         game,
         mirvWsUrl,
-        includeCs2MirvScript: options?.includeCs2MirvScript,
+        includeCs2MirvScript: effectiveIncludeCs2Mirv,
       })
     : [];
 
@@ -529,11 +549,34 @@ export function buildHlaeStartupCommands(
     return cmds;
   }
 
-  const cmds = [...HLAE_GAME_START_COMMANDS, ...CS2_ONLY_GAME_START_COMMANDS];
-  if (game === 'CS2' && (launchArgs.tools === true || hasToolsLaunchFlag(launchArgs.extraArgs))) {
+  const cs2OnlyFiltered = CS2_ONLY_GAME_START_COMMANDS.filter((cmd) => {
+    if (!cs2Profile.supportsTrueViewCvar && cmd.startsWith('cl_trueview_show_status ')) {
+      return false;
+    }
+    return true;
+  });
+  const cs2CrosshairFiltered = CS2_CROSSHAIR_GAME_START_COMMANDS.filter((cmd) => {
+    if (
+      !cs2Profile.supportsCrosshairScreenHeight &&
+      cmd.startsWith('cl_crosshair_screen_height ')
+    ) {
+      return false;
+    }
+    if (!cs2Profile.supportsCrosshairRecoil && cmd.startsWith('cl_crosshair_recoil ')) {
+      return false;
+    }
+    return true;
+  });
+
+  const cmds = [...HLAE_GAME_START_COMMANDS, ...cs2OnlyFiltered];
+  if (
+    game === 'CS2' &&
+    cs2Profile.supportsToolsMode &&
+    (launchArgs.tools === true || hasToolsLaunchFlag(launchArgs.extraArgs))
+  ) {
     cmds.push(CS2_TOOLS_STARTUP_CROSSHAIR_COMMAND);
   }
-  cmds.push(...CS2_CROSSHAIR_GAME_START_COMMANDS);
+  cmds.push(...cs2CrosshairFiltered);
   cmds.push(...killfeedCmds);
   return cmds;
 }
@@ -1247,30 +1290,83 @@ export function buildCuratedFallbackReleases(): HlaeLatestReleaseInfo[] {
   });
 }
 
+export function buildDirectHlaeReleaseFallback(tagName: string): HlaeLatestReleaseInfo {
+  const normalizedTag = tagName.trim();
+  const ver = normalizedTag.replace(/^v/i, '');
+  const assetName = `hlae_${ver.replace(/\./g, '_')}.zip`;
+  const eraLabel = resolveCuratedEraLabel(normalizedTag);
+  return {
+    tagName: normalizedTag,
+    version: ver,
+    name: eraLabel ? `HLAE ${ver} (${eraLabel})` : `HLAE ${ver}`,
+    publishedAt: '',
+    htmlUrl: `https://github.com/advancedfx/advancedfx/releases/tag/${encodeURIComponent(normalizedTag)}`,
+    assetName,
+    assetSizeBytes: 0,
+    downloadUrl: `https://github.com/advancedfx/advancedfx/releases/download/${encodeURIComponent(normalizedTag)}/${assetName}`,
+    ...(eraLabel ? { eraLabel } : {}),
+  };
+}
+
 export async function fetchHlaeReleaseByTag(rawTag?: string): Promise<HlaeLatestReleaseInfo> {
   const parsedTag = parseHlaeReleaseTag(rawTag);
   if (!parsedTag.ok) {
     throw new Error(parsedTag.error);
   }
 
-  const targetUrl = parsedTag.tag
-    ? `${GITHUB_RELEASE_BY_TAG_API_PREFIX}${encodeURIComponent(parsedTag.tag)}`
-    : GITHUB_RELEASE_API_URL;
-
-  const { buffer } = await fetchGithubHttpsWithRedirectValidation(targetUrl, {
-    accept: 'application/vnd.github+json',
-    maxBytes: 2 * 1024 * 1024,
-    timeoutMs: 15000,
-  });
-
-  const payload = JSON.parse(buffer.toString('utf8')) as RawGithubReleasePayload;
-  const parsed = parseGithubReleasePayload(payload);
-  if (!parsed) {
-    throw new Error(
-      `Official advancedfx GitHub release (${parsedTag.tag || 'latest'}) did not contain a valid HLAE .zip asset.`,
-    );
+  if (!parsedTag.tag) {
+    const { buffer } = await fetchGithubHttpsWithRedirectValidation(GITHUB_RELEASE_API_URL, {
+      accept: 'application/vnd.github+json',
+      maxBytes: 2 * 1024 * 1024,
+      timeoutMs: 15000,
+    });
+    const payload = JSON.parse(buffer.toString('utf8')) as RawGithubReleasePayload;
+    const parsed = parseGithubReleasePayload(payload);
+    if (!parsed) {
+      throw new Error('Official advancedfx GitHub release (latest) did not contain a valid HLAE .zip asset.');
+    }
+    return parsed;
   }
-  return parsed;
+
+  const cleanNoV = parsedTag.tag.replace(/^v/i, '');
+  const candidateTags = Array.from(new Set([parsedTag.tag, `v${cleanNoV}`, cleanNoV]));
+  let lastErr: unknown = null;
+  let shouldTryDirectAsset = false;
+
+  for (const tagCandidate of candidateTags) {
+    const targetUrl = `${GITHUB_RELEASE_BY_TAG_API_PREFIX}${encodeURIComponent(tagCandidate)}`;
+    try {
+      const { buffer } = await fetchGithubHttpsWithRedirectValidation(targetUrl, {
+        accept: 'application/vnd.github+json',
+        maxBytes: 2 * 1024 * 1024,
+        timeoutMs: 15000,
+      });
+      const payload = JSON.parse(buffer.toString('utf8')) as RawGithubReleasePayload;
+      const parsed = parseGithubReleasePayload(payload);
+      if (parsed) {
+        return parsed;
+      }
+      lastErr = new Error(
+        `Official advancedfx GitHub release (${tagCandidate}) did not contain a valid HLAE .zip asset.`,
+      );
+    } catch (err) {
+      lastErr = err;
+      const msg = err instanceof Error ? err.message : '';
+      if (/HTTP 403|HTTP 429|HTTP 404/i.test(msg)) {
+        shouldTryDirectAsset = true;
+      }
+    }
+  }
+
+  // Fallback for GitHub API rate limits (403/429) or alternate older tag URLs:
+  // return the official allowlisted direct release download URL so installRelease can fetch it.
+  if (shouldTryDirectAsset) {
+    return buildDirectHlaeReleaseFallback(parsedTag.tag);
+  }
+
+  throw lastErr instanceof Error
+    ? lastErr
+    : new Error(`Could not resolve HLAE release "${parsedTag.tag}".`);
 }
 
 export async function fetchLatestHlaeRelease(): Promise<HlaeLatestReleaseInfo> {
@@ -1278,25 +1374,40 @@ export async function fetchLatestHlaeRelease(): Promise<HlaeLatestReleaseInfo> {
 }
 
 export async function fetchAvailableHlaeReleases(): Promise<HlaeLatestReleaseInfo[]> {
-  const { buffer } = await fetchGithubHttpsWithRedirectValidation(GITHUB_RELEASES_LIST_API_URL, {
-    accept: 'application/vnd.github+json',
-    maxBytes: 4 * 1024 * 1024,
-    timeoutMs: 15000,
-  });
-
-  const payload = JSON.parse(buffer.toString('utf8')) as RawGithubReleasePayload[];
-  const list = Array.isArray(payload) ? payload : [];
   const releases: HlaeLatestReleaseInfo[] = [];
   const seen = new Set<string>();
+  let firstError: unknown = null;
 
-  for (const item of list) {
-    if (item?.prerelease) continue;
-    const parsed = parseGithubReleasePayload(item);
-    if (!parsed) continue;
-    const key = parsed.tagName.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    releases.push(parsed);
+  for (let page = 1; page <= GITHUB_RELEASES_MAX_PAGES; page += 1) {
+    const pageUrl = `${GITHUB_RELEASES_LIST_API_URL}&page=${page}`;
+    try {
+      const { buffer } = await fetchGithubHttpsWithRedirectValidation(pageUrl, {
+        accept: 'application/vnd.github+json',
+        maxBytes: 6 * 1024 * 1024,
+        timeoutMs: 15000,
+      });
+      const payload = JSON.parse(buffer.toString('utf8')) as RawGithubReleasePayload[];
+      const list = Array.isArray(payload) ? payload : [];
+      if (list.length === 0) break;
+
+      for (const item of list) {
+        if (item?.prerelease) continue;
+        const parsed = parseGithubReleasePayload(item);
+        if (!parsed) continue;
+        const key = parsed.tagName.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        releases.push(parsed);
+      }
+
+      if (list.length < 100) break;
+    } catch (err) {
+      if (page === 1) {
+        firstError = err;
+      }
+      // Keep any releases already retrieved on earlier pages and fall through to curated presets
+      break;
+    }
   }
 
   for (const curated of buildCuratedFallbackReleases()) {
@@ -1305,6 +1416,10 @@ export async function fetchAvailableHlaeReleases(): Promise<HlaeLatestReleaseInf
       seen.add(key);
       releases.push(curated);
     }
+  }
+
+  if (releases.length === 0 && firstError) {
+    throw firstError instanceof Error ? firstError : new Error('Could not fetch HLAE releases.');
   }
 
   return releases;
@@ -1385,6 +1500,9 @@ export function extractZipBufferSafely(
   const totalEntries = zipBuffer.readUInt16LE(eocdOffset + 10);
   const centralDirOffset = zipBuffer.readUInt32LE(eocdOffset + 16);
 
+  if (totalEntries === 0xffff || centralDirOffset === 0xffffffff) {
+    throw new Error('ZIP64 archives are not supported by the built-in HLAE extractor.');
+  }
   if (totalEntries > MAX_EXTRACT_ENTRIES) {
     throw new Error(`ZIP archive contains too many entries (${totalEntries} > ${MAX_EXTRACT_ENTRIES}).`);
   }
@@ -1820,16 +1938,27 @@ function appendStartupCvarFlags(
   cmdParts: string[],
   extraTokens: string[],
   csgoBuild?: CsgoBuildVersion,
+  cs2Build?: Cs2BuildVersion,
 ): void {
   const hasCvarFlag = (cvar: string) =>
     extraTokens.some((t) => t.toLowerCase() === `+${cvar.toLowerCase()}`);
-  const profile = csgoBuild ? getCsgoBuildProfile(csgoBuild) : null;
+  const csgoProfile = csgoBuild ? getCsgoBuildProfile(csgoBuild) : null;
+  const cs2Profile = !csgoProfile ? getCs2BuildProfile(cs2Build) : null;
   for (const [cvar, val] of HLAE_STARTUP_CVAR_PAIRS) {
-    if (profile) {
-      if (cvar === 'cl_obs_interp_enable' && !profile.supportsObsInterpCvar) continue;
+    if (csgoProfile) {
+      if (cvar === 'cl_obs_interp_enable' && !csgoProfile.supportsObsInterpCvar) continue;
       if (
         cvar === 'cl_drawhud_force_deathnotices' &&
-        !profile.supportsForceDeathnoticesCvar
+        !csgoProfile.supportsForceDeathnoticesCvar
+      ) {
+        continue;
+      }
+    }
+    if (cs2Profile) {
+      if (cvar === 'cl_obs_interp_enable' && !cs2Profile.supportsObsInterpCvar) continue;
+      if (
+        cvar === 'cl_drawhud_force_deathnotices' &&
+        !cs2Profile.supportsForceDeathnoticesCvar
       ) {
         continue;
       }
@@ -1838,7 +1967,7 @@ function appendStartupCvarFlags(
       cmdParts.push(`+${cvar}`, val);
     }
   }
-  if (profile) {
+  if (csgoProfile) {
     for (const [cvar, val] of CSGO_ONLY_STARTUP_CVAR_PAIRS) {
       if (!hasCvarFlag(cvar)) {
         cmdParts.push(`+${cvar}`, val);
@@ -1846,6 +1975,16 @@ function appendStartupCvarFlags(
     }
   } else {
     for (const [cvar, val] of CS2_ONLY_STARTUP_CVAR_PAIRS) {
+      if (cs2Profile) {
+        if (cvar === 'cl_trueview_show_status' && !cs2Profile.supportsTrueViewCvar) continue;
+        if (
+          cvar === 'cl_crosshair_screen_height' &&
+          !cs2Profile.supportsCrosshairScreenHeight
+        ) {
+          continue;
+        }
+        if (cvar === 'cl_crosshair_recoil' && !cs2Profile.supportsCrosshairRecoil) continue;
+      }
       if (!hasCvarFlag(cvar)) {
         cmdParts.push(`+${cvar}`, val);
       }
@@ -1857,7 +1996,9 @@ export function buildHlaeLaunchArguments(params: {
   hookSource2DllPath: string;
   cs2ExePath: string;
   launchArgs: HlaeLaunchArgsConfig;
+  cs2Build?: Cs2BuildVersion;
 }): string[] {
+  const cs2Profile = getCs2BuildProfile(params.cs2Build);
   const args: string[] = [];
   if (params.launchArgs.customLoader) args.push('-customLoader');
   if (params.launchArgs.noGui) args.push('-noGui');
@@ -1879,7 +2020,7 @@ export function buildHlaeLaunchArguments(params: {
   if (params.launchArgs.insecure !== false && !hasToken('-insecure')) {
     cs2CmdParts.push('-insecure');
   }
-  if (params.launchArgs.tools !== false && !hasToken('-tools')) {
+  if (cs2Profile.supportsToolsMode && params.launchArgs.tools !== false && !hasToken('-tools')) {
     cs2CmdParts.push('-tools');
   }
   if (params.launchArgs.console && !hasToken('-console')) {
@@ -1905,7 +2046,7 @@ export function buildHlaeLaunchArguments(params: {
   if (!hasToken('-h') && !hasToken('-height')) {
     cs2CmdParts.push('-h', '1080');
   }
-  appendStartupCvarFlags(cs2CmdParts, extraTokens);
+  appendStartupCvarFlags(cs2CmdParts, extraTokens, undefined, cs2Profile.id);
   if (extraTrimmed) {
     cs2CmdParts.push(extraTrimmed);
   }
@@ -2095,6 +2236,45 @@ export function inspectCsgoGsiConfig(
   expectedLocalPort: number,
 ): HlaeGsiConfigStatus {
   return inspectGsiConfigInDir(resolveCsgoCfgDirFromExe(csgoExePath), expectedLocalPort);
+}
+
+export interface GameSteamInfInfo {
+  steamInfPath: string | null;
+  patchVersion: string | null;
+  clientVersion: string | null;
+  suggestedCs2Build: Cs2BuildVersion | null;
+}
+
+export function inspectGameSteamInf(
+  exePath: string,
+  game: HlaeGameTarget,
+): GameSteamInfInfo {
+  const cfgDir =
+    game === 'CSGO_LEGACY'
+      ? resolveCsgoCfgDirFromExe(exePath)
+      : resolveCs2CfgDirFromExe(exePath);
+  if (!cfgDir) {
+    return { steamInfPath: null, patchVersion: null, clientVersion: null, suggestedCs2Build: null };
+  }
+  const steamInfPath = path.resolve(cfgDir, '..', 'steam.inf');
+  try {
+    if (!fs.existsSync(steamInfPath)) {
+      return { steamInfPath, patchVersion: null, clientVersion: null, suggestedCs2Build: null };
+    }
+    const content = fs.readFileSync(steamInfPath, 'utf8');
+    const patchMatch = content.match(/^\s*PatchVersion\s*=\s*([^\r\n]+)/im);
+    const clientMatch = content.match(/^\s*ClientVersion\s*=\s*([^\r\n]+)/im);
+    const patchVersion = patchMatch ? patchMatch[1].trim() : null;
+    const clientVersion = clientMatch ? clientMatch[1].trim() : null;
+    return {
+      steamInfPath,
+      patchVersion,
+      clientVersion,
+      suggestedCs2Build: game === 'CS2' ? inferCs2BuildFromPatchVersion(patchVersion) : null,
+    };
+  } catch {
+    return { steamInfPath, patchVersion: null, clientVersion: null, suggestedCs2Build: null };
+  }
 }
 
 export function formatLaunchCommandPreview(exePath: string, args: string[]): string {
@@ -2355,6 +2535,7 @@ export class HlaeManager {
             ? path.resolve(parsed.csgoExePath.trim())
             : '',
         targetGame: normalizeHlaeTargetGame(parsed.targetGame),
+        cs2Build: normalizeCs2BuildVersion(parsed.cs2Build),
         csgoBuild: normalizeCsgoBuildVersion(parsed.csgoBuild),
         selectedReleaseTag: parsedReleaseTag.ok ? parsedReleaseTag.tag : '',
         launchArgs: normalizeHlaeLaunchArgs(parsed.launchArgs),
@@ -2496,6 +2677,7 @@ export class HlaeManager {
           cs2ExePath ||
           'C:\\Program Files (x86)\\Steam\\steamapps\\common\\Counter-Strike Global Offensive\\game\\bin\\win64\\cs2.exe',
         launchArgs: this.config.launchArgs,
+        cs2Build: this.config.cs2Build,
       });
 
       const csgoProfile = getCsgoBuildProfile(this.config.csgoBuild);
@@ -2622,6 +2804,7 @@ export class HlaeManager {
         cs2ExePath ||
         'C:\\Program Files (x86)\\Steam\\steamapps\\common\\Counter-Strike Global Offensive\\game\\bin\\win64\\cs2.exe',
       launchArgs: this.config.launchArgs,
+      cs2Build: this.config.cs2Build,
     });
 
     const csgoProfile = getCsgoBuildProfile(this.config.csgoBuild);
@@ -2636,6 +2819,9 @@ export class HlaeManager {
       launchArgs: this.config.launchArgs,
       csgoBuild: this.config.csgoBuild,
     });
+
+    const cs2SteamInf = inspectGameSteamInf(cs2ExePath, 'CS2');
+    const csgoSteamInf = inspectGameSteamInf(csgoExePath, 'CSGO_LEGACY');
 
     return {
       ok: true,
@@ -2657,10 +2843,13 @@ export class HlaeManager {
         cs2ExePath,
         cs2ExeExists,
         cs2BinDir: cs2ExePath ? path.dirname(cs2ExePath) : null,
+        detectedCs2PatchVersion: cs2SteamInf.patchVersion,
+        suggestedCs2Build: cs2SteamInf.suggestedCs2Build,
         readyToInject: inspected.exeExists && inspected.hookSource2Exists && cs2ExeExists,
         csgoExePath,
         csgoExeExists,
         csgoRootDir: csgoExePath ? path.dirname(csgoExePath) : null,
+        detectedCsgoPatchVersion: csgoSteamInf.patchVersion,
         readyToInjectCsgo:
           inspected.exeExists &&
           (inspected.hookSource1Exists || !csgoUsesCustomLoader) &&
@@ -2714,6 +2903,7 @@ export class HlaeManager {
       cs2ExePath: string;
       csgoExePath: string;
       targetGame: HlaeTargetGameSetting;
+      cs2Build: Cs2BuildVersion;
       csgoBuild: CsgoBuildVersion;
       selectedReleaseTag: string;
       launchArgs: Partial<HlaeLaunchArgsConfig>;
@@ -2768,6 +2958,10 @@ export class HlaeManager {
 
     if (patch.targetGame !== undefined) {
       this.config.targetGame = normalizeHlaeTargetGame(patch.targetGame);
+    }
+
+    if (patch.cs2Build !== undefined) {
+      this.config.cs2Build = normalizeCs2BuildVersion(patch.cs2Build);
     }
 
     if (patch.csgoBuild !== undefined) {
@@ -2875,10 +3069,53 @@ export class HlaeManager {
       const release = parsedTag.tag
         ? await fetchHlaeReleaseByTag(parsedTag.tag)
         : await this.checkLatestRelease();
-      const { buffer } = await fetchGithubHttpsWithRedirectValidation(release.downloadUrl, {
-        maxBytes: MAX_DOWNLOAD_BYTES,
-        timeoutMs: 120000,
-      });
+
+      const candidateDownloadUrls = Array.from(
+        new Set([
+          release.downloadUrl,
+          ...(parsedTag.tag
+            ? (() => {
+                const ver = release.version.replace(/^v/i, '');
+                const verUnd = ver.replace(/\./g, '_');
+                const tagNoV = release.tagName.replace(/^v/i, '');
+                const tags = Array.from(new Set([release.tagName, `v${tagNoV}`, tagNoV]));
+                const names = [`hlae_${verUnd}.zip`, `HLAE_${ver}.zip`, `hlae_${ver}.zip`, `HLAE_${verUnd}.zip`];
+                const out: string[] = [];
+                for (const t of tags) {
+                  for (const n of names) {
+                    out.push(`https://github.com/advancedfx/advancedfx/releases/download/${encodeURIComponent(t)}/${n}`);
+                  }
+                }
+                return out;
+              })()
+            : []),
+        ]),
+      );
+
+      let buffer: Buffer | null = null;
+      let lastDownloadErr: unknown = null;
+      for (const candidateUrl of candidateDownloadUrls) {
+        try {
+          const downloaded = await fetchGithubHttpsWithRedirectValidation(candidateUrl, {
+            maxBytes: MAX_DOWNLOAD_BYTES,
+            timeoutMs: 120000,
+          });
+          buffer = downloaded.buffer;
+          release.downloadUrl = candidateUrl;
+          break;
+        } catch (err) {
+          lastDownloadErr = err;
+          const msg = err instanceof Error ? err.message : '';
+          if (!/HTTP 404/i.test(msg)) {
+            throw err;
+          }
+        }
+      }
+      if (!buffer) {
+        throw lastDownloadErr instanceof Error
+          ? lastDownloadErr
+          : new Error(`Could not find a downloadable ZIP archive for HLAE ${release.tagName}.`);
+      }
 
       if (buffer.length < 4 || buffer[0] !== 0x50 || buffer[1] !== 0x4b) {
         return {
@@ -3071,10 +3308,11 @@ export class HlaeManager {
       }
     }
 
+    const cs2Profile = getCs2BuildProfile(this.config.cs2Build);
     const mirvWsUrl = `ws://127.0.0.1:${this.gsiPort}/mirv`;
     let mirvScriptFilePath: string | undefined;
-    let includeCs2MirvScript = true;
-    if (!isCsgo) {
+    let includeCs2MirvScript = cs2Profile.supportsMirvScript;
+    if (!isCsgo && cs2Profile.supportsMirvScript) {
       const snippetRes = ensureCs2MirvScriptSnippet(status.resolved.installDir, mirvWsUrl);
       includeCs2MirvScript = snippetRes.ok;
       mirvScriptFilePath = snippetRes.filePath;
@@ -3093,6 +3331,7 @@ export class HlaeManager {
         mirvWsUrl,
         includeKillfeedSource: true,
         includeCs2MirvScript,
+        cs2Build: this.config.cs2Build,
       },
     );
 
@@ -3107,6 +3346,7 @@ export class HlaeManager {
           hookSource2DllPath: status.resolved.hookSource2DllPath,
           cs2ExePath: status.resolved.cs2ExePath,
           launchArgs: this.config.launchArgs,
+          cs2Build: this.config.cs2Build,
         });
 
     const child = spawn(status.resolved.exePath, args, {
@@ -3254,16 +3494,20 @@ export class HlaeManager {
       }
     }
 
+    const cs2Profile = getCs2BuildProfile(this.config.cs2Build);
     const cleanOrigin = publicOrigin.replace(/\/+$/, '');
     const wsOrigin = cleanOrigin.replace(/^https:/i, 'wss:').replace(/^http:/i, 'ws:');
     const mirvWsUrl = `${wsOrigin}/mirv`;
-    const mirvScriptFileName = isCsgo ? undefined : STAGEX_MIRV_SCRIPT_FILENAME;
-    const mirvScriptContent = isCsgo ? undefined : buildCs2MirvScriptTemplate(mirvWsUrl);
+    const includeCs2MirvScript = !isCsgo && cs2Profile.supportsMirvScript;
+    const mirvScriptFileName = includeCs2MirvScript ? STAGEX_MIRV_SCRIPT_FILENAME : undefined;
+    const mirvScriptContent = includeCs2MirvScript
+      ? buildCs2MirvScriptTemplate(mirvWsUrl)
+      : undefined;
 
     const killfeedSourceCommands = buildHlaeKillfeedStartupCommands({
       game,
       mirvWsUrl,
-      includeCs2MirvScript: !isCsgo,
+      includeCs2MirvScript,
     });
     const startupCommands = buildHlaeStartupCommands(
       game,
@@ -3272,7 +3516,8 @@ export class HlaeManager {
       {
         mirvWsUrl,
         includeKillfeedSource: true,
-        includeCs2MirvScript: !isCsgo,
+        includeCs2MirvScript,
+        cs2Build: this.config.cs2Build,
       },
     );
 
@@ -3287,6 +3532,7 @@ export class HlaeManager {
           hookSource2DllPath: status.resolved.hookSource2DllPath,
           cs2ExePath: status.resolved.cs2ExePath,
           launchArgs: this.config.launchArgs,
+          cs2Build: this.config.cs2Build,
         });
 
     const targetGsi = isCsgo ? status.csgoGsiConfig : status.gsiConfig;

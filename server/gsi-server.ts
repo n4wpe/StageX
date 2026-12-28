@@ -243,6 +243,7 @@ import {
   ensureCs2MirvScriptSnippet,
   HLAE_GAME_START_COMMANDS,
   HlaeManager,
+  normalizeCs2BuildVersion,
   normalizeCsgoBuildVersion,
   normalizeHlaeTargetGame,
   openNativeExePicker,
@@ -7405,6 +7406,8 @@ app.post('/api/hlae/config', (req: Request, res: Response) => {
       csgoExePath: typeof body.csgoExePath === 'string' ? body.csgoExePath : undefined,
       targetGame:
         body.targetGame !== undefined ? normalizeHlaeTargetGame(body.targetGame) : undefined,
+      cs2Build:
+        body.cs2Build !== undefined ? normalizeCs2BuildVersion(body.cs2Build) : undefined,
       csgoBuild:
         body.csgoBuild !== undefined ? normalizeCsgoBuildVersion(body.csgoBuild) : undefined,
       selectedReleaseTag:
@@ -7458,6 +7461,8 @@ app.post('/api/hlae/save-apply', async (req: Request, res: Response) => {
       csgoExePath: typeof body.csgoExePath === 'string' ? body.csgoExePath : undefined,
       targetGame:
         body.targetGame !== undefined ? normalizeHlaeTargetGame(body.targetGame) : undefined,
+      cs2Build:
+        body.cs2Build !== undefined ? normalizeCs2BuildVersion(body.cs2Build) : undefined,
       csgoBuild:
         body.csgoBuild !== undefined ? normalizeCsgoBuildVersion(body.csgoBuild) : undefined,
       selectedReleaseTag:

@@ -982,8 +982,8 @@ export function detectGsiGameVersion(
 
   const version = parseGsiNumber(raw.provider?.version, 0);
   if (version > 0) {
-    // CS:GO Legacy ended at 13879; CS2 Source 2 started at 13965+
-    return version < 13950 ? 'CSGO_LEGACY' : 'CS2';
+    // CS:GO Legacy ended at 13879; early CS2 Limited Test builds started at 13900+
+    return version < 13900 ? 'CSGO_LEGACY' : 'CS2';
   }
 
   // Structural markers when provider.version is omitted
@@ -1085,16 +1085,268 @@ export function resolveEffectiveHlaeGame(
   return 'CS2';
 }
 
+export type Cs2BuildVersion =
+  | 'CS2_LATEST'
+  | 'CS2_1_42_0_1'
+  | 'CS2_1_42_0_0'
+  | 'CS2_1_41_8_1'
+  | 'CS2_1_41_6_7'
+  | 'CS2_1_41_4_1'
+  | 'CS2_1_41_2_9'
+  | 'CS2_1_40_8_8'
+  | 'CS2_2024_MID2025'
+  | 'CS2_2023_LAUNCH';
+
+export interface Cs2BuildProfile {
+  id: Cs2BuildVersion;
+  label: string;
+  shortLabel: string;
+  steamBetaBranch?: string;
+  patchVersion?: string;
+  releaseDate?: string;
+  recommendedHlaeTag: string;
+  supportsToolsMode: boolean;
+  supportsTrueViewCvar: boolean;
+  supportsCrosshairScreenHeight: boolean;
+  supportsCrosshairRecoil: boolean;
+  supportsMirvScript: boolean;
+  supportsObsInterpCvar: boolean;
+  supportsForceDeathnoticesCvar: boolean;
+  notes: string;
+}
+
+export const CS2_BUILD_PROFILES: ReadonlyArray<Cs2BuildProfile> = [
+  {
+    id: 'CS2_LATEST',
+    label: 'Default Public Version (Dec 17, 2026)',
+    shortLabel: 'Default Public',
+    steamBetaBranch: 'public',
+    releaseDate: 'Dec 17, 2026',
+    recommendedHlaeTag: 'v2.193.2',
+    supportsToolsMode: true,
+    supportsTrueViewCvar: true,
+    supportsCrosshairScreenHeight: true,
+    supportsCrosshairRecoil: true,
+    supportsMirvScript: true,
+    supportsObsInterpCvar: true,
+    supportsForceDeathnoticesCvar: true,
+    notes:
+      'Current Steam public CS2 build. Full support for -tools, TrueView status toggle, mirv_script_load killfeed, and modern crosshair cvars.',
+  },
+  {
+    id: 'CS2_1_42_0_1',
+    label: '1.42.0.1 (Steam Beta · Nov 24, 2026)',
+    shortLabel: '1.42.0.1',
+    steamBetaBranch: '1.42.0.1',
+    patchVersion: '1.42.0.1',
+    releaseDate: 'Nov 24, 2026',
+    recommendedHlaeTag: 'v2.193.2',
+    supportsToolsMode: true,
+    supportsTrueViewCvar: true,
+    supportsCrosshairScreenHeight: true,
+    supportsCrosshairRecoil: true,
+    supportsMirvScript: true,
+    supportsObsInterpCvar: true,
+    supportsForceDeathnoticesCvar: true,
+    notes:
+      'Steam beta branch 1.42.0.1. Pair with HLAE v2.193.2 (AfxHookSource2 0.42.2) for matching binary hooks and uint32 entity handles.',
+  },
+  {
+    id: 'CS2_1_42_0_0',
+    label: '1.42.0.0 (Steam Beta · Nov 20, 2026)',
+    shortLabel: '1.42.0.0',
+    steamBetaBranch: '1.42.0.0',
+    patchVersion: '1.42.0.0',
+    releaseDate: 'Nov 20, 2026',
+    recommendedHlaeTag: 'v2.193.1',
+    supportsToolsMode: true,
+    supportsTrueViewCvar: true,
+    supportsCrosshairScreenHeight: true,
+    supportsCrosshairRecoil: true,
+    supportsMirvScript: true,
+    supportsObsInterpCvar: true,
+    supportsForceDeathnoticesCvar: true,
+    notes:
+      'Steam beta branch 1.42.0.0. Pair with HLAE v2.193.1 (AfxHookSource2 0.42.1) for matching entity handle and campath hooks.',
+  },
+  {
+    id: 'CS2_1_41_8_1',
+    label: '1.41.8.1 (Steam Beta · 21-Sep-2026)',
+    shortLabel: '1.41.8.1',
+    steamBetaBranch: '1.41.8.1',
+    patchVersion: '1.41.8.1',
+    releaseDate: '21-Sep-2026',
+    recommendedHlaeTag: 'v2.192.10',
+    supportsToolsMode: true,
+    supportsTrueViewCvar: true,
+    supportsCrosshairScreenHeight: true,
+    supportsCrosshairRecoil: true,
+    supportsMirvScript: true,
+    supportsObsInterpCvar: true,
+    supportsForceDeathnoticesCvar: true,
+    notes:
+      'Steam beta branch 1.41.8.1 (updated Sep 10 / 21-Sep-2026). Pair with HLAE v2.192.10 (AfxHookSource2 0.41.x series).',
+  },
+  {
+    id: 'CS2_1_41_6_7',
+    label: '1.41.6.7 (Steam Beta · 06-Jul-2026)',
+    shortLabel: '1.41.6.7',
+    steamBetaBranch: '1.41.6.7',
+    patchVersion: '1.41.6.7',
+    releaseDate: '06-Jul-2026',
+    recommendedHlaeTag: 'v2.191.1',
+    supportsToolsMode: true,
+    supportsTrueViewCvar: true,
+    supportsCrosshairScreenHeight: true,
+    supportsCrosshairRecoil: true,
+    supportsMirvScript: true,
+    supportsObsInterpCvar: true,
+    supportsForceDeathnoticesCvar: true,
+    notes:
+      'Steam beta branch 1.41.6.7 (06-Jul-2026). Pair with HLAE v2.191.1 (AfxHookSource2 0.40.1 series) for July 2026 demos.',
+  },
+  {
+    id: 'CS2_1_41_4_1',
+    label: '1.41.4.1 (Steam Beta · 19-Apr-2026)',
+    shortLabel: '1.41.4.1',
+    steamBetaBranch: '1.41.4.1',
+    patchVersion: '1.41.4.1',
+    releaseDate: '19-Apr-2026',
+    recommendedHlaeTag: 'v2.189.7',
+    supportsToolsMode: true,
+    supportsTrueViewCvar: true,
+    supportsCrosshairScreenHeight: true,
+    supportsCrosshairRecoil: true,
+    supportsMirvScript: true,
+    supportsObsInterpCvar: true,
+    supportsForceDeathnoticesCvar: true,
+    notes:
+      'Steam beta branch 1.41.4.1 (19-Apr-2026). Official HLAE match is v2.189.7.',
+  },
+  {
+    id: 'CS2_1_41_2_9',
+    label: '1.41.2.9 (Steam Beta · 19-Jan-2026)',
+    shortLabel: '1.41.2.9',
+    steamBetaBranch: '1.41.2.9',
+    patchVersion: '1.41.2.9',
+    releaseDate: '19-Jan-2026',
+    recommendedHlaeTag: 'v2.188.0',
+    supportsToolsMode: true,
+    supportsTrueViewCvar: true,
+    supportsCrosshairScreenHeight: true,
+    supportsCrosshairRecoil: true,
+    supportsMirvScript: true,
+    supportsObsInterpCvar: true,
+    supportsForceDeathnoticesCvar: true,
+    notes:
+      'Steam beta branch 1.41.2.9 (19-Jan-2026). Official HLAE match is v2.188.0.',
+  },
+  {
+    id: 'CS2_1_40_8_8',
+    label: '1.40.8.8 (Steam Beta · 16-Jul-2025)',
+    shortLabel: '1.40.8.8',
+    steamBetaBranch: '1.40.8.8',
+    patchVersion: '1.40.8.8',
+    releaseDate: '16-Jul-2025',
+    recommendedHlaeTag: 'v2.185.4',
+    supportsToolsMode: true,
+    supportsTrueViewCvar: false,
+    supportsCrosshairScreenHeight: true,
+    supportsCrosshairRecoil: true,
+    supportsMirvScript: true,
+    supportsObsInterpCvar: true,
+    supportsForceDeathnoticesCvar: true,
+    notes:
+      'Steam beta branch 1.40.8.8 (16-Jul-2025). Official HLAE match is v2.185.4 (backported re-release). Omits cl_trueview_show_status.',
+  },
+  {
+    id: 'CS2_2024_MID2025',
+    label: 'CS2 2024–Mid 2025 (Manual Depot · Pre-1.40.8.8)',
+    shortLabel: '2024–Mid 2025',
+    recommendedHlaeTag: 'v2.172.0',
+    supportsToolsMode: true,
+    supportsTrueViewCvar: false,
+    supportsCrosshairScreenHeight: true,
+    supportsCrosshairRecoil: true,
+    supportsMirvScript: true,
+    supportsObsInterpCvar: true,
+    supportsForceDeathnoticesCvar: true,
+    notes:
+      '2024 to mid-2025 CS2 depots (Kilowatt / Armory / Train). Omits cl_trueview_show_status while keeping -tools, mirv_script_load, and Source 2 glow controls.',
+  },
+  {
+    id: 'CS2_2023_LAUNCH',
+    label: 'CS2 2023 Launch / Limited Test (Manual Depot)',
+    shortLabel: '2023 Launch / LT',
+    recommendedHlaeTag: 'v2.159.0',
+    supportsToolsMode: false,
+    supportsTrueViewCvar: false,
+    supportsCrosshairScreenHeight: false,
+    supportsCrosshairRecoil: false,
+    supportsMirvScript: false,
+    supportsObsInterpCvar: true,
+    supportsForceDeathnoticesCvar: true,
+    notes:
+      'Early 2023 CS2 depots. Uses core AfxHookSource2 flags without -tools, omits TrueView/2024+ crosshair cvars, and skips mirv_script_load for older HLAE stability.',
+  },
+];
+
+const CS2_BUILD_ID_SET = new Set<Cs2BuildVersion>(CS2_BUILD_PROFILES.map((p) => p.id));
+
+export function normalizeCs2BuildVersion(raw: unknown): Cs2BuildVersion {
+  if (typeof raw === 'string' && CS2_BUILD_ID_SET.has(raw as Cs2BuildVersion)) {
+    return raw as Cs2BuildVersion;
+  }
+  return 'CS2_LATEST';
+}
+
+export function getCs2BuildProfile(raw: unknown): Cs2BuildProfile {
+  const normalized = normalizeCs2BuildVersion(raw);
+  return CS2_BUILD_PROFILES.find((p) => p.id === normalized) ?? CS2_BUILD_PROFILES[0];
+}
+
+export function inferCs2BuildFromPatchVersion(patchVersion?: string | null): Cs2BuildVersion | null {
+  const clean = (patchVersion ?? '').trim();
+  if (!clean) return null;
+  const exact = CS2_BUILD_PROFILES.find((p) => p.patchVersion === clean);
+  if (exact) return exact.id;
+  const parts = clean.split('.').map((n) => parseInt(n, 10));
+  if (parts.length < 3 || parts.some((n) => !Number.isFinite(n))) return null;
+  const [major, minor, patch, build = 0] = parts;
+  if (major !== 1) return null;
+  if (minor < 40) return 'CS2_2023_LAUNCH';
+  if (minor === 40) {
+    if (patch < 8 || (patch === 8 && build < 8)) return 'CS2_2024_MID2025';
+    if (patch === 8 && build === 8) return 'CS2_1_40_8_8';
+    return 'CS2_1_40_8_8';
+  }
+  if (minor === 41) {
+    if (patch <= 2) return 'CS2_1_41_2_9';
+    if (patch <= 4) return 'CS2_1_41_4_1';
+    if (patch <= 6) return 'CS2_1_41_6_7';
+    return 'CS2_1_41_8_1';
+  }
+  if (minor === 42) {
+    if (patch === 0 && build === 0) return 'CS2_1_42_0_0';
+    return 'CS2_1_42_0_1';
+  }
+  return 'CS2_LATEST';
+}
+
 export type CsgoBuildVersion =
   | 'CSGO_2023_LEGACY'
+  | 'CSGO_STEAM_BRANCH'
   | 'CSGO_2018_PANORAMA'
   | 'CSGO_2017_SCALEFORM'
-  | 'CSGO_2015_CLASSIC';
+  | 'CSGO_2015_CLASSIC'
+  | 'CSGO_DEMO_VIEWER';
 
 export interface CsgoBuildProfile {
   id: CsgoBuildVersion;
   label: string;
   shortLabel: string;
+  steamBetaBranch?: string;
+  releaseDate?: string;
   recommendedHlaeTag: string;
   supportsCustomLoader: boolean;
   supportsCrosshairCode: boolean;
@@ -1106,8 +1358,10 @@ export interface CsgoBuildProfile {
 export const CSGO_BUILD_PROFILES: ReadonlyArray<CsgoBuildProfile> = [
   {
     id: 'CSGO_2023_LEGACY',
-    label: 'CS:GO Legacy (2023 Final Panorama)',
-    shortLabel: '2023 Legacy',
+    label: 'csgo_legacy · Legacy Version of CS:GO (Oct 13, 2023)',
+    shortLabel: 'csgo_legacy (2023)',
+    steamBetaBranch: 'csgo_legacy',
+    releaseDate: 'Oct 13, 2023',
     recommendedHlaeTag: 'v2.155.1',
     supportsCustomLoader: true,
     supportsCrosshairCode: true,
@@ -1117,8 +1371,22 @@ export const CSGO_BUILD_PROFILES: ReadonlyArray<CsgoBuildProfile> = [
       'Final Steam csgo_legacy depot. Supports -customLoader, apply_crosshair_code, cl_obs_interp_enable, and cl_drawhud_force_deathnotices.',
   },
   {
+    id: 'CSGO_STEAM_BRANCH',
+    label: 'csgo · Counter-Strike: Global Offensive (Aug 15, 2025)',
+    shortLabel: 'csgo (Steam Branch)',
+    steamBetaBranch: 'csgo',
+    releaseDate: 'Aug 15, 2025',
+    recommendedHlaeTag: 'v2.185.4',
+    supportsCustomLoader: true,
+    supportsCrosshairCode: true,
+    supportsObsInterpCvar: true,
+    supportsForceDeathnoticesCvar: true,
+    notes:
+      'Steam beta branch "csgo" (updated Aug 15, 2025). Uses full Panorama Source 1 launch flags and pairs cleanly with dual-era HLAE v2.185.4 or v2.155.1.',
+  },
+  {
     id: 'CSGO_2018_PANORAMA',
-    label: 'CS:GO 2018–2021 (Panorama Era)',
+    label: 'CS:GO 2018–2021 (Manual Depot · Panorama Era)',
     shortLabel: '2018–2021 Panorama',
     recommendedHlaeTag: 'v2.137.2',
     supportsCustomLoader: false,
@@ -1130,7 +1398,7 @@ export const CSGO_BUILD_PROFILES: ReadonlyArray<CsgoBuildProfile> = [
   },
   {
     id: 'CSGO_2017_SCALEFORM',
-    label: 'CS:GO 2017 Build (Scaleform UI)',
+    label: 'CS:GO 2017 Build (Manual Depot · Scaleform UI)',
     shortLabel: '2017 Scaleform',
     recommendedHlaeTag: 'v2.45.2',
     supportsCustomLoader: false,
@@ -1142,7 +1410,7 @@ export const CSGO_BUILD_PROFILES: ReadonlyArray<CsgoBuildProfile> = [
   },
   {
     id: 'CSGO_2015_CLASSIC',
-    label: 'CS:GO 2015–2016 (Classic Scaleform)',
+    label: 'CS:GO 2015–2016 (Manual Depot · Classic Scaleform)',
     shortLabel: '2015–2016 Classic',
     recommendedHlaeTag: 'v2.45.2',
     supportsCustomLoader: false,
@@ -1152,31 +1420,87 @@ export const CSGO_BUILD_PROFILES: ReadonlyArray<CsgoBuildProfile> = [
     notes:
       'Classic 2015–2016 Scaleform depot. Uses -csgoLauncher and sticks to core Source 1 observer cvars (cl_drawhud, cl_draw_only_deathnotices, viewmodel_*, fps_max).',
   },
+  {
+    id: 'CSGO_DEMO_VIEWER',
+    label: 'demo_viewer · Pre-2013/1/9 Demos (Steam Beta)',
+    shortLabel: 'demo_viewer (pre-2013)',
+    steamBetaBranch: 'demo_viewer',
+    releaseDate: 'Jan 1, 1970',
+    recommendedHlaeTag: 'v2.45.2',
+    supportsCustomLoader: false,
+    supportsCrosshairCode: false,
+    supportsObsInterpCvar: false,
+    supportsForceDeathnoticesCvar: false,
+    notes:
+      'Steam beta branch demo_viewer for CS:GO demos recorded before 2013/1/9. Uses classic -csgoLauncher and omits all modern observer/crosshair cvars.',
+  },
 ];
 
 export interface CuratedHlaeReleasePreset {
   tagName: string;
   eraLabel: string;
   note: string;
-  recommendedFor: 'CS2' | CsgoBuildVersion;
+  recommendedFor: 'CS2' | Cs2BuildVersion | CsgoBuildVersion;
 }
 
 export const CURATED_HLAE_RELEASES: ReadonlyArray<CuratedHlaeReleasePreset> = [
   {
     tagName: 'v2.193.2',
-    eraLabel: 'CS2 Latest Pin',
-    note: 'AfxHookSource2 for current Counter-Strike 2',
-    recommendedFor: 'CS2',
+    eraLabel: 'CS2 1.42.0.1 / Public',
+    note: 'AfxHookSource2 0.42.2 for CS2 1.42.0.1 and Default Public',
+    recommendedFor: 'CS2_1_42_0_1',
+  },
+  {
+    tagName: 'v2.193.1',
+    eraLabel: 'CS2 1.42.0.0',
+    note: 'AfxHookSource2 0.42.1 for Steam beta 1.42.0.0',
+    recommendedFor: 'CS2_1_42_0_0',
+  },
+  {
+    tagName: 'v2.192.10',
+    eraLabel: 'CS2 1.41.8.1',
+    note: 'AfxHookSource2 0.41.x for Steam beta 1.41.8.1 (Sep 2026)',
+    recommendedFor: 'CS2_1_41_8_1',
+  },
+  {
+    tagName: 'v2.191.1',
+    eraLabel: 'CS2 1.41.6.7',
+    note: 'AfxHookSource2 0.40.1 for Steam beta 1.41.6.7 (Jul 2026)',
+    recommendedFor: 'CS2_1_41_6_7',
+  },
+  {
+    tagName: 'v2.189.7',
+    eraLabel: 'CS2 1.41.4.1',
+    note: 'Official HLAE match for Steam beta 1.41.4.1 (Apr 2026)',
+    recommendedFor: 'CS2_1_41_4_1',
+  },
+  {
+    tagName: 'v2.188.0',
+    eraLabel: 'CS2 1.41.2.9',
+    note: 'Official HLAE match for Steam beta 1.41.2.9 (Jan 2026)',
+    recommendedFor: 'CS2_1_41_2_9',
   },
   {
     tagName: 'v2.185.4',
-    eraLabel: 'CS2 / Legacy Dual',
-    note: 'Stable CS2 + CS:GO 2023 Legacy release',
-    recommendedFor: 'CS2',
+    eraLabel: 'CS2 1.40.8.8 / csgo',
+    note: 'Official backport for CS2 1.40.8.8 (Jul 2025) & CS:GO dual era',
+    recommendedFor: 'CS2_1_40_8_8',
+  },
+  {
+    tagName: 'v2.172.0',
+    eraLabel: 'CS2 2024–Mid 2025',
+    note: 'AfxHookSource2 tuned for 2024 Kilowatt / Armory / Train depots',
+    recommendedFor: 'CS2_2024_MID2025',
+  },
+  {
+    tagName: 'v2.159.0',
+    eraLabel: 'CS2 2023 Launch / LT',
+    note: 'Early AfxHookSource2 era build for 2023 CS2 depots',
+    recommendedFor: 'CS2_2023_LAUNCH',
   },
   {
     tagName: 'v2.155.1',
-    eraLabel: 'CS:GO 2023 Legacy',
+    eraLabel: 'csgo_legacy (2023)',
     note: 'Last major era tailored for csgo_legacy',
     recommendedFor: 'CSGO_2023_LEGACY',
   },
@@ -1194,20 +1518,17 @@ export const CURATED_HLAE_RELEASES: ReadonlyArray<CuratedHlaeReleasePreset> = [
   },
   {
     tagName: 'v2.45.2',
-    eraLabel: 'CS:GO 2017 Scaleform',
-    note: 'Scaleform-era HLAE build for 2015–2017 CS:GO depots',
+    eraLabel: 'CS:GO 2012–2017',
+    note: 'Scaleform & demo_viewer HLAE build for 2012–2017 CS:GO depots',
     recommendedFor: 'CSGO_2017_SCALEFORM',
   },
 ];
 
+const CSGO_BUILD_ID_SET = new Set<CsgoBuildVersion>(CSGO_BUILD_PROFILES.map((p) => p.id));
+
 export function normalizeCsgoBuildVersion(raw: unknown): CsgoBuildVersion {
-  if (
-    raw === 'CSGO_2023_LEGACY' ||
-    raw === 'CSGO_2018_PANORAMA' ||
-    raw === 'CSGO_2017_SCALEFORM' ||
-    raw === 'CSGO_2015_CLASSIC'
-  ) {
-    return raw;
+  if (typeof raw === 'string' && CSGO_BUILD_ID_SET.has(raw as CsgoBuildVersion)) {
+    return raw as CsgoBuildVersion;
   }
   return 'CSGO_2023_LEGACY';
 }

@@ -46,6 +46,7 @@ import {
   saveAndApplyHlaeToNetcon,
   saveHlaeConfig,
   sendHlaeCommands,
+  type Cs2BuildVersion,
   type CsgoBuildVersion,
   type HlaeCampathConfig,
   type HlaeCampathKeyframe,
@@ -59,9 +60,12 @@ import {
   type RgbaColor,
 } from '../../services/hlaeClient';
 import {
+  CS2_BUILD_PROFILES,
   CSGO_BUILD_PROFILES,
   CURATED_HLAE_RELEASES,
+  getCs2BuildProfile,
   getCsgoBuildProfile,
+  normalizeCs2BuildVersion,
   normalizeCsgoBuildVersion,
   resolveEffectiveHlaeGame,
 } from '../../utils/stagexLogic';
@@ -160,6 +164,7 @@ export function HlaePage() {
   const [cs2ExeInput, setCs2ExeInput] = useState('');
   const [csgoExeInput, setCsgoExeInput] = useState('');
   const [targetGameDraft, setTargetGameDraft] = useState<HlaeTargetGameSetting>('AUTO');
+  const [cs2BuildDraft, setCs2BuildDraft] = useState<Cs2BuildVersion>('CS2_LATEST');
   const [csgoBuildDraft, setCsgoBuildDraft] = useState<CsgoBuildVersion>('CSGO_2023_LEGACY');
   const [selectedReleaseTagDraft, setSelectedReleaseTagDraft] = useState<string>('');
   const [customTagMode, setCustomTagMode] = useState(false);
@@ -262,6 +267,7 @@ export function HlaePage() {
     setCs2ExeInput(next.config.cs2ExePath || next.resolved.cs2ExePath || '');
     setCsgoExeInput(next.config.csgoExePath || next.resolved.csgoExePath || '');
     setTargetGameDraft(next.config.targetGame ?? 'AUTO');
+    setCs2BuildDraft(normalizeCs2BuildVersion(next.config.cs2Build));
     setCsgoBuildDraft(normalizeCsgoBuildVersion(next.config.csgoBuild));
     const persistedTag = (next.config.selectedReleaseTag ?? '').trim();
     setSelectedReleaseTagDraft(persistedTag);
@@ -364,6 +370,7 @@ export function HlaePage() {
           cs2ExePath: overrideCs2Exe !== undefined ? overrideCs2Exe : cs2ExeInput.trim(),
           csgoExePath: overrideCsgoExe !== undefined ? overrideCsgoExe : csgoExeInput.trim(),
           targetGame: targetGameDraft,
+          cs2Build: cs2BuildDraft,
           csgoBuild: csgoBuildDraft,
           selectedReleaseTag: activeReleaseTagToInstall,
           launchArgs: launchArgsDraft,
@@ -378,6 +385,21 @@ export function HlaePage() {
       }
     } finally {
       setIsSavingPaths(false);
+    }
+  };
+
+  const handleCs2BuildChange = async (nextBuild: Cs2BuildVersion) => {
+    setCs2BuildDraft(nextBuild);
+    const profile = getCs2BuildProfile(nextBuild);
+    const res = await saveHlaeConfig({ cs2Build: nextBuild }, apiOpts);
+    if (res.ok && res.status) {
+      hydrateFromStatus(res.status);
+      setFeedback({
+        kind: 'ok',
+        text: `CS2 build profile set to ${profile.shortLabel} (Recommended HLAE ${profile.recommendedHlaeTag}).`,
+      });
+    } else if (!res.ok) {
+      setFeedback({ kind: 'err', text: res.error || 'Failed to update CS2 build version.' });
     }
   };
 
@@ -437,6 +459,7 @@ export function HlaePage() {
           cs2ExePath: cs2ExeInput.trim(),
           csgoExePath: csgoExeInput.trim(),
           targetGame: targetGameDraft,
+          cs2Build: cs2BuildDraft,
           csgoBuild: csgoBuildDraft,
           selectedReleaseTag: activeReleaseTagToInstall,
           launchArgs: launchArgsDraft,
@@ -506,7 +529,7 @@ export function HlaePage() {
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [hlaeDirInput, cs2ExeInput, csgoExeInput, targetGameDraft, csgoBuildDraft, launchArgsDraft],
+    [hlaeDirInput, cs2ExeInput, csgoExeInput, targetGameDraft, cs2BuildDraft, csgoBuildDraft, launchArgsDraft],
   );
 
   const openLocalComputerPicker = async (kind: 'hlae' | 'cs2' | 'csgo') => {
@@ -1177,6 +1200,10 @@ export function HlaePage() {
     return deduped;
   }, [status?.availableReleases]);
 
+  const activeCs2BuildProfile = useMemo(
+    () => getCs2BuildProfile(cs2BuildDraft),
+    [cs2BuildDraft],
+  );
   const activeCsgoBuildProfile = useMemo(
     () => getCsgoBuildProfile(csgoBuildDraft),
     [csgoBuildDraft],
@@ -1438,8 +1465,8 @@ export function HlaePage() {
               </div>
               <span className="text-[11px] text-amber-800">
                 {tr(
-                  `Source: github.com/advancedfx/advancedfx (${releaseOptions.length} releases indexed)`,
-                  `来源：github.com/advancedfx/advancedfx（已索引 ${releaseOptions.length} 个版本）`,
+                  `Source: github.com/advancedfx/advancedfx (${releaseOptions.length} releases across CS2 & CS:GO eras, up to 300 paginated)`,
+                  `来源：github.com/advancedfx/advancedfx（已索引 ${releaseOptions.length} 个跨 CS2 / CS:GO 版本，最多分页 300 个）`,
                 )}
               </span>
             </div>
@@ -1537,39 +1564,110 @@ export function HlaePage() {
             </div>
 
             {showCs2Ui && (
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="hlae-cs2-exe-input"
-                  className="flex items-center justify-between text-xs font-semibold text-[#0F172A]"
+              <div className="space-y-2 lg:col-span-2">
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-end">
+                  <div className="space-y-1.5 lg:col-span-8">
+                    <label
+                      htmlFor="hlae-cs2-exe-input"
+                      className="flex items-center justify-between text-xs font-semibold text-[#0F172A]"
+                    >
+                      <span>{tr('CS2 Executable Path (cs2.exe)', 'CS2 主程序路径（cs2.exe）')}</span>
+                      <span className="font-mono-tabular text-[11px] font-normal text-slate-500">
+                        {localVerifications.cs2?.cs2ExeFound
+                          ? tr('cs2.exe OK (Your PC)', 'cs2.exe 就绪（本机）')
+                          : status?.resolved.cs2ExeExists
+                          ? tr('cs2.exe OK', 'cs2.exe 就绪')
+                          : tr('Browse PC folder', '浏览本机目录')}
+                      </span>
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        id="hlae-cs2-exe-input"
+                        data-testid="hlae-cs2-exe-input"
+                        type="text"
+                        value={cs2ExeInput}
+                        onChange={(e) => setCs2ExeInput(e.target.value)}
+                        placeholder="C:\Program Files (x86)\Steam\steamapps\common\Counter-Strike Global Offensive\game\bin\win64\cs2.exe"
+                        className="flex-1 min-w-0 px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:border-[#0284C7] focus:outline-none text-xs font-mono-tabular"
+                      />
+                      <button
+                        type="button"
+                        data-testid="hlae-browse-cs2-btn"
+                        onClick={() => void handlePickExeOrBrowse('cs2')}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-[#0F172A] shrink-0 cursor-pointer"
+                      >
+                        <FolderOpen className="w-3.5 h-3.5 text-slate-500" />
+                        {tr('Browse', '浏览')}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5 lg:col-span-4">
+                    <label
+                      htmlFor="hlae-cs2-build-select"
+                      className="flex items-center justify-between text-xs font-semibold text-[#0F172A]"
+                    >
+                      <span>{tr('CS2 Steam Branch / Era', 'CS2 Steam 分支 / 版本')}</span>
+                      <span className="font-mono-tabular text-[11px] font-normal text-slate-500">
+                        {activeCs2BuildProfile.steamBetaBranch
+                          ? `beta: ${activeCs2BuildProfile.steamBetaBranch}`
+                          : activeCs2BuildProfile.supportsToolsMode
+                          ? '-tools OK'
+                          : 'no -tools'}
+                      </span>
+                    </label>
+                    <select
+                      id="hlae-cs2-build-select"
+                      data-testid="hlae-cs2-build-select"
+                      value={cs2BuildDraft}
+                      onChange={(e) => void handleCs2BuildChange(e.target.value as Cs2BuildVersion)}
+                      className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:border-[#0284C7] focus:outline-none text-xs font-semibold text-[#0F172A] cursor-pointer"
+                    >
+                      {CS2_BUILD_PROFILES.map((profile) => (
+                        <option key={profile.id} value={profile.id}>
+                          {profile.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div
+                  data-testid="hlae-cs2-build-notes"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] text-slate-600"
                 >
-                  <span>{tr('CS2 Executable Path (cs2.exe)', 'CS2 主程序路径（cs2.exe）')}</span>
-                  <span className="font-mono-tabular text-[11px] font-normal text-slate-500">
-                    {localVerifications.cs2?.cs2ExeFound
-                      ? tr('cs2.exe OK (Your PC)', 'cs2.exe 就绪（本机）')
-                      : status?.resolved.cs2ExeExists
-                      ? tr('cs2.exe OK', 'cs2.exe 就绪')
-                      : tr('Browse PC folder', '浏览本机目录')}
-                  </span>
-                </label>
-                <div className="flex items-center gap-2">
-                  <input
-                    id="hlae-cs2-exe-input"
-                    data-testid="hlae-cs2-exe-input"
-                    type="text"
-                    value={cs2ExeInput}
-                    onChange={(e) => setCs2ExeInput(e.target.value)}
-                    placeholder="C:\Program Files (x86)\Steam\steamapps\common\Counter-Strike Global Offensive\game\bin\win64\cs2.exe"
-                    className="flex-1 min-w-0 px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:border-[#0284C7] focus:outline-none text-xs font-mono-tabular"
-                  />
-                  <button
-                    type="button"
-                    data-testid="hlae-browse-cs2-btn"
-                    onClick={() => void handlePickExeOrBrowse('cs2')}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-[#0F172A] shrink-0 cursor-pointer"
-                  >
-                    <FolderOpen className="w-3.5 h-3.5 text-slate-500" />
-                    {tr('Browse', '浏览')}
-                  </button>
+                  <div className="min-w-0 flex-1">
+                    <span className="font-semibold text-[#0F172A]">
+                      {activeCs2BuildProfile.shortLabel}:
+                    </span>{' '}
+                    {activeCs2BuildProfile.notes}
+                    {status?.resolved.detectedCs2PatchVersion && (
+                      <span className="ml-1.5 font-mono-tabular text-emerald-700 font-medium">
+                        ({tr('Detected steam.inf', '检测到 steam.inf')}: {status.resolved.detectedCs2PatchVersion})
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                    {status?.resolved.suggestedCs2Build &&
+                      status.resolved.suggestedCs2Build !== cs2BuildDraft && (
+                        <button
+                          type="button"
+                          data-testid="hlae-match-detected-cs2-btn"
+                          onClick={() => void handleCs2BuildChange(status.resolved.suggestedCs2Build!)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 font-semibold font-mono-tabular cursor-pointer"
+                        >
+                          {tr('Match Detected', '匹配检测版本')} ({status.resolved.detectedCs2PatchVersion})
+                        </button>
+                      )}
+                    <button
+                      type="button"
+                      data-testid="hlae-use-recommended-cs2-btn"
+                      onClick={() => void handleSelectReleaseTag(activeCs2BuildProfile.recommendedHlaeTag)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 font-semibold font-mono-tabular cursor-pointer"
+                    >
+                      {tr('Select Recommended HLAE', '选择推荐 HLAE 版本')} ({activeCs2BuildProfile.recommendedHlaeTag})
+                    </button>
+                  </div>
                 </div>
               </div>
             )}
@@ -1621,9 +1719,13 @@ export function HlaePage() {
                       htmlFor="hlae-csgo-build-select"
                       className="flex items-center justify-between text-xs font-semibold text-[#0F172A]"
                     >
-                      <span>{tr('CS:GO Build Era', 'CS:GO 版本年代')}</span>
+                      <span>{tr('CS:GO Steam Branch / Era', 'CS:GO Steam 分支 / 版本')}</span>
                       <span className="font-mono-tabular text-[11px] font-normal text-slate-500">
-                        {csgoUsesCustomLoader ? '-customLoader' : '-csgoLauncher'}
+                        {activeCsgoBuildProfile.steamBetaBranch
+                          ? `beta: ${activeCsgoBuildProfile.steamBetaBranch}`
+                          : csgoUsesCustomLoader
+                          ? '-customLoader'
+                          : '-csgoLauncher'}
                       </span>
                     </label>
                     <select
@@ -1651,6 +1753,11 @@ export function HlaePage() {
                       {activeCsgoBuildProfile.shortLabel}:
                     </span>{' '}
                     {activeCsgoBuildProfile.notes}
+                    {status?.resolved.detectedCsgoPatchVersion && (
+                      <span className="ml-1.5 font-mono-tabular text-emerald-700 font-medium">
+                        ({tr('Detected steam.inf', '检测到 steam.inf')}: {status.resolved.detectedCsgoPatchVersion})
+                      </span>
+                    )}
                   </div>
                   <button
                     type="button"

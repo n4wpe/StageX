@@ -7,6 +7,7 @@ import zlib from 'node:zlib';
 import {
   buildAllHlaeNetconCommands,
   buildCs2VacSteamLaunchBat,
+  buildDirectHlaeReleaseFallback,
   buildHlaeCampathXml,
   buildHlaeCsgoLaunchArguments,
   buildHlaeKillfeedStartupCommands,
@@ -25,13 +26,17 @@ import {
   DEFAULT_HLAE_CONFIG,
   ensureCs2MirvScriptSnippet,
   extractZipBufferSafely,
+  getCs2BuildProfile,
   getCsgoBuildProfile,
   hasToolsLaunchFlag,
   HLAE_GAME_START_COMMANDS,
   HlaeManager,
+  inferCs2BuildFromPatchVersion,
   inspectCs2GsiConfig,
   inspectCsgoGsiConfig,
+  inspectGameSteamInf,
   inspectHlaeDirectory,
+  normalizeCs2BuildVersion,
   normalizeCsgoBuildVersion,
   normalizeHlaeLaunchArgs,
   parseHlaeCampathXml,
@@ -870,6 +875,125 @@ describe('HLAE Manager & Installer Security/Behavior', () => {
       assert.ok(scriptText.includes('player_death'));
     } finally {
       fs.rmSync(tmpHlae, { recursive: true, force: true });
+    }
+  });
+
+  it('adapts CS2 launch args and startup commands across CS2 build eras and persists cs2Build', () => {
+    assert.equal(normalizeCs2BuildVersion('CS2_2023_LAUNCH'), 'CS2_2023_LAUNCH');
+    assert.equal(normalizeCs2BuildVersion('UNKNOWN_CS2_ERA'), 'CS2_LATEST');
+    assert.equal(getCs2BuildProfile('CS2_2023_LAUNCH').recommendedHlaeTag, 'v2.159.0');
+    assert.equal(getCs2BuildProfile('CS2_2024_MID2025').recommendedHlaeTag, 'v2.172.0');
+
+    // 2023 Launch / Limited Test omits -tools, cl_trueview_show_status, cl_crosshair_screen_height, cl_crosshair_recoil, and mirv_script_load
+    const launch2023Args = buildHlaeLaunchArguments({
+      hookSource2DllPath: 'C:\\HLAE\\x64\\AfxHookSource2.dll',
+      cs2ExePath: 'C:\\CS2_2023\\game\\bin\\win64\\cs2.exe',
+      launchArgs: { ...DEFAULT_HLAE_CONFIG.launchArgs, tools: true },
+      cs2Build: 'CS2_2023_LAUNCH',
+    });
+    const launch2023CmdLine = launch2023Args[launch2023Args.indexOf('-cmdLine') + 1];
+    assert.ok(!launch2023CmdLine.includes('-tools'), `CS2_2023_LAUNCH must omit -tools: ${launch2023CmdLine}`);
+    assert.ok(!launch2023CmdLine.includes('cl_trueview_show_status'));
+    assert.ok(!launch2023CmdLine.includes('cl_crosshair_screen_height'));
+    assert.ok(!launch2023CmdLine.includes('cl_crosshair_recoil'));
+
+    const startup2023 = buildHlaeStartupCommands('CS2', { tools: true, extraArgs: '' }, 'CSGO_2023_LEGACY', {
+      cs2Build: 'CS2_2023_LAUNCH',
+      mirvWsUrl: 'ws://127.0.0.1:3000/mirv',
+    });
+    assert.ok(!startup2023.includes('cl_trueview_show_status 0'));
+    assert.ok(!startup2023.includes(CS2_TOOLS_STARTUP_CROSSHAIR_COMMAND));
+    assert.ok(!startup2023.some((c) => c.startsWith('cl_crosshair_screen_height ')));
+    assert.ok(!startup2023.some((c) => c.startsWith('cl_crosshair_recoil ')));
+    assert.ok(!startup2023.some((c) => c.includes('mirv_script_load')));
+
+    // 2024–Mid 2025 omits cl_trueview_show_status while keeping -tools
+    const launch2024Args = buildHlaeLaunchArguments({
+      hookSource2DllPath: 'C:\\HLAE\\x64\\AfxHookSource2.dll',
+      cs2ExePath: 'C:\\CS2_2024\\game\\bin\\win64\\cs2.exe',
+      launchArgs: { ...DEFAULT_HLAE_CONFIG.launchArgs, tools: true },
+      cs2Build: 'CS2_2024_MID2025',
+    });
+    const launch2024CmdLine = launch2024Args[launch2024Args.indexOf('-cmdLine') + 1];
+    assert.ok(launch2024CmdLine.includes('-tools'));
+    assert.ok(!launch2024CmdLine.includes('cl_trueview_show_status'));
+
+    const startup2024 = buildHlaeStartupCommands('CS2', { tools: true, extraArgs: '' }, 'CSGO_2023_LEGACY', {
+      cs2Build: 'CS2_2024_MID2025',
+      mirvWsUrl: 'ws://127.0.0.1:3000/mirv',
+    });
+    assert.ok(!startup2024.includes('cl_trueview_show_status 0'));
+
+    // Direct GitHub fallback stays on allowlisted HTTPS GitHub releases host
+    const fallback = buildDirectHlaeReleaseFallback('v2.159.0');
+    assert.equal(fallback.tagName, 'v2.159.0');
+    assert.equal(fallback.assetName, 'hlae_2_159_0.zip');
+    assert.ok(validateSafeHttpsGithubUrl(fallback.downloadUrl));
+    assert.ok(fallback.downloadUrl.startsWith('https://github.com/advancedfx/advancedfx/releases/download/v2.159.0/'));
+
+    // Persists cs2Build across HlaeManager reload
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'stagex-hlae-cs2era-'));
+    try {
+      const mgr = new HlaeManager({ dataDir: tmpRoot });
+      const upd = mgr.updateConfig({ cs2Build: 'CS2_2023_LAUNCH' });
+      assert.equal(upd.ok, true);
+      if (upd.ok) {
+        assert.equal(upd.status.config.cs2Build, 'CS2_2023_LAUNCH');
+      }
+      const reloaded = new HlaeManager({ dataDir: tmpRoot });
+      assert.equal(reloaded.getStatus().config.cs2Build, 'CS2_2023_LAUNCH');
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('maps every Steam CS2 & CS:GO beta branch and detects PatchVersion from steam.inf', () => {
+    // CS2 Steam beta branches -> official HLAE release pins
+    assert.equal(getCs2BuildProfile('CS2_1_40_8_8').recommendedHlaeTag, 'v2.185.4');
+    assert.equal(getCs2BuildProfile('CS2_1_40_8_8').supportsTrueViewCvar, false);
+    assert.equal(getCs2BuildProfile('CS2_1_41_2_9').recommendedHlaeTag, 'v2.188.0');
+    assert.equal(getCs2BuildProfile('CS2_1_41_4_1').recommendedHlaeTag, 'v2.189.7');
+    assert.equal(getCs2BuildProfile('CS2_1_41_6_7').recommendedHlaeTag, 'v2.191.1');
+    assert.equal(getCs2BuildProfile('CS2_1_41_8_1').recommendedHlaeTag, 'v2.192.10');
+    assert.equal(getCs2BuildProfile('CS2_1_42_0_0').recommendedHlaeTag, 'v2.193.1');
+    assert.equal(getCs2BuildProfile('CS2_1_42_0_1').recommendedHlaeTag, 'v2.193.2');
+
+    // CS:GO Steam beta branches: csgo_legacy, csgo, demo_viewer
+    assert.equal(normalizeCsgoBuildVersion('CSGO_STEAM_BRANCH'), 'CSGO_STEAM_BRANCH');
+    assert.equal(getCsgoBuildProfile('CSGO_STEAM_BRANCH').recommendedHlaeTag, 'v2.185.4');
+    assert.equal(getCsgoBuildProfile('CSGO_DEMO_VIEWER').steamBetaBranch, 'demo_viewer');
+    assert.equal(getCsgoBuildProfile('CSGO_DEMO_VIEWER').supportsCustomLoader, false);
+    assert.equal(getCsgoBuildProfile('CSGO_DEMO_VIEWER').supportsCrosshairCode, false);
+
+    // PatchVersion inference
+    assert.equal(inferCs2BuildFromPatchVersion('1.40.8.8'), 'CS2_1_40_8_8');
+    assert.equal(inferCs2BuildFromPatchVersion('1.41.4.1'), 'CS2_1_41_4_1');
+    assert.equal(inferCs2BuildFromPatchVersion('1.41.8.1'), 'CS2_1_41_8_1');
+    assert.equal(inferCs2BuildFromPatchVersion('1.42.0.0'), 'CS2_1_42_0_0');
+    assert.equal(inferCs2BuildFromPatchVersion('1.42.0.1'), 'CS2_1_42_0_1');
+    assert.equal(inferCs2BuildFromPatchVersion('1.39.9.9'), 'CS2_2023_LAUNCH');
+
+    // steam.inf inspection
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'stagex-steaminf-'));
+    try {
+      const binDir = path.join(tmpRoot, 'game', 'bin', 'win64');
+      const csgoDir = path.join(tmpRoot, 'game', 'csgo');
+      const cfgDir = path.join(csgoDir, 'cfg');
+      fs.mkdirSync(binDir, { recursive: true });
+      fs.mkdirSync(cfgDir, { recursive: true });
+      const exePath = path.join(binDir, 'cs2.exe');
+      fs.writeFileSync(exePath, 'stub');
+      fs.writeFileSync(
+        path.join(csgoDir, 'steam.inf'),
+        'ClientVersion=2000432\nPatchVersion=1.41.4.1\nappID=730\n',
+        'utf8',
+      );
+      const info = inspectGameSteamInf(exePath, 'CS2');
+      assert.equal(info.patchVersion, '1.41.4.1');
+      assert.equal(info.clientVersion, '2000432');
+      assert.equal(info.suggestedCs2Build, 'CS2_1_41_4_1');
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
     }
   });
 });
