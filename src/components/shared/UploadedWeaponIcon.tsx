@@ -4,6 +4,7 @@ import { getVpkIconUrl, resolveVpkIconFilename } from '../../utils/vpkIcons';
 interface UploadedWeaponIconProps {
   weaponKey: string;
   fallbackWeaponKey?: string;
+  fallbackSrc?: string;
   isActive?: boolean;
   flipHorizontal?: boolean;
   className?: string;
@@ -15,6 +16,7 @@ interface UploadedWeaponIconProps {
 export const UploadedWeaponIcon = React.memo(function UploadedWeaponIcon({
   weaponKey,
   fallbackWeaponKey,
+  fallbackSrc,
   isActive = true,
   flipHorizontal = false,
   className = '',
@@ -26,14 +28,14 @@ export const UploadedWeaponIcon = React.memo(function UploadedWeaponIcon({
   const [failed, setFailed] = useState(false);
   const activeKey = useFallback && fallbackWeaponKey ? fallbackWeaponKey : weaponKey;
   const filename = resolveVpkIconFilename(activeKey);
-  const src = getVpkIconUrl(activeKey);
+  const src = useFallback && fallbackSrc ? fallbackSrc : getVpkIconUrl(activeKey);
 
   useEffect(() => {
     setUseFallback(false);
     setFailed(false);
-  }, [weaponKey, fallbackWeaponKey]);
+  }, [weaponKey, fallbackWeaponKey, fallbackSrc]);
 
-  if (failed || !activeKey) {
+  if (failed || (!activeKey && !(useFallback && fallbackSrc))) {
     return null;
   }
 
@@ -68,7 +70,7 @@ export const UploadedWeaponIcon = React.memo(function UploadedWeaponIcon({
       alt={alt ?? filename}
       draggable={false}
       onError={() => {
-        if (!useFallback && fallbackWeaponKey && fallbackWeaponKey !== weaponKey) {
+        if (!useFallback && (fallbackSrc || (fallbackWeaponKey && fallbackWeaponKey !== weaponKey))) {
           setUseFallback(true);
         } else {
           setFailed(true);

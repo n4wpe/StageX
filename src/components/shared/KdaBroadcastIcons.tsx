@@ -216,22 +216,24 @@ export const AssistsHandshakeIcon: React.FC<KdaBroadcastIconProps> = ({
  * Deaths Icon powered strictly by the existing `/icons/elimination.svg` asset
  * via CSS mask-image so team-matched tinting stays razor crisp.
  */
-export const DeathsEliminationIcon: React.FC<KdaBroadcastIconProps> = ({
+export const DeathsEliminationIcon: React.FC<KdaBroadcastIconProps & { iconSrc?: string }> = ({
   color,
   sizePx = 16,
   className = '',
   style,
   testId,
+  iconSrc = '/icons/elimination.svg',
 }) => (
   <span
     data-testid={testId}
+    data-icon-src={iconSrc}
     aria-hidden="true"
     style={{
       width: `${sizePx}px`,
       height: `${sizePx}px`,
       backgroundColor: color,
-      WebkitMaskImage: "url('/icons/elimination.svg')",
-      maskImage: "url('/icons/elimination.svg')",
+      WebkitMaskImage: `url('${iconSrc}')`,
+      maskImage: `url('${iconSrc}')`,
       WebkitMaskRepeat: 'no-repeat',
       maskRepeat: 'no-repeat',
       WebkitMaskPosition: 'center',

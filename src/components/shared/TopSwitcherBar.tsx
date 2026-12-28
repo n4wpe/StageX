@@ -979,6 +979,146 @@ export function TopSwitcherBar({
             )}
           </div>
 
+          {/* Broadcast Edition Chooser (World = Skull icon, China = X icon / low-violence mode) */}
+          {(() => {
+            const activeEdition = overlayFlags.broadcastEdition === 'CHINA' ? 'CHINA' : 'WORLD';
+            if (isCollapsed) {
+              const nextEdition = activeEdition === 'CHINA' ? 'WORLD' : 'CHINA';
+              return (
+                <button
+                  type="button"
+                  data-testid="sidebar-broadcast-edition-toggle"
+                  data-edition={activeEdition}
+                  onClick={() => updateOverlayFlags({ broadcastEdition: nextEdition })}
+                  title={
+                    activeEdition === 'CHINA'
+                      ? 'China Version (X icon) — click to switch to World Version (Skull icon)'
+                      : 'World Version (Skull icon) — click to switch to China Version (X icon)'
+                  }
+                  aria-label="Toggle World or China broadcast version"
+                  className={`w-full flex items-center justify-center p-1.5 rounded-md border text-[10px] font-mono-tabular font-bold transition-colors cursor-pointer ${
+                    activeEdition === 'CHINA'
+                      ? 'border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100'
+                      : 'border-slate-200/80 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  {activeEdition === 'CHINA' ? (
+                    <span
+                      aria-hidden="true"
+                      style={{
+                        width: '12px',
+                        height: '12px',
+                        backgroundColor: 'currentColor',
+                        WebkitMaskImage: "url('/x.svg')",
+                        maskImage: "url('/x.svg')",
+                        WebkitMaskRepeat: 'no-repeat',
+                        maskRepeat: 'no-repeat',
+                        WebkitMaskPosition: 'center',
+                        maskPosition: 'center',
+                        WebkitMaskSize: 'contain',
+                        maskSize: 'contain',
+                        display: 'inline-block',
+                      }}
+                    />
+                  ) : (
+                    <span
+                      aria-hidden="true"
+                      style={{
+                        width: '12px',
+                        height: '12px',
+                        backgroundColor: 'currentColor',
+                        WebkitMaskImage: "url('/icons/elimination.svg')",
+                        maskImage: "url('/icons/elimination.svg')",
+                        WebkitMaskRepeat: 'no-repeat',
+                        maskRepeat: 'no-repeat',
+                        WebkitMaskPosition: 'center',
+                        maskPosition: 'center',
+                        WebkitMaskSize: 'contain',
+                        maskSize: 'contain',
+                        display: 'inline-block',
+                      }}
+                    />
+                  )}
+                </button>
+              );
+            }
+
+            return (
+              <div
+                data-testid="sidebar-broadcast-edition-toggle"
+                data-edition={activeEdition}
+                role="group"
+                aria-label="Broadcast version"
+                className="grid grid-cols-2 gap-1 rounded-md border border-slate-200/80 bg-slate-100/80 p-0.5"
+              >
+                <button
+                  type="button"
+                  data-testid="broadcast-edition-world-btn"
+                  aria-pressed={activeEdition === 'WORLD'}
+                  onClick={() => updateOverlayFlags({ broadcastEdition: 'WORLD' })}
+                  title="World Version — uses standard skull elimination icon"
+                  className={`flex items-center justify-center gap-1 rounded-[4px] px-1.5 py-1 text-[10.5px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                    activeEdition === 'WORLD'
+                      ? 'bg-white text-[#0F172A] shadow-xs border border-slate-200/80'
+                      : 'text-slate-500 hover:text-slate-800 border border-transparent'
+                  }`}
+                >
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      width: '11px',
+                      height: '11px',
+                      backgroundColor: 'currentColor',
+                      WebkitMaskImage: "url('/icons/elimination.svg')",
+                      maskImage: "url('/icons/elimination.svg')",
+                      WebkitMaskRepeat: 'no-repeat',
+                      maskRepeat: 'no-repeat',
+                      WebkitMaskPosition: 'center',
+                      maskPosition: 'center',
+                      WebkitMaskSize: 'contain',
+                      maskSize: 'contain',
+                      display: 'inline-block',
+                    }}
+                    className="shrink-0"
+                  />
+                  <span>World</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="broadcast-edition-china-btn"
+                  aria-pressed={activeEdition === 'CHINA'}
+                  onClick={() => updateOverlayFlags({ broadcastEdition: 'CHINA' })}
+                  title="China Version — replaces skull icon with X icon (IEM Beijing low-violence style)"
+                  className={`flex items-center justify-center gap-1 rounded-[4px] px-1.5 py-1 text-[10.5px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                    activeEdition === 'CHINA'
+                      ? 'bg-white text-[#0F172A] shadow-xs border border-rose-200'
+                      : 'text-slate-500 hover:text-slate-800 border border-transparent'
+                  }`}
+                >
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      width: '10px',
+                      height: '10px',
+                      backgroundColor: activeEdition === 'CHINA' ? '#E11D48' : 'currentColor',
+                      WebkitMaskImage: "url('/x.svg')",
+                      maskImage: "url('/x.svg')",
+                      WebkitMaskRepeat: 'no-repeat',
+                      maskRepeat: 'no-repeat',
+                      WebkitMaskPosition: 'center',
+                      maskPosition: 'center',
+                      WebkitMaskSize: 'contain',
+                      maskSize: 'contain',
+                      display: 'inline-block',
+                    }}
+                    className="shrink-0"
+                  />
+                  <span>China</span>
+                </button>
+              </div>
+            );
+          })()}
+
           {/* Quiet Status Lines */}
           <div className={isCollapsed ? 'flex flex-col items-center gap-1' : 'space-y-0.5 px-1'}>
             <div

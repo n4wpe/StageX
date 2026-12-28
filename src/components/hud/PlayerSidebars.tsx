@@ -242,6 +242,7 @@ export interface SidePlayerBarProps {
   avatarFallbackMode?: PlayerAvatarFallbackMode;
   mapsPanelLogoMode?: LogoColorMode;
   hideAvatar?: boolean;
+  isChinaVersion?: boolean;
   onFocus: () => void;
 }
 
@@ -452,6 +453,7 @@ export const SidePlayerBar = React.memo(function SidePlayerBar({
   avatarFallbackMode = 'SILHOUETTE',
   mapsPanelLogoMode,
   hideAvatar = false,
+  isChinaVersion = false,
   onFocus,
 }: SidePlayerBarProps) {
   const { hud } = useHudTranslation();
@@ -789,9 +791,10 @@ export const SidePlayerBar = React.memo(function SidePlayerBar({
           style={{ zIndex: 10 }}
           className="relative z-10 flex h-full min-w-0 flex-1 flex-col"
         >
-          {/* Dead Player Outer-Column Skull Zone (65px x 86px, centered /icons/elimination.svg, #B9B9BB @ 100% opacity) */}
+          {/* Dead Player Outer-Column Elimination Zone (65px x 86px, skull or /x.svg for China version, #B9B9BB @ 100% opacity) */}
           <div
             data-testid={`player-dead-skull-${player.steamId64}`}
+            data-broadcast-edition={isChinaVersion ? 'CHINA' : 'WORLD'}
             aria-hidden={player.isAlive}
             style={{
               position: 'absolute',
@@ -805,10 +808,10 @@ export const SidePlayerBar = React.memo(function SidePlayerBar({
             className="pointer-events-none z-20 flex items-center justify-center"
           >
             <HudSvgMaskIcon
-              src="/icons/elimination.svg"
+              src={isChinaVersion ? '/x.svg' : '/icons/elimination.svg'}
               color="#B9B9BB"
-              widthPx={36}
-              heightPx={38}
+              widthPx={isChinaVersion ? 30 : 36}
+              heightPx={isChinaVersion ? 30 : 38}
               opacity={1}
             />
           </div>
@@ -1112,7 +1115,8 @@ export const SidePlayerBar = React.memo(function SidePlayerBar({
                     <DeathsEliminationIcon
                       testId={`player-deaths-icon-${player.steamId64}`}
                       color={row2StatColor}
-                      sizePx={16}
+                      sizePx={isChinaVersion ? 14 : 16}
+                      iconSrc={isChinaVersion ? '/x.svg' : '/icons/elimination.svg'}
                       style={{ opacity: 1 }}
                     />
                   </span>
@@ -2152,6 +2156,7 @@ export function PlayerSidebars({ replayMinimalMode = false }: PlayerSidebarsProp
           avatarFallbackMode={overlayFlags.playerAvatarFallback ?? 'SILHOUETTE'}
           mapsPanelLogoMode={overlayFlags.mapsPanelLogoMode}
           hideAvatar={isOverlayMode}
+          isChinaVersion={overlayFlags.broadcastEdition === 'CHINA'}
           onFocus={() => {
             if (isDemoModeActive) {
               setDemoFocusedSteamId(player.steamId64);

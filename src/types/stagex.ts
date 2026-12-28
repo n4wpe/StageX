@@ -1176,6 +1176,7 @@ export interface KillfeedServiceStatus {
 
 export type PlayerAvatarFallbackMode = 'SILHOUETTE' | 'TEAM_LOGO';
 export type FocusedPlaceholderFallbackMode = 'SILHOUETTE' | 'TEAM_LOGO' | 'TRANSPARENT';
+export type BroadcastEdition = 'WORLD' | 'CHINA';
 
 export interface OverlayFlags {
   showRadar: boolean;
@@ -1187,6 +1188,7 @@ export interface OverlayFlags {
   showKillfeedTeamTags?: boolean;
   showOverlayDemoSpeed?: boolean;
   showOverlayObsCompanion?: boolean;
+  broadcastEdition?: BroadcastEdition;
   minimapMode?: 'CUSTOM' | 'CUTOUT';
   radarAutoZoom?: boolean;
   radarAutoZoomMax?: number;

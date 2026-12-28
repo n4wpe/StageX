@@ -160,6 +160,7 @@ interface KillfeedRowProps {
   teamA: { side: TeamSide; meta: { shortName: string } };
   teamB: { side: TeamSide; meta: { shortName: string } };
   showTeamTags: boolean;
+  isChinaVersion?: boolean;
   isDemoPreview?: boolean;
 }
 
@@ -173,6 +174,7 @@ const KillfeedRow: React.FC<KillfeedRowProps> = React.memo(function KillfeedRow(
   teamA,
   teamB,
   showTeamTags,
+  isChinaVersion = false,
   isDemoPreview = false,
 }) {
   const [entered, setEntered] = useState(isDemoPreview);
@@ -331,6 +333,7 @@ const KillfeedRow: React.FC<KillfeedRowProps> = React.memo(function KillfeedRow(
                 : event.weapon
             }
             fallbackWeaponKey="elimination"
+            fallbackSrc={isChinaVersion ? '/x.svg' : undefined}
             alt={event.weapon}
             className="h-[18px] w-auto max-w-[64px]"
           />
@@ -640,6 +643,7 @@ export const CustomKillfeed: React.FC<CustomKillfeedProps> = ({
       : 0;
 
   const showKillfeedTeamTags = overlayFlags.showKillfeedTeamTags ?? true;
+  const isChinaVersion = overlayFlags.broadcastEdition === 'CHINA';
 
   return (
     <HudComponentAnchor anchor="top-right" zIndex={30}>
@@ -674,6 +678,7 @@ export const CustomKillfeed: React.FC<CustomKillfeedProps> = ({
           teamA={normalizedHud.teamA}
           teamB={normalizedHud.teamB}
           showTeamTags={showKillfeedTeamTags}
+          isChinaVersion={isChinaVersion}
           isDemoPreview={usingDemoPreview}
         />
       ))}
