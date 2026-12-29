@@ -66,7 +66,7 @@ function PostMapTeamScoreboard({
   return (
     <section
       data-testid={testId}
-      className="relative z-10 flex min-w-0 flex-1 flex-col overflow-hidden rounded-[5px] border border-white/12 bg-[#050A16]/62 px-5 py-4 backdrop-blur-[6px]"
+      className="relative z-10 flex min-w-0 flex-1 flex-col overflow-hidden rounded-none border border-white/12 bg-[#050A16]/62 px-5 py-4 backdrop-blur-[6px]"
     >
       <div
         style={{ backgroundColor: teamAccentColor }}
@@ -298,7 +298,7 @@ export function PostMapScene() {
         {/* TOP GLASS HEADER: Team A + Opening Duels | Series Score | Team B + Opening Duels */}
         <header
           data-testid="post-map-header"
-          className="relative grid w-full shrink-0 grid-cols-[1fr_220px_1fr] items-center gap-6 overflow-hidden rounded-[5px] border border-white/12 bg-[#050A16]/62 px-7 py-4 backdrop-blur-[6px]"
+          className="relative grid w-full shrink-0 grid-cols-[1fr_220px_1fr] items-center gap-6 overflow-hidden rounded-none border border-white/12 bg-[#050A16]/62 px-7 py-4 backdrop-blur-[6px]"
         >
           <div
             style={{ backgroundColor: teamALogoBg }}
@@ -335,7 +335,7 @@ export function PostMapScene() {
 
             <div
               style={{ backgroundColor: teamALogoBg }}
-              className="flex h-[84px] w-[84px] shrink-0 items-center justify-center overflow-hidden rounded-[5px] p-2.5"
+              className="flex h-[84px] w-[84px] shrink-0 items-center justify-center overflow-hidden rounded-none p-2.5"
             >
               <TeamLogo
                 team={hydratedTeamA.meta}
@@ -383,7 +383,7 @@ export function PostMapScene() {
           >
             <div
               style={{ backgroundColor: teamBLogoBg }}
-              className="flex h-[84px] w-[84px] shrink-0 items-center justify-center overflow-hidden rounded-[5px] p-2.5"
+              className="flex h-[84px] w-[84px] shrink-0 items-center justify-center overflow-hidden rounded-none p-2.5"
             >
               <TeamLogo
                 team={hydratedTeamB.meta}
@@ -440,7 +440,7 @@ export function PostMapScene() {
                 data-testid={`post-map-card-${idx}`}
                 data-map-key={card.mapKey}
                 data-just-played={card.isJustPlayed ? 'true' : 'false'}
-                className={`relative flex ${cardWidthClass} shrink-0 flex-col overflow-hidden rounded-[5px] border bg-[#050A16]/72 backdrop-blur-[6px] ${
+                className={`relative flex ${cardWidthClass} shrink-0 flex-col overflow-hidden rounded-none border bg-[#050A16]/72 backdrop-blur-[6px] ${
                   card.isJustPlayed
                     ? 'border-[#FFEE00]'
                     : card.isPlayed
@@ -506,7 +506,7 @@ export function PostMapScene() {
                     {card.defaultWinner ? (
                       <span
                         style={{ fontFamily: LEGEND_FONT }}
-                        className="legend-trim rounded-[5px] bg-[#FFEE00] px-3 py-1 text-[20px] font-bold uppercase tracking-[0.06em] text-[#05070B] tabular-nums"
+                        className="legend-trim rounded-none bg-[#FFEE00] px-3 py-1 text-[20px] font-bold uppercase tracking-[0.06em] text-[#05070B] tabular-nums"
                       >
                         {(card.defaultWinner === 'teamA'
                           ? hydratedTeamA.meta.shortName
@@ -540,7 +540,7 @@ export function PostMapScene() {
                   <div className="flex items-center gap-1.5">
                     <div
                       style={{ backgroundColor: teamALogoBg }}
-                      className="flex h-[22px] w-[22px] items-center justify-center overflow-hidden rounded-[5px] p-[2px]"
+                      className="flex h-[22px] w-[22px] items-center justify-center overflow-hidden rounded-none p-[2px]"
                     >
                       <TeamLogo
                         team={hydratedTeamA.meta}
@@ -555,7 +555,7 @@ export function PostMapScene() {
                     {pickerTeam && (
                       <div
                         style={{ backgroundColor: pickerBg }}
-                        className="flex h-[19px] w-[19px] items-center justify-center overflow-hidden rounded-[5px] p-[2px]"
+                        className="flex h-[19px] w-[19px] items-center justify-center overflow-hidden rounded-none p-[2px]"
                       >
                         <TeamLogo
                           team={pickerTeam}
@@ -578,7 +578,7 @@ export function PostMapScene() {
                     <SideIconBadge side={card.teamBStartingSide} />
                     <div
                       style={{ backgroundColor: teamBLogoBg }}
-                      className="flex h-[22px] w-[22px] items-center justify-center overflow-hidden rounded-[5px] p-[2px]"
+                      className="flex h-[22px] w-[22px] items-center justify-center overflow-hidden rounded-none p-[2px]"
                     >
                       <TeamLogo
                         team={hydratedTeamB.meta}

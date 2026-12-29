@@ -44,6 +44,27 @@ service cloud.firestore {
       return token is string && token.size() >= 16 && token.size() <= 128 && token.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidUploadPath(uploadPath) {
+      return uploadPath is string
+        && uploadPath.size() >= 10
+        && uploadPath.size() <= 260
+        && uploadPath.matches('^/uploads/[a-zA-Z0-9._/\\-]+$')
+        && !uploadPath.matches('.*\\.\\..*');
+    }
+
+    function isValidSha256(digest) {
+      return digest is string
+        && digest.size() == 64
+        && digest.matches('^[a-f0-9]{64}$');
+    }
+
+    function isValidChunkId(id) {
+      return id is string
+        && id.size() >= 2
+        && id.size() <= 3
+        && id.matches('^c[0-9]{1,2}$');
+    }
+
     function isParentRoomOwner(roomId) {
       return isVerifiedUser()
         && exists(/databases/$(database)/documents/rooms/$(roomId))
@@ -424,6 +445,8 @@ service cloud.firestore {
           'overlayFlags',
           'sceneSettings',
           'fixturesScene',
+          'audioConfig',
+          'syncedFileCount',
           'createdAt',
           'updatedAt'
         ])
@@ -444,7 +467,93 @@ service cloud.firestore {
         && data.overlayFlags is map
         && (!('sceneSettings' in data) || data.sceneSettings is map)
         && (!('fixturesScene' in data) || data.fixturesScene is map)
+        && (!('audioConfig' in data) || data.audioConfig is map)
+        && (!('syncedFileCount' in data) || (data.syncedFileCount is int && data.syncedFileCount >= 0 && data.syncedFileCount <= 500))
         && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: WorkspaceFile (Manifest)
+    function isValidWorkspaceFile(data, workspaceId, fileId) {
+      return data.keys().hasAll([
+          'fileId',
+          'workspaceId',
+          'uploadPath',
+          'fileName',
+          'kind',
+          'mimeType',
+          'sizeBytes',
+          'sha256',
+          'chunkCount',
+          'uploadedByUid',
+          'uploadedByName',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'fileId',
+          'workspaceId',
+          'uploadPath',
+          'fileName',
+          'kind',
+          'mimeType',
+          'sizeBytes',
+          'sha256',
+          'chunkCount',
+          'uploadedByUid',
+          'uploadedByName',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.fileId == fileId
+        && isValidId(data.fileId)
+        && data.workspaceId == workspaceId
+        && isValidWorkspaceId(data.workspaceId)
+        && isValidUploadPath(data.uploadPath)
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 160
+        && data.kind is string && data.kind in ['image', 'audio', 'font', 'video', 'other']
+        && data.mimeType is string && data.mimeType.size() >= 3 && data.mimeType.size() <= 120
+        && data.sizeBytes is int && data.sizeBytes >= 1 && data.sizeBytes <= 15728640
+        && isValidSha256(data.sha256)
+        && data.chunkCount is int && data.chunkCount >= 1 && data.chunkCount <= 32
+        && data.uploadedByUid is string && isValidId(data.uploadedByUid) && data.uploadedByUid == request.auth.uid
+        && data.uploadedByName is string && data.uploadedByName.size() >= 1 && data.uploadedByName.size() <= 80
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: WorkspaceFileChunk
+    function isValidWorkspaceFileChunk(data, workspaceId, fileId, chunkId) {
+      return data.keys().hasAll([
+          'chunkId',
+          'fileId',
+          'workspaceId',
+          'chunkIndex',
+          'dataBase64',
+          'sha256',
+          'uploadedByUid',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'chunkId',
+          'fileId',
+          'workspaceId',
+          'chunkIndex',
+          'dataBase64',
+          'sha256',
+          'uploadedByUid',
+          'updatedAt'
+        ])
+        && data.chunkId == chunkId
+        && isValidChunkId(data.chunkId)
+        && data.fileId == fileId
+        && isValidId(data.fileId)
+        && data.workspaceId == workspaceId
+        && isValidWorkspaceId(data.workspaceId)
+        && data.chunkIndex is int && data.chunkIndex >= 0 && data.chunkIndex <= 31
+        && data.dataBase64 is string && data.dataBase64.size() >= 1 && data.dataBase64.size() <= 720000
+        && isValidSha256(data.sha256)
+        && data.uploadedByUid is string && isValidId(data.uploadedByUid) && data.uploadedByUid == request.auth.uid
         && data.updatedAt is timestamp;
     }
 
@@ -789,6 +898,8 @@ service cloud.firestore {
             'overlayFlags',
             'sceneSettings',
             'fixturesScene',
+            'audioConfig',
+            'syncedFileCount',
             'updatedAt'
           ]);
 
@@ -796,6 +907,99 @@ service cloud.firestore {
           && isValidWorkspaceId(workspaceId)
           && stateId == 'current'
           && isWorkspaceOwner(workspaceId);
+      }
+
+      // Cloud-Synced Workspace Media Files (Images, Audio, Fonts, Small Stingers/Video)
+      match /files/{fileId} {
+        allow get: if isVerifiedUser()
+          && isValidWorkspaceId(workspaceId)
+          && isValidId(fileId)
+          && (isWorkspaceOwner(workspaceId) || isWorkspaceMember(workspaceId));
+
+        allow list: if isVerifiedUser()
+          && isValidWorkspaceId(workspaceId)
+          && (isWorkspaceOwner(workspaceId) || isWorkspaceMember(workspaceId));
+
+        allow create: if isVerifiedUser()
+          && isValidWorkspaceId(workspaceId)
+          && isValidId(fileId)
+          && isValidWorkspaceFile(incoming(), workspaceId, fileId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isWorkspaceEditor(workspaceId);
+
+        allow update: if isVerifiedUser()
+          && isValidWorkspaceId(workspaceId)
+          && isValidId(fileId)
+          && isValidWorkspaceFile(incoming(), workspaceId, fileId)
+          && incoming().fileId == existing().fileId
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().uploadPath == existing().uploadPath
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && isWorkspaceEditor(workspaceId)
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'fileName',
+            'kind',
+            'mimeType',
+            'sizeBytes',
+            'sha256',
+            'chunkCount',
+            'uploadedByUid',
+            'uploadedByName',
+            'updatedAt'
+          ]);
+
+        allow delete: if isVerifiedUser()
+          && isValidWorkspaceId(workspaceId)
+          && isValidId(fileId)
+          && isWorkspaceEditor(workspaceId);
+
+        // Base64 File Payload Chunks (each <= 720 KB, max 32 chunks)
+        match /chunks/{chunkId} {
+          allow get: if isVerifiedUser()
+            && isValidWorkspaceId(workspaceId)
+            && isValidId(fileId)
+            && isValidChunkId(chunkId)
+            && (isWorkspaceOwner(workspaceId) || isWorkspaceMember(workspaceId));
+
+          allow list: if isVerifiedUser()
+            && isValidWorkspaceId(workspaceId)
+            && isValidId(fileId)
+            && (isWorkspaceOwner(workspaceId) || isWorkspaceMember(workspaceId));
+
+          allow create: if isVerifiedUser()
+            && isValidWorkspaceId(workspaceId)
+            && isValidId(fileId)
+            && isValidChunkId(chunkId)
+            && isValidWorkspaceFileChunk(incoming(), workspaceId, fileId, chunkId)
+            && incoming().updatedAt == request.time
+            && isWorkspaceEditor(workspaceId);
+
+          allow update: if isVerifiedUser()
+            && isValidWorkspaceId(workspaceId)
+            && isValidId(fileId)
+            && isValidChunkId(chunkId)
+            && isValidWorkspaceFileChunk(incoming(), workspaceId, fileId, chunkId)
+            && incoming().chunkId == existing().chunkId
+            && incoming().fileId == existing().fileId
+            && incoming().workspaceId == existing().workspaceId
+            && incoming().chunkIndex == existing().chunkIndex
+            && incoming().updatedAt == request.time
+            && isWorkspaceEditor(workspaceId)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'dataBase64',
+              'sha256',
+              'uploadedByUid',
+              'updatedAt'
+            ]);
+
+          allow delete: if isVerifiedUser()
+            && isValidWorkspaceId(workspaceId)
+            && isValidId(fileId)
+            && isValidChunkId(chunkId)
+            && isWorkspaceEditor(workspaceId);
+        }
       }
     }
 

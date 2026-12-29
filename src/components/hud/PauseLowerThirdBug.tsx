@@ -134,7 +134,7 @@ export const PauseLowerThirdBug: React.FC = () => {
         transitionDuration: '450ms',
         transitionTimingFunction: entered ? HUD_CUBIC_OUT : HUD_CUBIC_IN,
       }}
-      className="pointer-events-none absolute z-50 flex items-center rounded-[5px] border-0 shadow-none select-none"
+      className="pointer-events-none absolute z-50 flex items-center rounded-none border-0 shadow-none select-none"
     >
       {/* Block 1: Solid Yellow Label Box (187.4px x 118.2px) */}
       <div
@@ -145,7 +145,7 @@ export const PauseLowerThirdBug: React.FC = () => {
           backgroundColor: hudTheme.mapScoreAccentColor,
           rowGap: '14.2px',
         }}
-        className="flex shrink-0 flex-col items-center justify-center overflow-hidden rounded-[5px] border-0 shadow-none"
+        className="flex shrink-0 flex-col items-center justify-center overflow-hidden rounded-none border-0 shadow-none"
       >
         <SquareWarpText
           testId="pause-bug-line-1"
@@ -203,7 +203,7 @@ export const PauseLowerThirdBug: React.FC = () => {
       <div
         data-testid="pause-bug-matchup-cluster"
         style={{ height: '117.9px' }}
-        className="flex shrink-0 items-center overflow-hidden rounded-[5px] border-0 shadow-none"
+        className="flex shrink-0 items-center overflow-hidden rounded-none border-0 shadow-none"
       >
         {/* Left Team Logo Square (118.2px x 117.9px) */}
         <div
@@ -248,7 +248,7 @@ export const PauseLowerThirdBug: React.FC = () => {
                 height: '44.4px',
                 backgroundColor: hudTheme.mapScoreAccentColor,
               }}
-              className="flex shrink-0 items-center justify-center rounded-[5px] border-0 shadow-none"
+              className="flex shrink-0 items-center justify-center rounded-none border-0 shadow-none"
             >
               <span
                 style={{

@@ -781,14 +781,14 @@ export const BroadcastMinimap: React.FC<BroadcastMinimapProps> = ({
         height: `${totalHeightPx}px`,
         gap: `${headerRadarGapPx}px`,
       }}
-      className="relative flex flex-col gap-[8px] select-none overflow-visible rounded-[5px] border-0 bg-transparent shadow-none"
+      className="relative flex flex-col gap-[8px] select-none overflow-visible rounded-none border-0 bg-transparent shadow-none"
     >
       {/* Map Header Bar ("Playing on [Map] | Picked by [Team]") strictly matching radar width with 8px gap below */}
       {!hideHeaderBar && (
       <div
         data-testid="minimap-header-bar"
         style={{ height: `${headerHeightPx}px`, boxShadow: 'none' }}
-        className="pointer-events-none relative z-30 flex w-full shrink-0 items-center justify-center gap-1.5 overflow-visible rounded-[5px] border-0 px-2 shadow-none"
+        className="pointer-events-none relative z-30 flex w-full shrink-0 items-center justify-center gap-1.5 overflow-visible rounded-none border-0 px-2 shadow-none"
       >
         <div
           ref={mapHeaderBg.ref}
@@ -798,7 +798,7 @@ export const BroadcastMinimap: React.FC<BroadcastMinimapProps> = ({
             opacity: hudTheme.overlaysBgOpacity / 100,
             boxShadow: 'none',
           }}
-          className="pointer-events-none absolute inset-0 z-0 overflow-hidden rounded-[5px]"
+          className="pointer-events-none absolute inset-0 z-0 overflow-hidden rounded-none"
         />
         <SquareWarpText
           text={format(hud.minimap.playingOn, { map: titleCaseMapName })}
@@ -870,7 +870,7 @@ export const BroadcastMinimap: React.FC<BroadcastMinimapProps> = ({
             width: `${viewportFit.widthPx}px`,
             height: `${viewportFit.heightPx}px`,
           }}
-          className={`relative shrink-0 rounded-[5px] bg-transparent ${
+          className={`relative shrink-0 rounded-none bg-transparent ${
             autoZoom.isHotZoneActive || (levelOverride && hasLowerDeck)
               ? 'overflow-hidden'
               : 'overflow-visible'

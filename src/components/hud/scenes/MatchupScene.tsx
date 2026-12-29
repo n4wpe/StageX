@@ -121,7 +121,7 @@ export function MatchupScene() {
           {/* LEFT WING — TEAM A */}
           <section
             data-testid="matchup-team-a-column"
-            className="flex min-w-0 flex-col overflow-hidden rounded-[5px] border border-white/12 bg-[#050A16]/62 backdrop-blur-[6px]"
+            className="flex min-w-0 flex-col overflow-hidden rounded-none border border-white/12 bg-[#050A16]/62 backdrop-blur-[6px]"
           >
             <div style={{ backgroundColor: teamAColor }} className="h-[4px] w-full" />
 
@@ -130,7 +130,7 @@ export function MatchupScene() {
               <div
                 data-testid="matchup-team-a-crest"
                 style={{ backgroundColor: teamAColor }}
-                className="flex h-[126px] w-[126px] shrink-0 items-center justify-center overflow-hidden rounded-[5px] p-[16px]"
+                className="flex h-[126px] w-[126px] shrink-0 items-center justify-center overflow-hidden rounded-none p-[16px]"
               >
                 <TeamLogo
                   team={hydratedTeamA.meta}
@@ -221,7 +221,7 @@ export function MatchupScene() {
           {/* RIGHT WING — TEAM B */}
           <section
             data-testid="matchup-team-b-column"
-            className="flex min-w-0 flex-col overflow-hidden rounded-[5px] border border-white/12 bg-[#050A16]/62 backdrop-blur-[6px]"
+            className="flex min-w-0 flex-col overflow-hidden rounded-none border border-white/12 bg-[#050A16]/62 backdrop-blur-[6px]"
           >
             <div style={{ backgroundColor: teamBColor }} className="h-[4px] w-full" />
 
@@ -242,7 +242,7 @@ export function MatchupScene() {
               <div
                 data-testid="matchup-team-b-crest"
                 style={{ backgroundColor: teamBColor }}
-                className="flex h-[126px] w-[126px] shrink-0 items-center justify-center overflow-hidden rounded-[5px] p-[16px]"
+                className="flex h-[126px] w-[126px] shrink-0 items-center justify-center overflow-hidden rounded-none p-[16px]"
               >
                 <TeamLogo
                   team={hydratedTeamB.meta}

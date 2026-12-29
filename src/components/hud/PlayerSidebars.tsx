@@ -157,7 +157,7 @@ const TeamUtilityHeader: React.FC<TeamUtilityHeaderProps> = ({
         transitionDuration: '480ms',
         transitionTimingFunction: visible ? HUD_CUBIC_OUT : HUD_CUBIC_IN,
       }}
-      className="pointer-events-none relative flex flex-col overflow-hidden rounded-[5px] border-0 shadow-none select-none"
+      className="pointer-events-none relative flex flex-col overflow-hidden rounded-none border-0 shadow-none select-none"
     >
       <div style={{ background: sideGradient }} className="h-[3px] w-full shrink-0" />
       <div className="flex flex-1 items-center justify-between gap-2 px-3.5">
@@ -450,7 +450,7 @@ export const SidePlayerBar = React.memo(function SidePlayerBar({
   teamMeta,
   avatarFallbackMode = 'SILHOUETTE',
   mapsPanelLogoMode,
-  hideAvatar = false,
+  hideAvatar = true,
   isChinaVersion = false,
   onFocus,
 }: SidePlayerBarProps) {
@@ -542,7 +542,7 @@ export const SidePlayerBar = React.memo(function SidePlayerBar({
         height: `${rowHeightPx}px`,
         transition: transitionBar,
       }}
-      className={`stagex-player-card-wrapper relative shrink-0 overflow-visible rounded-[5px] text-left select-none ${
+      className={`stagex-player-card-wrapper relative shrink-0 overflow-visible rounded-none text-left select-none ${
         isFocused && player.isAlive ? 'z-20' : 'z-10'
       }`}
     >
@@ -554,7 +554,7 @@ export const SidePlayerBar = React.memo(function SidePlayerBar({
           opacity: isFocused && player.isAlive ? 1 : 0,
           transition: `opacity ${eliminationCurve}`,
         }}
-        className="pointer-events-none absolute -inset-[1.5px] z-30 rounded-[5px] border-2 shadow-none"
+        className="pointer-events-none absolute -inset-[1.5px] z-30 rounded-none border-2 shadow-none"
       />
 
       {/* Outer Circular Player Slot Badge (26px x 26px, Team Gradient / Bomb Survival Green or Red-Black Flicker + 2px White Outline, Calps Sans) */}
@@ -625,7 +625,7 @@ export const SidePlayerBar = React.memo(function SidePlayerBar({
       )}
 
       {/* Pure-GPU Masked 3-Row Bar Body (289px x 86.5px alive <-> 220px x 86.5px dead; Alive BG 100% opacity, Dead BG 100% opacity) */}
-      <div className="relative h-full w-full overflow-hidden rounded-[5px] border-0 bg-transparent shadow-none">
+      <div className="relative h-full w-full overflow-hidden rounded-none border-0 bg-transparent shadow-none">
         <div
           data-testid={`player-card-wipe-body-${player.steamId64}`}
           data-entry-delay-ms={rowEntryTransition.delayMs}
@@ -643,7 +643,7 @@ export const SidePlayerBar = React.memo(function SidePlayerBar({
             transitionTimingFunction: isCardConcealed ? HUD_CUBIC_IN : HUD_CUBIC_OUT,
             transitionDelay: `${rowEntryTransition.delayMs}ms`,
           }}
-          className={`relative flex h-full w-full overflow-hidden rounded-[5px] border-0 bg-transparent shadow-none ${
+          className={`relative flex h-full w-full overflow-hidden rounded-none border-0 bg-transparent shadow-none ${
             isLeft ? 'flex-row' : 'flex-row-reverse'
           }`}
         >
@@ -1070,7 +1070,7 @@ export const SidePlayerBar = React.memo(function SidePlayerBar({
                     width: '30px',
                     ...(isLeft ? { left: '18px' } : { right: '18px' }),
                   }}
-                  className="pointer-events-none absolute top-1/2 flex h-[20px] -translate-y-1/2 items-center justify-center rounded-[5px]"
+                  className="pointer-events-none absolute top-1/2 flex h-[20px] -translate-y-1/2 items-center justify-center rounded-none"
                 >
                   <UploadedWeaponIcon
                     weaponKey={isCt ? 'defusekit' : 'c4'}
@@ -1632,7 +1632,7 @@ const Clutch1v1CamOverlay = React.memo(function Clutch1v1CamOverlay({
         overflow: 'hidden',
         zIndex: 25,
       }}
-      className="rounded-[5px] border-0 shadow-none select-none"
+      className="rounded-none border-0 shadow-none select-none"
     >
       {!embedded &&
         poolEntries.map((entry) => {
@@ -1765,10 +1765,7 @@ export function PlayerSidebars({ replayMinimalMode = false }: PlayerSidebarsProp
     clutch1v1Latch,
     isObsMode,
   } = useHudDemoPreview();
-  const isCompactSidebar = overlayFlags.sidebarStyle === 'COMPACT';
-  const effectiveSidebarWidthPx = isCompactSidebar
-    ? SIDEBAR_CARD_BODY_WIDTH_PX
-    : SIDEBAR_WIDTH_PX;
+  const effectiveSidebarWidthPx = SIDEBAR_CARD_BODY_WIDTH_PX;
   const { standardHudHidden, standardHudReturnDelayMs } = useTimeoutHudChoreography();
   const effectiveHudHidden = !replayMinimalMode && standardHudHidden;
   const choreoTransition = computeTimeoutHudTransition(
@@ -2186,7 +2183,7 @@ export function PlayerSidebars({ replayMinimalMode = false }: PlayerSidebarsProp
           teamMeta={align === 'left' ? leftTeamView.meta : rightTeamView.meta}
           avatarFallbackMode={overlayFlags.playerAvatarFallback ?? 'SILHOUETTE'}
           mapsPanelLogoMode={overlayFlags.mapsPanelLogoMode}
-          hideAvatar={isCompactSidebar}
+          hideAvatar
           isChinaVersion={overlayFlags.broadcastEdition === 'CHINA'}
           onFocus={() => {
             if (isDemoModeActive) {
@@ -2238,7 +2235,7 @@ export function PlayerSidebars({ replayMinimalMode = false }: PlayerSidebarsProp
         data-testid="hud-sidebar-left"
         data-team-slot="A"
         data-column-side={leftTeamView.side}
-        data-sidebar-style={isCompactSidebar ? 'COMPACT' : 'STANDARD'}
+        data-sidebar-style="COMPACT"
         data-1v1-active={is1v1Active ? 'true' : 'false'}
         style={{
           bottom: '38.1px',
@@ -2315,7 +2312,7 @@ export function PlayerSidebars({ replayMinimalMode = false }: PlayerSidebarsProp
         data-testid="hud-sidebar-right"
         data-team-slot="B"
         data-column-side={rightTeamView.side}
-        data-sidebar-style={isCompactSidebar ? 'COMPACT' : 'STANDARD'}
+        data-sidebar-style="COMPACT"
         data-1v1-active={is1v1Active ? 'true' : 'false'}
         style={{
           bottom: '38.1px',

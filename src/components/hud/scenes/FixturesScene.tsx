@@ -156,7 +156,7 @@ export function FixturesScene() {
         {visibleRows.length === 0 ? (
           <div
             data-testid="fixtures-scene-empty"
-            className="flex flex-col items-center justify-center rounded-[5px] border border-white/10 bg-[#050A16]/58 px-[56px] py-[44px] text-center backdrop-blur-[6px]"
+            className="flex flex-col items-center justify-center rounded-none border border-white/10 bg-[#050A16]/58 px-[56px] py-[44px] text-center backdrop-blur-[6px]"
           >
             <span
               style={{ fontFamily: LEGEND_FONT }}
@@ -200,7 +200,7 @@ export function FixturesScene() {
                   key={row.id}
                   data-testid={`fixtures-row-${index}`}
                   style={{ height: `${rowHeightPx}px` }}
-                  className="grid w-full grid-cols-[1fr_auto_132px_auto_1fr] items-center overflow-hidden rounded-[5px] border border-white/12 bg-[#050A16]/60 backdrop-blur-[6px]"
+                  className="grid w-full grid-cols-[1fr_auto_132px_auto_1fr] items-center overflow-hidden rounded-none border border-white/12 bg-[#050A16]/60 backdrop-blur-[6px]"
                 >
                   {/* Left Team Name */}
                   <AutoFitTeamName
@@ -223,7 +223,7 @@ export function FixturesScene() {
                     }}
                     className={`${
                       isEmbeddedMonitor ? '' : 'animate-fixture-tile-drop'
-                    } flex shrink-0 items-center justify-center overflow-hidden rounded-[5px]`}
+                    } flex shrink-0 items-center justify-center overflow-hidden rounded-none`}
                   >
                     {leftSide.isTbd ? (
                       <span
@@ -253,7 +253,7 @@ export function FixturesScene() {
                   >
                     <div
                       data-testid={`fixtures-row-${index}-time-pill`}
-                      className="flex h-[42px] w-[92px] items-center justify-center rounded-[5px] bg-[#FFEE00] px-1"
+                      className="flex h-[42px] w-[92px] items-center justify-center rounded-none bg-[#FFEE00] px-1"
                     >
                       <SquareWarpText
                         text={timeLabel}
@@ -286,7 +286,7 @@ export function FixturesScene() {
                     }}
                     className={`${
                       isEmbeddedMonitor ? '' : 'animate-fixture-tile-drop'
-                    } flex shrink-0 items-center justify-center overflow-hidden rounded-[5px]`}
+                    } flex shrink-0 items-center justify-center overflow-hidden rounded-none`}
                   >
                     {rightSide.isTbd ? (
                       <span

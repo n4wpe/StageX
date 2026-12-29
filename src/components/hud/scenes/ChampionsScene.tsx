@@ -127,7 +127,7 @@ export function ChampionsScene() {
           <div
             data-testid="champions-hero-team"
             style={animate ? { animationDelay: '280ms' } : undefined}
-            className={`relative flex items-center gap-8 overflow-hidden rounded-[5px] border border-white/12 bg-[#050A16]/62 px-10 py-6 backdrop-blur-[6px] ${
+            className={`relative flex items-center gap-8 overflow-hidden rounded-none border border-white/12 bg-[#050A16]/62 px-10 py-6 backdrop-blur-[6px] ${
               animate ? 'animate-champ-wipe' : ''
             }`}
           >
@@ -136,7 +136,7 @@ export function ChampionsScene() {
             <div
               data-testid="champions-team-logo-tile"
               style={{ backgroundColor: teamLogoBg }}
-              className="flex h-[126px] w-[126px] shrink-0 items-center justify-center overflow-hidden rounded-[5px] p-3.5"
+              className="flex h-[126px] w-[126px] shrink-0 items-center justify-center overflow-hidden rounded-none p-3.5"
             >
               <TeamLogo
                 team={championTeam}
@@ -195,7 +195,7 @@ export function ChampionsScene() {
               key={slot.id || `champ-player-${idx}`}
               data-testid={`champions-roster-card-${idx}`}
               style={animate ? { animationDelay: `${380 + idx * 95}ms` } : undefined}
-              className={`relative flex flex-col overflow-hidden rounded-[5px] border border-white/12 bg-[#050A16]/62 backdrop-blur-[6px] ${
+              className={`relative flex flex-col overflow-hidden rounded-none border border-white/12 bg-[#050A16]/62 backdrop-blur-[6px] ${
                 animate ? 'animate-champ-card-rise' : ''
               }`}
             >

@@ -119,7 +119,7 @@ function HighlightBadgesBar({ badges }: { badges: ReadonlyArray<string> }) {
         <div
           key={`${badge}-${idx}`}
           style={{ fontFamily: LEGEND_FONT_STACK }}
-          className={`flex items-center gap-2 rounded-[5px] px-3.5 py-1.5 text-[16px] font-bold uppercase leading-none tracking-[0.16em] tabular-nums whitespace-nowrap ${
+          className={`flex items-center gap-2 rounded-none px-3.5 py-1.5 text-[16px] font-bold uppercase leading-none tracking-[0.16em] tabular-nums whitespace-nowrap ${
             idx === 0
               ? 'bg-[#FFEE00] text-[#05070B]'
               : 'border border-white/22 bg-[#070E20]/90 text-white'
@@ -156,7 +156,7 @@ function EntityVisualBadge({
     return (
       <div
         style={{ width: size, height: size, borderColor: `${entity.accentColor}88` }}
-        className="relative shrink-0 overflow-hidden rounded-[5px] border bg-[#070C18]"
+        className="relative shrink-0 overflow-hidden rounded-none border bg-[#070C18]"
       >
         <PlayerAvatar
           avatarUrl={entity.avatarUrl}
@@ -172,7 +172,7 @@ function EntityVisualBadge({
   return (
     <div
       style={{ width: size, height: size, backgroundColor: bg }}
-      className="relative flex shrink-0 items-center justify-center overflow-hidden rounded-[5px] border border-white/18 p-2.5"
+      className="relative flex shrink-0 items-center justify-center overflow-hidden rounded-none border border-white/18 p-2.5"
     >
       <TeamLogo
         team={{
@@ -208,7 +208,7 @@ function SplitEntitiesHeader({
   return (
     <div
       data-testid="dynamic-block-split-entities"
-      className={`grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-[24px] overflow-hidden rounded-[5px] border border-white/15 bg-[#050914]/84 ${
+      className={`grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-[24px] overflow-hidden rounded-none border border-white/15 bg-[#050914]/84 ${
         compact ? 'px-[26px] py-[16px]' : 'px-[36px] py-[24px]'
       }`}
     >
@@ -250,7 +250,7 @@ function SplitEntitiesHeader({
         {headlineBadge && (
           <span
             style={{ fontFamily: LEGEND_FONT_STACK }}
-            className="mt-2 rounded-[5px] bg-[#FFEE00] px-3 py-1 text-[14px] font-bold uppercase leading-none tracking-[0.16em] text-[#05070B] whitespace-nowrap"
+            className="mt-2 rounded-none bg-[#FFEE00] px-3 py-1 text-[14px] font-bold uppercase leading-none tracking-[0.16em] text-[#05070B] whitespace-nowrap"
           >
             {headlineBadge}
           </span>
@@ -313,7 +313,7 @@ function AnimatedPercentageComparisonBlock({
   return (
     <div
       data-testid="dynamic-block-percentage-comparison"
-      className={`flex flex-col justify-center gap-4 overflow-hidden rounded-[5px] border border-white/15 bg-[#050914]/86 ${
+      className={`flex flex-col justify-center gap-4 overflow-hidden rounded-none border border-white/15 bg-[#050914]/86 ${
         tall ? 'px-[38px] py-[30px]' : 'px-[32px] py-[22px]'
       }`}
     >
@@ -346,7 +346,7 @@ function AnimatedPercentageComparisonBlock({
             className="text-[24px] font-bold uppercase leading-none tracking-[0.16em] text-white"
           />
           {block.deltaLabel && (
-            <span className="mt-2 rounded-[5px] bg-[#FFEE00] px-3 py-1 text-[13px] font-bold uppercase leading-none tracking-[0.16em] text-[#05070B] tabular-nums whitespace-nowrap">
+            <span className="mt-2 rounded-none bg-[#FFEE00] px-3 py-1 text-[13px] font-bold uppercase leading-none tracking-[0.16em] text-[#05070B] tabular-nums whitespace-nowrap">
               {block.deltaLabel}
             </span>
           )}
@@ -374,7 +374,7 @@ function AnimatedPercentageComparisonBlock({
 
       {/* Dual Animated 0..100% Scale Bars with 50% Midline Tick */}
       <div className="grid grid-cols-2 gap-[12px]">
-        <div className="relative h-[18px] w-full overflow-hidden rounded-[5px] bg-white/10">
+        <div className="relative h-[18px] w-full overflow-hidden rounded-none bg-white/10">
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-y-0 left-1/2 w-[1px] bg-white/18 z-10"
@@ -391,7 +391,7 @@ function AnimatedPercentageComparisonBlock({
             className="h-full w-full"
           />
         </div>
-        <div className="relative h-[18px] w-full overflow-hidden rounded-[5px] bg-white/10">
+        <div className="relative h-[18px] w-full overflow-hidden rounded-none bg-white/10">
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-y-0 left-1/2 w-[1px] bg-white/18 z-10"
@@ -469,14 +469,14 @@ function TrophyCounterBlock({
     return (
       <div
         data-testid="dynamic-block-trophy-counter"
-        className="flex items-center justify-between gap-6 overflow-hidden rounded-[5px] border border-white/15 bg-[#050914]/86 px-[32px] py-[22px]"
+        className="flex items-center justify-between gap-6 overflow-hidden rounded-none border border-white/15 bg-[#050914]/86 px-[32px] py-[22px]"
       >
         <div>
           <div className="flex items-center gap-2.5">
             {block.entityName && (
               <span
                 style={{ fontFamily: LEGEND_FONT_STACK }}
-                className="rounded-[5px] bg-[#FFEE00] px-2.5 py-0.5 text-[13px] font-bold uppercase leading-none tracking-[0.16em] text-[#05070B]"
+                className="rounded-none bg-[#FFEE00] px-2.5 py-0.5 text-[13px] font-bold uppercase leading-none tracking-[0.16em] text-[#05070B]"
               >
                 {block.entityName}
               </span>
@@ -500,7 +500,7 @@ function TrophyCounterBlock({
   return (
     <div
       data-testid="dynamic-block-trophy-counter"
-      className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-6 overflow-hidden rounded-[5px] border border-white/15 bg-[#050914]/86 px-[32px] py-[22px]"
+      className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-6 overflow-hidden rounded-none border border-white/15 bg-[#050914]/86 px-[32px] py-[22px]"
     >
       {/* Left Trophy Counter */}
       <div className="flex items-center justify-between gap-5">
@@ -575,7 +575,7 @@ function MetricComparisonBlock({
   return (
     <div
       data-testid="dynamic-block-metric-comparison"
-      className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-6 overflow-hidden rounded-[5px] border border-white/15 bg-[#050914]/86 px-[32px] py-[20px]"
+      className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-6 overflow-hidden rounded-none border border-white/15 bg-[#050914]/86 px-[32px] py-[20px]"
     >
       <div className="flex items-baseline gap-4">
         <span
@@ -600,7 +600,7 @@ function MetricComparisonBlock({
           className="text-[22px] font-bold uppercase leading-none tracking-[0.16em] text-white/85"
         />
         {block.deltaLabel && (
-          <span className="mt-1.5 rounded-[5px] border border-white/15 bg-white/10 px-2.5 py-0.5 text-[13px] font-bold uppercase tracking-[0.16em] text-[#FFEE00] tabular-nums">
+          <span className="mt-1.5 rounded-none border border-white/15 bg-white/10 px-2.5 py-0.5 text-[13px] font-bold uppercase tracking-[0.16em] text-[#FFEE00] tabular-nums">
             {block.deltaLabel}
           </span>
         )}
@@ -649,7 +649,7 @@ function HeroStatBlock({
   return (
     <div
       data-testid="dynamic-block-hero-stat"
-      className="relative flex flex-col justify-between overflow-hidden rounded-[5px] border border-white/15 bg-[#050914]/86 px-[30px] py-[24px]"
+      className="relative flex flex-col justify-between overflow-hidden rounded-none border border-white/15 bg-[#050914]/86 px-[30px] py-[24px]"
     >
       {/* Top Broadcast Accent Strip */}
       <div
@@ -669,7 +669,7 @@ function HeroStatBlock({
         {(block.entityName || block.sublabel) && (
           <span
             style={{ fontFamily: LEGEND_FONT_STACK }}
-            className="rounded-[5px] border border-white/18 bg-white/8 px-2.5 py-0.5 text-[13px] font-bold uppercase tracking-[0.16em] text-[#FFEE00] whitespace-nowrap"
+            className="rounded-none border border-white/18 bg-white/8 px-2.5 py-0.5 text-[13px] font-bold uppercase tracking-[0.16em] text-[#FFEE00] whitespace-nowrap"
           >
             {block.entityName || block.sublabel}
           </span>
@@ -702,7 +702,7 @@ function HeroStatBlock({
 
       {fillScale !== null ? (
         <div className="space-y-1.5">
-          <div className="relative h-[14px] w-full overflow-hidden rounded-[5px] bg-white/12">
+          <div className="relative h-[14px] w-full overflow-hidden rounded-none bg-white/12">
             <div
               aria-hidden="true"
               className="pointer-events-none absolute inset-y-0 left-1/2 w-[1px] bg-white/20 z-10"
@@ -750,7 +750,7 @@ function MapStripBlock({ maps }: { maps: DynamicDetectedMap[] }) {
       {maps.map((map) => (
         <div
           key={map.name}
-          className="relative flex h-[104px] items-center justify-between overflow-hidden rounded-[5px] border border-white/15 bg-[#050914] px-7"
+          className="relative flex h-[104px] items-center justify-between overflow-hidden rounded-none border border-white/15 bg-[#050914] px-7"
         >
           <img
             src={map.thumbnailUrl}
@@ -789,12 +789,12 @@ function MajorTrophiesBlock({
   return (
     <div
       data-testid="dynamic-block-major-trophies"
-      className="space-y-4 overflow-hidden rounded-[5px] border border-white/15 bg-[#050914]/88 px-[34px] py-[22px]"
+      className="space-y-4 overflow-hidden rounded-none border border-white/15 bg-[#050914]/88 px-[34px] py-[22px]"
     >
       <div className="flex items-center justify-between">
         <span
           style={{ fontFamily: LEGEND_FONT_STACK }}
-          className="rounded-[5px] bg-[#FFEE00] px-3.5 py-1 text-[14px] font-bold uppercase tracking-[0.18em] text-[#05070B]"
+          className="rounded-none bg-[#FFEE00] px-3.5 py-1 text-[14px] font-bold uppercase tracking-[0.18em] text-[#05070B]"
         >
           TROPHIES
         </span>
@@ -806,7 +806,7 @@ function MajorTrophiesBlock({
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         {block.trophies.map((tr, idx) => (
-          <div key={idx} className="flex items-center gap-4 rounded-[5px] border border-white/12 bg-white/5 p-3.5">
+          <div key={idx} className="flex items-center gap-4 rounded-none border border-white/12 bg-white/5 p-3.5">
             <BroadcastTrophyGlyph
               active
               size={44}
@@ -838,7 +838,7 @@ function EventsAttendedBlock({
   return (
     <div
       data-testid="dynamic-block-events-attended"
-      className="flex items-center justify-between gap-6 overflow-hidden rounded-[5px] border border-white/15 bg-[#050914]/88 px-[34px] py-[20px]"
+      className="flex items-center justify-between gap-6 overflow-hidden rounded-none border border-white/15 bg-[#050914]/88 px-[34px] py-[20px]"
     >
       <div>
         <div className="text-[13px] font-bold uppercase tracking-[0.18em] text-white/60">
@@ -848,7 +848,7 @@ function EventsAttendedBlock({
           {block.eventsAttended.eventNames.map((ev, i) => (
             <span
               key={i}
-              className="rounded-[5px] border border-white/18 bg-white/10 px-3 py-1 text-[13px] font-bold uppercase tracking-[0.16em] text-white"
+              className="rounded-none border border-white/18 bg-white/10 px-3 py-1 text-[13px] font-bold uppercase tracking-[0.16em] text-white"
             >
               {ev}
             </span>
@@ -869,7 +869,7 @@ function AccoladesBlock({ block }: { block: Extract<DynamicSceneBlock, { type: '
   return (
     <div
       data-testid="dynamic-block-accolades"
-      className="space-y-3 overflow-hidden rounded-[5px] border border-white/15 bg-[#050914]/88 px-[34px] py-[22px]"
+      className="space-y-3 overflow-hidden rounded-none border border-white/15 bg-[#050914]/88 px-[34px] py-[22px]"
     >
       <div
         style={{ fontFamily: LEGEND_FONT_STACK }}
@@ -879,7 +879,7 @@ function AccoladesBlock({ block }: { block: Extract<DynamicSceneBlock, { type: '
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         {block.accolades.map((acc, idx) => (
-          <div key={idx} className="flex items-center justify-between rounded-[5px] border border-white/12 bg-white/5 p-3">
+          <div key={idx} className="flex items-center justify-between rounded-none border border-white/12 bg-white/5 p-3">
             <span className="text-[14px] font-bold uppercase tracking-[0.16em] text-white/80">
               {acc.label}
             </span>
@@ -909,14 +909,14 @@ function NarrativeCalloutBlock({
   return (
     <div
       data-testid="dynamic-block-narrative-callout"
-      className={`overflow-hidden rounded-[5px] border border-white/15 bg-[#050914]/88 ${
+      className={`overflow-hidden rounded-none border border-white/15 bg-[#050914]/88 ${
         large ? 'px-[40px] py-[30px]' : 'px-[34px] py-[20px]'
       }`}
     >
       <div className="flex flex-wrap items-center justify-between gap-3 mb-2">
         <span
           style={{ fontFamily: LEGEND_FONT_STACK }}
-          className="rounded-[5px] bg-[#FFEE00] px-3.5 py-1 text-[15px] font-bold uppercase leading-none tracking-[0.18em] text-[#05070B]"
+          className="rounded-none bg-[#FFEE00] px-3.5 py-1 text-[15px] font-bold uppercase leading-none tracking-[0.18em] text-[#05070B]"
         >
           {block.eyebrow}
         </span>
@@ -926,7 +926,7 @@ function NarrativeCalloutBlock({
               <span
                 key={i}
                 style={{ fontFamily: LEGEND_FONT_STACK }}
-                className="rounded-[5px] border border-white/18 bg-white/8 px-2.5 py-1 text-[15px] font-bold uppercase leading-none tracking-[0.14em] text-[#FFEE00] tabular-nums"
+                className="rounded-none border border-white/18 bg-white/8 px-2.5 py-1 text-[15px] font-bold uppercase leading-none tracking-[0.14em] text-[#FFEE00] tabular-nums"
               >
                 {h}
               </span>
@@ -1060,12 +1060,12 @@ function DynamicStageBody({
       >
         {/* Left Editorial Thesis, Highlight Badges & Entity Identity Column */}
         <div className="flex flex-col justify-between gap-[20px] min-w-0">
-          <div className="flex flex-1 flex-col justify-between overflow-hidden rounded-[5px] border border-white/15 bg-[#050914]/86 px-[36px] py-[32px]">
+          <div className="flex flex-1 flex-col justify-between overflow-hidden rounded-none border border-white/15 bg-[#050914]/86 px-[36px] py-[32px]">
             <div>
               <div className="mb-4 flex flex-wrap items-center gap-2.5">
                 <div
                   style={{ fontFamily: LEGEND_FONT_STACK }}
-                  className="inline-block rounded-[5px] bg-[#FFEE00] px-4 py-1.5 text-[16px] font-bold uppercase leading-none tracking-[0.2em] text-[#05070B]"
+                  className="inline-block rounded-none bg-[#FFEE00] px-4 py-1.5 text-[16px] font-bold uppercase leading-none tracking-[0.2em] text-[#05070B]"
                 >
                   {composition.subtitle || 'BROADCAST FEATURE'}
                 </div>
@@ -1132,7 +1132,7 @@ function DynamicStageBody({
             compact
           />
         ) : spotlightBlock ? (
-          <div className="flex items-center justify-between gap-6 overflow-hidden rounded-[5px] border border-white/15 bg-[#050914]/86 px-[34px] py-[18px]">
+          <div className="flex items-center justify-between gap-6 overflow-hidden rounded-none border border-white/15 bg-[#050914]/86 px-[34px] py-[18px]">
             <div className="flex items-center gap-5 min-w-0">
               <EntityVisualBadge entity={spotlightBlock.entity} teams={teams} size={78} />
               <div className="min-w-0">
@@ -1151,7 +1151,7 @@ function DynamicStageBody({
             <HighlightBadgesBar badges={badges.slice(0, 2)} />
           </div>
         ) : (
-          <div className="flex flex-wrap items-center justify-between gap-4 overflow-hidden rounded-[5px] border border-white/15 bg-[#050914]/86 px-[34px] py-[18px]">
+          <div className="flex flex-wrap items-center justify-between gap-4 overflow-hidden rounded-none border border-white/15 bg-[#050914]/86 px-[34px] py-[18px]">
             <div className="text-[15px] font-bold uppercase tracking-[0.2em] text-[#FFEE00]">
               {composition.subtitle || 'BROADCAST MONUMENT'}
             </div>
@@ -1269,7 +1269,7 @@ function DynamicStageBody({
         className="flex h-full w-full flex-col justify-between gap-[18px]"
       >
         {/* Compact Top Bar with Logos & Highlight Badges */}
-        <div className="flex flex-col gap-3 overflow-hidden rounded-[5px] border border-white/15 bg-[#050914]/86 px-[34px] py-[18px]">
+        <div className="flex flex-col gap-3 overflow-hidden rounded-none border border-white/15 bg-[#050914]/86 px-[34px] py-[18px]">
           <div className="flex items-center justify-between gap-6">
             <div className="min-w-0 flex-1">
               <div className="text-[14px] font-bold uppercase tracking-[0.2em] text-[#FFEE00]">
@@ -1338,7 +1338,7 @@ function DynamicStageBody({
           teams={teams}
         />
       ) : spotlightBlock ? (
-        <div className="flex items-center justify-between gap-6 overflow-hidden rounded-[5px] border border-white/15 bg-[#050914]/86 px-[36px] py-[22px]">
+        <div className="flex items-center justify-between gap-6 overflow-hidden rounded-none border border-white/15 bg-[#050914]/86 px-[36px] py-[22px]">
           <div className="flex items-center gap-6 min-w-0">
             <EntityVisualBadge entity={spotlightBlock.entity} teams={teams} size={96} />
             <div className="min-w-0">
@@ -1361,7 +1361,7 @@ function DynamicStageBody({
           <HighlightBadgesBar badges={badges.slice(0, 2)} />
         </div>
       ) : (
-        <div className="flex flex-wrap items-center justify-between gap-4 overflow-hidden rounded-[5px] border border-white/15 bg-[#050914]/86 px-[34px] py-[20px]">
+        <div className="flex flex-wrap items-center justify-between gap-4 overflow-hidden rounded-none border border-white/15 bg-[#050914]/86 px-[34px] py-[20px]">
           <div>
             <div className="text-[14px] font-bold uppercase tracking-[0.2em] text-[#FFEE00]">
               {composition.subtitle || 'BROADCAST STORYLINE'}

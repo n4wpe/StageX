@@ -80,7 +80,7 @@ export function MatchSummaryScene() {
         {/* TOP SERIES HERO GLASS BANNER */}
         <section
           data-testid="match-summary-hero-banner"
-          className="relative flex flex-col items-center gap-3.5 overflow-hidden rounded-[5px] border border-white/12 bg-[#050A16]/62 px-8 py-6 backdrop-blur-[6px]"
+          className="relative flex flex-col items-center gap-3.5 overflow-hidden rounded-none border border-white/12 bg-[#050A16]/62 px-8 py-6 backdrop-blur-[6px]"
         >
           <div
             style={{ backgroundColor: teamALogoBg }}
@@ -130,7 +130,7 @@ export function MatchSummaryScene() {
               </div>
               <div
                 style={{ backgroundColor: teamALogoBg }}
-                className="flex h-[82px] w-[82px] shrink-0 items-center justify-center overflow-hidden rounded-[5px] p-2.5"
+                className="flex h-[82px] w-[82px] shrink-0 items-center justify-center overflow-hidden rounded-none p-2.5"
               >
                 <TeamLogo
                   team={hydratedTeamA.meta}
@@ -174,7 +174,7 @@ export function MatchSummaryScene() {
             >
               <div
                 style={{ backgroundColor: teamBLogoBg }}
-                className="flex h-[82px] w-[82px] shrink-0 items-center justify-center overflow-hidden rounded-[5px] p-2.5"
+                className="flex h-[82px] w-[82px] shrink-0 items-center justify-center overflow-hidden rounded-none p-2.5"
               >
                 <TeamLogo
                   team={hydratedTeamB.meta}
@@ -230,7 +230,7 @@ export function MatchSummaryScene() {
                   <div
                     key={idx}
                     data-testid={`match-summary-forfeit-map-${idx}`}
-                    className="relative flex flex-col items-center justify-center gap-5 overflow-hidden rounded-[5px] border border-white/12 bg-[#050A16]/62 px-6 py-8 text-center backdrop-blur-[6px]"
+                    className="relative flex flex-col items-center justify-center gap-5 overflow-hidden rounded-none border border-white/12 bg-[#050A16]/62 px-6 py-8 text-center backdrop-blur-[6px]"
                   >
                     <div className="absolute inset-x-0 top-0 h-[3px] bg-[#FFEE00]" />
                     <span
@@ -257,7 +257,7 @@ export function MatchSummaryScene() {
                     <div className="flex items-center gap-3">
                       <div
                         style={{ backgroundColor: winnerBg }}
-                        className="flex h-[34px] w-[34px] items-center justify-center overflow-hidden rounded-[5px] p-1"
+                        className="flex h-[34px] w-[34px] items-center justify-center overflow-hidden rounded-none p-1"
                       >
                         <TeamLogo
                           team={seriesWinner.meta}
@@ -277,7 +277,7 @@ export function MatchSummaryScene() {
               })}
             </div>
           ) : playedOrActiveMaps.length === 0 ? (
-            <div className="flex w-full flex-col items-center justify-center overflow-hidden rounded-[5px] border border-white/12 bg-[#050A16]/62 py-14 text-center backdrop-blur-[6px]">
+            <div className="flex w-full flex-col items-center justify-center overflow-hidden rounded-none border border-white/12 bg-[#050A16]/62 py-14 text-center backdrop-blur-[6px]">
               <span
                 style={{ fontFamily: LEGEND_FONT }}
                 className="text-[72px] font-bold uppercase leading-none tracking-[0.05em] text-white"
@@ -343,7 +343,7 @@ export function MatchSummaryScene() {
                       key={step.id || idx}
                       data-testid={`match-summary-map-card-${idx}`}
                       data-default-win="true"
-                      className="relative flex flex-col items-center justify-between gap-5 overflow-hidden rounded-[5px] border border-white/12 bg-[#050A16]/62 px-6 py-7 text-center backdrop-blur-[6px]"
+                      className="relative flex flex-col items-center justify-between gap-5 overflow-hidden rounded-none border border-white/12 bg-[#050A16]/62 px-6 py-7 text-center backdrop-blur-[6px]"
                     >
                       <div className="absolute inset-x-0 top-0 h-[3px] bg-[#FFEE00]" />
                       <span
@@ -374,7 +374,7 @@ export function MatchSummaryScene() {
                       <div className="flex min-h-[36px] items-center justify-center gap-2.5">
                         <div
                           style={{ backgroundColor: stepDefaultBg }}
-                          className="flex h-[32px] w-[32px] items-center justify-center overflow-hidden rounded-[5px] p-1"
+                          className="flex h-[32px] w-[32px] items-center justify-center overflow-hidden rounded-none p-1"
                         >
                           <TeamLogo
                             team={stepDefaultTeam.meta}
@@ -429,7 +429,7 @@ export function MatchSummaryScene() {
                   <div
                     key={step.id || idx}
                     data-testid={`match-summary-map-card-${idx}`}
-                    className="relative flex flex-col items-center justify-between gap-5 overflow-hidden rounded-[5px] border border-white/12 bg-[#050A16]/62 px-6 py-7 text-center backdrop-blur-[6px]"
+                    className="relative flex flex-col items-center justify-between gap-5 overflow-hidden rounded-none border border-white/12 bg-[#050A16]/62 px-6 py-7 text-center backdrop-blur-[6px]"
                   >
                     <div
                       style={{
@@ -453,7 +453,7 @@ export function MatchSummaryScene() {
                       {pickingTeam && (
                         <div
                           style={{ backgroundColor: pickedBg }}
-                          className="flex h-[24px] w-[24px] items-center justify-center overflow-hidden rounded-[5px] p-1"
+                          className="flex h-[24px] w-[24px] items-center justify-center overflow-hidden rounded-none p-1"
                         >
                           <TeamLogo
                             team={pickingTeam.meta}
@@ -513,7 +513,7 @@ export function MatchSummaryScene() {
                         <>
                           <div
                             style={{ backgroundColor: winnerBg }}
-                            className="flex h-[32px] w-[32px] items-center justify-center overflow-hidden rounded-[5px] p-1"
+                            className="flex h-[32px] w-[32px] items-center justify-center overflow-hidden rounded-none p-1"
                           >
                             <TeamLogo
                               team={mapWinner.meta}
@@ -547,7 +547,7 @@ export function MatchSummaryScene() {
         {/* BOTTOM SERIES MVP GLASS BAR */}
         <section
           data-testid="match-summary-mvp-footer"
-          className="relative flex h-[168px] items-center justify-between overflow-hidden rounded-[5px] border border-white/12 bg-[#050A16]/62 px-8 backdrop-blur-[6px]"
+          className="relative flex h-[168px] items-center justify-between overflow-hidden rounded-none border border-white/12 bg-[#050A16]/62 px-8 backdrop-blur-[6px]"
         >
           <div className="absolute inset-x-0 top-0 h-[3px] bg-[#FFEE00]" />
 
@@ -556,7 +556,7 @@ export function MatchSummaryScene() {
               <div className="flex items-center gap-5">
                 <div
                   style={{ backgroundColor: mvpLogoBg }}
-                  className="flex h-[76px] w-[76px] shrink-0 items-center justify-center overflow-hidden rounded-[5px] p-2.5"
+                  className="flex h-[76px] w-[76px] shrink-0 items-center justify-center overflow-hidden rounded-none p-2.5"
                 >
                   <TeamLogo
                     team={mvpTeam.meta}

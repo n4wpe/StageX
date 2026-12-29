@@ -45,7 +45,7 @@ export const EslYellowBadge: React.FC<EslYellowBadgeProps> = ({
     <span
       data-testid={testId}
       style={{ fontFamily: "var(--stagex-hud-font-legend, 'Legend', 'Calps Sans', ui-sans-serif, sans-serif)" }}
-      className={`legend-trim inline-flex items-center justify-center rounded-[5px] bg-[#FFEE00] ${sizeClass} font-bold uppercase leading-none tracking-[0.14em] text-[#05070B] whitespace-nowrap ${className}`}
+      className={`legend-trim inline-flex items-center justify-center rounded-none bg-[#FFEE00] ${sizeClass} font-bold uppercase leading-none tracking-[0.14em] text-[#05070B] whitespace-nowrap ${className}`}
     >
       {children}
     </span>
@@ -188,10 +188,10 @@ export const IemArenaShell: React.FC<IemArenaShellProps> = ({
               keepOuterFrameTransparent ? 'bg-transparent' : 'bg-[#000000]'
             }`}
           >
-            {/* LEFT MAIN ZONE: 1751 x 988px @ (16, 46), universal 5px corner radius */}
+            {/* LEFT MAIN ZONE: 1751 x 988px @ (16, 46), sharp 0px corners */}
             <div
               data-testid="esl-main-zone"
-              style={{ borderRadius: '5px', border: 'none', outline: 'none', boxShadow: 'none' }}
+              style={{ borderRadius: '0px', border: 'none', outline: 'none', boxShadow: 'none' }}
               className="absolute top-[46px] right-0 bottom-[46px] left-[16px] overflow-hidden"
             >
               {/* INNER RAIL-TO-RAIL CURTAIN MASK: animates ONLY on RAIL_TO_RAIL cuts */}
@@ -250,7 +250,7 @@ export const IemArenaShell: React.FC<IemArenaShellProps> = ({
                             backgroundColor: '#FFEE00',
                             color: '#05070B',
                             whiteSpace: 'nowrap',
-                            borderRadius: '5px',
+                            borderRadius: '0px',
                             boxSizing: 'border-box',
                           }}
                         >

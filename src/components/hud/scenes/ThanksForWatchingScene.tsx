@@ -82,7 +82,7 @@ export function ThanksForWatchingScene() {
           {/* Column 1: Today's Results */}
           <section
             data-testid="thanks-today-results"
-            className="relative flex flex-col gap-5 overflow-hidden rounded-[5px] border border-white/12 bg-[#050A16]/62 p-7 backdrop-blur-[6px]"
+            className="relative flex flex-col gap-5 overflow-hidden rounded-none border border-white/12 bg-[#050A16]/62 p-7 backdrop-blur-[6px]"
           >
             <div className="absolute inset-x-0 top-0 h-[3px] bg-[#FFEE00]" />
 
@@ -123,7 +123,7 @@ export function ThanksForWatchingScene() {
                       <div className="flex min-w-0 flex-1 items-center gap-3">
                         <div
                           style={{ backgroundColor: resolveTeamLogoBgColor(tA, '#0086F8') }}
-                          className="flex h-[38px] w-[38px] shrink-0 items-center justify-center overflow-hidden rounded-[5px] p-1.5"
+                          className="flex h-[38px] w-[38px] shrink-0 items-center justify-center overflow-hidden rounded-none p-1.5"
                         >
                           <TeamLogo
                             team={tA}
@@ -183,7 +183,7 @@ export function ThanksForWatchingScene() {
                         />
                         <div
                           style={{ backgroundColor: resolveTeamLogoBgColor(tB, '#BF8008') }}
-                          className="flex h-[38px] w-[38px] shrink-0 items-center justify-center overflow-hidden rounded-[5px] p-1.5"
+                          className="flex h-[38px] w-[38px] shrink-0 items-center justify-center overflow-hidden rounded-none p-1.5"
                         >
                           <TeamLogo
                             team={tB}
@@ -202,7 +202,7 @@ export function ThanksForWatchingScene() {
           {/* Column 2: Next Up Schedule */}
           <section
             data-testid="thanks-upcoming-schedule"
-            className="relative flex flex-col gap-5 overflow-hidden rounded-[5px] border border-white/12 bg-[#050A16]/62 p-7 backdrop-blur-[6px]"
+            className="relative flex flex-col gap-5 overflow-hidden rounded-none border border-white/12 bg-[#050A16]/62 p-7 backdrop-blur-[6px]"
           >
             <div className="absolute inset-x-0 top-0 h-[3px] bg-[#FFEE00]" />
 
@@ -247,7 +247,7 @@ export function ThanksForWatchingScene() {
                       <div className="flex min-w-0 flex-1 items-center gap-3">
                         <div
                           style={{ backgroundColor: resolveTeamLogoBgColor(tA, '#0086F8') }}
-                          className="flex h-[36px] w-[36px] shrink-0 items-center justify-center overflow-hidden rounded-[5px] p-1"
+                          className="flex h-[36px] w-[36px] shrink-0 items-center justify-center overflow-hidden rounded-none p-1"
                         >
                           <TeamLogo
                             team={tA}
@@ -272,7 +272,7 @@ export function ThanksForWatchingScene() {
                         </span>
                         <div
                           style={{ backgroundColor: resolveTeamLogoBgColor(tB, '#BF8008') }}
-                          className="flex h-[36px] w-[36px] shrink-0 items-center justify-center overflow-hidden rounded-[5px] p-1"
+                          className="flex h-[36px] w-[36px] shrink-0 items-center justify-center overflow-hidden rounded-none p-1"
                         >
                           <TeamLogo
                             team={tB}

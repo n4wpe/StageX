@@ -791,7 +791,7 @@ const VerticalMapWinPips: React.FC<VerticalMapWinPipsProps> = ({
                     transitionTimingFunction: HUD_EASE_IN,
                   }
             }
-            className={`block h-[9px] w-[24px] shrink-0 rounded-[5px] border-0 shadow-none transition-colors duration-[400ms] ${
+            className={`block h-[9px] w-[24px] shrink-0 rounded-none border-0 shadow-none transition-colors duration-[400ms] ${
               won && isFlashing ? 'animate-pip-flash' : ''
             }`}
           />
@@ -932,13 +932,13 @@ const ScoreboardEyebrowHeader = React.memo<ScoreboardEyebrowHeaderProps>(
       <div
         data-testid="scorebug-eyebrow-row"
         style={{ width: '708px', height: '23px' }}
-        className="relative grid h-[23px] w-[708px] shrink-0 grid-cols-[1fr_52px_1fr] items-center overflow-visible rounded-t-[5px] rounded-b-none border-0 px-3 ring-0 shadow-none"
+        className="relative grid h-[23px] w-[708px] shrink-0 grid-cols-[1fr_52px_1fr] items-center overflow-visible rounded-t-none rounded-b-none border-0 px-3 ring-0 shadow-none"
       >
         <div
           ref={panelRef}
           aria-hidden="true"
           style={{ ...eyebrowBgStyle, opacity: bgOpacity }}
-          className="pointer-events-none absolute inset-0 z-0 overflow-hidden rounded-t-[5px] rounded-b-none"
+          className="pointer-events-none absolute inset-0 z-0 overflow-hidden rounded-t-none rounded-b-none"
         />
         <div
           data-testid="scorebug-eyebrow-left"
@@ -2513,7 +2513,7 @@ export const TopScoreboard: React.FC<TopScoreboardProps> = ({
       {(() => {
         const barAlign = resolveScoreboardBombBarAlignment(leftTeam.side, rightTeam.side);
         const topCornersClass =
-          hideEyebrowHeader || isWingExpanded ? 'rounded-t-[5px]' : 'rounded-t-none';
+          hideEyebrowHeader || isWingExpanded ? 'rounded-t-none' : 'rounded-t-none';
         const hasFlushLeftBottomBar =
           (isBombPlantedLive && barAlign.bombSide === 'left') ||
           (isActivelyDefusing && barAlign.defuseSide === 'left') ||
@@ -2522,8 +2522,8 @@ export const TopScoreboard: React.FC<TopScoreboardProps> = ({
           (isBombPlantedLive && barAlign.bombSide === 'right') ||
           (isActivelyDefusing && barAlign.defuseSide === 'right') ||
           (isTimeoutTimerBarVisible && timeoutBarWing === 'right');
-        const bottomLeftClass = hasFlushLeftBottomBar ? 'rounded-bl-none' : 'rounded-bl-[5px]';
-        const bottomRightClass = hasFlushRightBottomBar ? 'rounded-br-none' : 'rounded-br-[5px]';
+        const bottomLeftClass = hasFlushLeftBottomBar ? 'rounded-bl-none' : 'rounded-bl-none';
+        const bottomRightClass = hasFlushRightBottomBar ? 'rounded-br-none' : 'rounded-br-none';
         const mainBarRadiusClass = `${topCornersClass} ${bottomLeftClass} ${bottomRightClass}`;
 
         return (
@@ -2980,26 +2980,26 @@ export const TopScoreboard: React.FC<TopScoreboardProps> = ({
 
           const defuseCornerClass = isDefuseOnLeft
             ? isBombPlantedLive
-              ? 'rounded-t-none rounded-bl-[5px] rounded-br-none'
-              : 'rounded-t-none rounded-b-[5px]'
+              ? 'rounded-t-none rounded-bl-none rounded-br-none'
+              : 'rounded-t-none rounded-b-none'
             : isBombPlantedLive
-            ? 'rounded-t-none rounded-br-[5px] rounded-bl-none'
-            : 'rounded-t-none rounded-b-[5px]';
+            ? 'rounded-t-none rounded-br-none rounded-bl-none'
+            : 'rounded-t-none rounded-b-none';
 
           const bombCornerClass = isBombOnLeft
             ? isActivelyDefusing
-              ? 'rounded-t-none rounded-bl-[5px] rounded-br-none'
-              : 'rounded-t-none rounded-b-[5px]'
+              ? 'rounded-t-none rounded-bl-none rounded-br-none'
+              : 'rounded-t-none rounded-b-none'
             : isActivelyDefusing
-            ? 'rounded-t-none rounded-br-[5px] rounded-bl-none'
-            : 'rounded-t-none rounded-b-[5px]';
+            ? 'rounded-t-none rounded-br-none rounded-bl-none'
+            : 'rounded-t-none rounded-b-none';
 
           return (
             <div
               data-testid="scorebug-bomb-bars-clipper"
               data-bomb-side={bombBarAlignment.bombSide}
               data-defuse-side={bombBarAlignment.defuseSide}
-              className="pointer-events-none absolute top-full right-0 left-0 h-[34px] overflow-hidden rounded-t-none rounded-b-[5px] border-0 shadow-none"
+              className="pointer-events-none absolute top-full right-0 left-0 h-[34px] overflow-hidden rounded-t-none rounded-b-none border-0 shadow-none"
             >
               {/* CT-SIDE ACTIVE DEFUSE BAR (343px at 708px / 471px at 964px, 8px symmetric padding, shrinking inward toward center C4 icon) */}
               <div
@@ -3032,7 +3032,7 @@ export const TopScoreboard: React.FC<TopScoreboardProps> = ({
                 />
                 <div
                   style={{ width: `${bombBarTrackWidthPx}px` }}
-                  className="relative z-10 h-[15px] shrink-0 overflow-hidden rounded-[5px] border-0 bg-[#10131A] shadow-none"
+                  className="relative z-10 h-[15px] shrink-0 overflow-hidden rounded-none border-0 bg-[#10131A] shadow-none"
                 >
                   <div
                     ref={defuseFillRef}
@@ -3080,7 +3080,7 @@ export const TopScoreboard: React.FC<TopScoreboardProps> = ({
                 />
                 <div
                   style={{ width: `${bombBarTrackWidthPx}px` }}
-                  className="relative z-10 h-[15px] shrink-0 overflow-hidden rounded-[5px] border-0 bg-[#10131A] shadow-none"
+                  className="relative z-10 h-[15px] shrink-0 overflow-hidden rounded-none border-0 bg-[#10131A] shadow-none"
                 >
                   <div
                     ref={bombFillRef}
@@ -3139,7 +3139,7 @@ export const TopScoreboard: React.FC<TopScoreboardProps> = ({
                       transitionDuration: '480ms',
                       transitionTimingFunction: isTimeoutTimerBarVisible ? HUD_CUBIC_OUT : HUD_CUBIC_IN,
                     }}
-                    className="pointer-events-none absolute top-0 z-20 flex items-center overflow-hidden rounded-t-none rounded-b-[5px] border-0 px-[8px] shadow-none"
+                    className="pointer-events-none absolute top-0 z-20 flex items-center overflow-hidden rounded-t-none rounded-b-none border-0 px-[8px] shadow-none"
                   >
                     <div
                       ref={timeoutTimerBarBg.ref}
@@ -3151,7 +3151,7 @@ export const TopScoreboard: React.FC<TopScoreboardProps> = ({
                       }}
                       className="pointer-events-none absolute inset-0 z-0"
                     />
-                    <div className="relative z-10 h-[15px] w-full overflow-hidden rounded-[5px] border-0 bg-[#10131A] shadow-none">
+                    <div className="relative z-10 h-[15px] w-full overflow-hidden rounded-none border-0 bg-[#10131A] shadow-none">
                       <div
                         ref={timeoutFillRef}
                         data-testid={isTimeoutTimerBarVisible ? 'scorebug-timeout-timer-fill' : undefined}
@@ -3205,7 +3205,7 @@ export const TopScoreboard: React.FC<TopScoreboardProps> = ({
                 transitionDuration: `${OVERTIME_PANEL_SLIDE_MS}ms`,
                 transitionTimingFunction: otBarVisible ? HUD_CUBIC_OUT : HUD_CUBIC_IN,
               }}
-              className="relative flex flex-col items-center justify-center overflow-hidden rounded-[5px] border-0 text-center shadow-none"
+              className="relative flex flex-col items-center justify-center overflow-hidden rounded-none border-0 text-center shadow-none"
             >
               <div
                 aria-hidden="true"

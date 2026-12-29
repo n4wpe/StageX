@@ -15,10 +15,13 @@ interface FirebaseClientConfig {
 
 // Optional local config loaded via glob so CI/GitHub builds succeed when
 // gitignored firebase-applet-config.json is absent.
-const localConfigModules = import.meta.glob<{ default?: Partial<FirebaseClientConfig> }>(
-  '../../firebase-applet-config.json',
-  { eager: true },
-);
+const localConfigModules =
+  typeof import.meta.glob === 'function'
+    ? import.meta.glob<{ default?: Partial<FirebaseClientConfig> }>(
+        '../../firebase-applet-config.json',
+        { eager: true },
+      )
+    : {};
 
 function cleanConfigString(value: unknown): string {
   if (typeof value !== 'string') return '';
@@ -55,7 +58,7 @@ const PUBLIC_FALLBACK_FIREBASE_CONFIG: FirebaseClientConfig = {
 };
 
 function resolveFirebaseConfig(): { config: FirebaseClientConfig | null; missingKeys: string[] } {
-  const env = import.meta.env;
+  const env = (import.meta.env ?? {}) as Record<string, unknown>;
   const apiKey = cleanConfigString(env.VITE_FIREBASE_API_KEY);
   const authDomain = cleanConfigString(env.VITE_FIREBASE_AUTH_DOMAIN);
   const projectId = cleanConfigString(env.VITE_FIREBASE_PROJECT_ID);
@@ -244,4 +247,6 @@ export async function testConnection(): Promise<void> {
   }
 }
 
-void testConnection();
+if (typeof window !== 'undefined') {
+  void testConnection();
+}

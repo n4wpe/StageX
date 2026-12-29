@@ -314,7 +314,7 @@ export function MapVetoScene({
             backgroundColor: '#030918',
             boxShadow: 'none',
           }}
-          className="pointer-events-none absolute z-30 flex items-stretch overflow-hidden rounded-[5px] border border-white/12 border-t-[4px] border-t-[#FFE314]"
+          className="pointer-events-none absolute z-30 flex items-stretch overflow-hidden rounded-none border border-white/12 border-t-[4px] border-t-[#FFE314]"
         >
           {/* Winning Team Accent Square Logo Tile */}
           <div
@@ -338,7 +338,7 @@ export function MapVetoScene({
                   fontFamily: "var(--stagex-hud-font-legend, 'Legend', 'Calps Sans', ui-sans-serif, sans-serif)",
                   backgroundColor: '#FFE314',
                 }}
-                className="legend-trim inline-flex items-center justify-center rounded-[5px] px-[18px] py-[9px] text-[22px] font-bold uppercase leading-none tracking-[0.14em] text-[#0B0E14]"
+                className="legend-trim inline-flex items-center justify-center rounded-none px-[18px] py-[9px] text-[22px] font-bold uppercase leading-none tracking-[0.14em] text-[#0B0E14]"
               >
                 {forfeitLabel}
               </span>
@@ -404,7 +404,7 @@ export function MapVetoScene({
                 backgroundColor: loserLogoBg,
                 filter: 'grayscale(100%) brightness(0.75)',
               }}
-              className="flex h-[74px] w-[74px] items-center justify-center overflow-hidden rounded-[5px] p-2.5"
+              className="flex h-[74px] w-[74px] items-center justify-center overflow-hidden rounded-none p-2.5"
             >
               <TeamLogo
                 team={loserTeam.meta}
@@ -422,7 +422,7 @@ export function MapVetoScene({
             />
             <span
               style={{ fontFamily: "var(--stagex-hud-font-legend, 'Legend', 'Calps Sans', ui-sans-serif, sans-serif)" }}
-              className="legend-trim rounded-[5px] bg-white/10 px-[10px] py-[4px] text-[13px] font-bold uppercase leading-none tracking-[0.14em] text-[#FFFFFF]/70"
+              className="legend-trim rounded-none bg-white/10 px-[10px] py-[4px] text-[13px] font-bold uppercase leading-none tracking-[0.14em] text-[#FFFFFF]/70"
             >
               {hud.scenes.forfeited}
             </span>
@@ -572,7 +572,7 @@ export function MapVetoScene({
                 height: '191.4px',
                 overflow: 'hidden',
               }}
-              className="relative shrink-0 overflow-hidden rounded-[5px] border-0 bg-transparent shadow-none"
+              className="relative shrink-0 overflow-hidden rounded-none border-0 bg-transparent shadow-none"
             >
             {/* Exact 209.7px x 191.4px ESL Rio 2023 Map Veto Card Container (overflow: hidden, zero drop shadows) */}
             <div
@@ -590,7 +590,7 @@ export function MapVetoScene({
                 transition: cardTransition,
                 backfaceVisibility: 'hidden',
               }}
-              className="relative h-full w-full overflow-hidden rounded-[5px] border-0 bg-[#060C18] shadow-none will-change-transform"
+              className="relative h-full w-full overflow-hidden rounded-none border-0 bg-[#060C18] shadow-none will-change-transform"
             >
               {/* Layer 0 (z-0): Full-Bleed Map Background Artwork — smoothly transitions to grayscale on BAN */}
               <div
@@ -823,7 +823,7 @@ export function MapVetoScene({
                       ? 'none'
                       : `transform 720ms ${HUD_EASE_OUT}, opacity 440ms ${HUD_EASE_OUT}`,
                   }}
-                  className="z-20 flex items-center gap-1.5 overflow-hidden rounded-[5px] border-0 px-2 text-[#0B0E14] shadow-none"
+                  className="z-20 flex items-center gap-1.5 overflow-hidden rounded-none border-0 px-2 text-[#0B0E14] shadow-none"
                 >
                   <Swords className="h-[13px] w-[13px] shrink-0 text-[#0B0E14]" />
                   <span
@@ -858,7 +858,7 @@ export function MapVetoScene({
                       ? 'none'
                       : `transform 720ms ${HUD_EASE_OUT}, opacity 440ms ${HUD_EASE_OUT}`,
                   }}
-                  className="z-20 flex items-stretch overflow-hidden rounded-[5px] border-0 bg-[#030918] shadow-none"
+                  className="z-20 flex items-stretch overflow-hidden rounded-none border-0 bg-[#030918] shadow-none"
                 >
                   <div
                     style={{

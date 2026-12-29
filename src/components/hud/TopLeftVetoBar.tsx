@@ -15,12 +15,12 @@ export const TopLeftVetoBar: React.FC = () => {
       direction="left-to-right"
       accentColor="#00D2FF"
       durationMs={800}
-      className="h-[56px] w-[306px] rounded-[5px]"
+      className="h-[56px] w-[306px] rounded-none"
     >
       <div
         data-testid="hud-top-left-header"
         data-active-mode="TOURNAMENT_BOX"
-        className="pointer-events-none relative box-border h-[56px] w-[306px] select-none overflow-hidden rounded-[5px] border-0 bg-[#000000] shadow-none"
+        className="pointer-events-none relative box-border h-[56px] w-[306px] select-none overflow-hidden rounded-none border-0 bg-[#000000] shadow-none"
       >
         {/* Locked Tournament & Match Stage Title Box across all round phases */}
         <div

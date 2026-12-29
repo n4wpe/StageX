@@ -55,7 +55,7 @@ export function PostMatchScene() {
           data-testid="post-match-forfeit-layout"
           className="flex h-full w-full flex-col items-center justify-center gap-10"
         >
-          <section className="relative flex w-full max-w-[1180px] items-center gap-10 overflow-hidden rounded-[5px] border border-white/12 bg-[#050A16]/62 p-9 backdrop-blur-[6px]">
+          <section className="relative flex w-full max-w-[1180px] items-center gap-10 overflow-hidden rounded-none border border-white/12 bg-[#050A16]/62 p-9 backdrop-blur-[6px]">
             <div
               style={{ backgroundColor: winnerBg }}
               className="absolute inset-x-0 top-0 h-[4px]"
@@ -63,7 +63,7 @@ export function PostMatchScene() {
 
             <div
               style={{ backgroundColor: winnerBg }}
-              className="flex h-[168px] w-[168px] shrink-0 items-center justify-center overflow-hidden rounded-[5px] p-5"
+              className="flex h-[168px] w-[168px] shrink-0 items-center justify-center overflow-hidden rounded-none p-5"
             >
               <TeamLogo
                 team={winnerTeam.meta}
@@ -100,7 +100,7 @@ export function PostMatchScene() {
                 <div className="flex items-center gap-3 opacity-55">
                   <div
                     style={{ backgroundColor: loserBg, filter: 'grayscale(100%)' }}
-                    className="flex h-[32px] w-[32px] items-center justify-center overflow-hidden rounded-[5px] p-1"
+                    className="flex h-[32px] w-[32px] items-center justify-center overflow-hidden rounded-none p-1"
                   >
                     <TeamLogo
                       team={loserTeam.meta}
@@ -128,7 +128,7 @@ export function PostMatchScene() {
             {Array.from({ length: Math.max(1, winsNeeded) }).map((_, idx) => (
               <div
                 key={idx}
-                className="relative flex items-center justify-between overflow-hidden rounded-[5px] border border-white/12 bg-[#050A16]/62 px-7 py-5 backdrop-blur-[6px]"
+                className="relative flex items-center justify-between overflow-hidden rounded-none border border-white/12 bg-[#050A16]/62 px-7 py-5 backdrop-blur-[6px]"
               >
                 <div className="absolute inset-x-0 top-0 h-[3px] bg-[#FFEE00]" />
                 <div className="flex flex-col gap-1.5">
@@ -196,7 +196,7 @@ export function PostMatchScene() {
           data-testid="post-match-single-map-default-win"
           className="flex h-full w-full flex-col items-center justify-center gap-10"
         >
-          <div className="relative flex w-full max-w-[1220px] items-stretch overflow-hidden rounded-[5px] border border-white/12 bg-[#050A16]/62 backdrop-blur-[6px]">
+          <div className="relative flex w-full max-w-[1220px] items-stretch overflow-hidden rounded-none border border-white/12 bg-[#050A16]/62 backdrop-blur-[6px]">
             <div className="absolute inset-x-0 top-0 z-10 h-[4px] bg-[#FFEE00]" />
 
             {mapArt && (
@@ -232,7 +232,7 @@ export function PostMatchScene() {
               <div className="flex min-w-0 items-center gap-7">
                 <div
                   style={{ backgroundColor: singleWinnerBg }}
-                  className="flex h-[128px] w-[128px] shrink-0 items-center justify-center overflow-hidden rounded-[5px] p-3.5"
+                  className="flex h-[128px] w-[128px] shrink-0 items-center justify-center overflow-hidden rounded-none p-3.5"
                 >
                   <TeamLogo
                     team={singleWinnerTeam.meta}
@@ -306,7 +306,7 @@ export function PostMatchScene() {
         {/* TOP GLASS RESULT HEADER */}
         <header
           data-testid="post-match-header-banner"
-          className="relative flex items-center justify-between overflow-hidden rounded-[5px] border border-white/12 bg-[#050A16]/62 px-8 py-5 backdrop-blur-[6px]"
+          className="relative flex items-center justify-between overflow-hidden rounded-none border border-white/12 bg-[#050A16]/62 px-8 py-5 backdrop-blur-[6px]"
         >
           <div className="absolute inset-x-0 top-0 h-[3px] bg-[#FFEE00]" />
 
@@ -332,7 +332,7 @@ export function PostMatchScene() {
             <div className="flex items-center gap-3">
               <div
                 style={{ backgroundColor: teamALogoBg }}
-                className="flex h-[54px] w-[54px] items-center justify-center overflow-hidden rounded-[5px] p-2"
+                className="flex h-[54px] w-[54px] items-center justify-center overflow-hidden rounded-none p-2"
               >
                 <TeamLogo
                   team={hydratedTeamA.meta}
@@ -382,7 +382,7 @@ export function PostMatchScene() {
               </span>
               <div
                 style={{ backgroundColor: teamBLogoBg }}
-                className="flex h-[54px] w-[54px] items-center justify-center overflow-hidden rounded-[5px] p-2"
+                className="flex h-[54px] w-[54px] items-center justify-center overflow-hidden rounded-none p-2"
               >
                 <TeamLogo
                   team={hydratedTeamB.meta}
@@ -403,14 +403,14 @@ export function PostMatchScene() {
           {mvp ? (
             <section
               data-testid="post-match-mvp-card"
-              className="relative flex flex-col justify-between overflow-hidden rounded-[5px] border border-white/12 bg-[#050A16]/62 p-7 backdrop-blur-[6px]"
+              className="relative flex flex-col justify-between overflow-hidden rounded-none border border-white/12 bg-[#050A16]/62 p-7 backdrop-blur-[6px]"
             >
               <div className="absolute inset-x-0 top-0 h-[4px] bg-[#FFEE00]" />
 
               <div className="flex items-center gap-4 border-b border-white/12 pb-5">
                 <div
                   style={{ backgroundColor: mvpLogoBg }}
-                  className="flex h-[54px] w-[54px] shrink-0 items-center justify-center overflow-hidden rounded-[5px] p-2"
+                  className="flex h-[54px] w-[54px] shrink-0 items-center justify-center overflow-hidden rounded-none p-2"
                 >
                   <TeamLogo
                     team={mvpTeam.meta}
@@ -501,7 +501,7 @@ export function PostMatchScene() {
           ) : (
             <section
               data-testid="post-match-mvp-card"
-              className="relative flex flex-col items-center justify-center overflow-hidden rounded-[5px] border border-white/12 bg-[#050A16]/62 p-7 text-center backdrop-blur-[6px]"
+              className="relative flex flex-col items-center justify-center overflow-hidden rounded-none border border-white/12 bg-[#050A16]/62 p-7 text-center backdrop-blur-[6px]"
             >
               <div className="absolute inset-x-0 top-0 h-[4px] bg-[#FFEE00]" />
               <span
@@ -524,7 +524,7 @@ export function PostMatchScene() {
             <section
               key={teamView.meta.id}
               data-testid={testId}
-              className="relative flex flex-col justify-between overflow-hidden rounded-[5px] border border-white/12 bg-[#050A16]/62 p-6 backdrop-blur-[6px]"
+              className="relative flex flex-col justify-between overflow-hidden rounded-none border border-white/12 bg-[#050A16]/62 p-6 backdrop-blur-[6px]"
             >
               <div
                 style={{ backgroundColor: logoBg }}
@@ -535,7 +535,7 @@ export function PostMatchScene() {
                 <div className="flex min-w-0 items-center gap-3.5">
                   <div
                     style={{ backgroundColor: logoBg }}
-                    className="flex h-[48px] w-[48px] shrink-0 items-center justify-center overflow-hidden rounded-[5px] p-1.5"
+                    className="flex h-[48px] w-[48px] shrink-0 items-center justify-center overflow-hidden rounded-none p-1.5"
                   >
                     <TeamLogo
                       team={teamView.meta}

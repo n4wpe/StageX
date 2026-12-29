@@ -534,7 +534,7 @@ export function TimeoutOverlay() {
             entered ? TIMEOUT_DOCK_ENTER_DELAY_MS : TIMEOUT_DOCK_EXIT_DELAY_MS
           }ms`,
         }}
-        className="relative flex h-[170px] w-[1838px] items-end overflow-hidden rounded-[5px] border-0 bg-transparent shadow-none"
+        className="relative flex h-[170px] w-[1838px] items-end overflow-hidden rounded-none border-0 bg-transparent shadow-none"
       >
         {/* LEFT OUTER BORDER (5x167px, bottom edge flush with bottom player slot bottom edge) */}
         <div

@@ -61,7 +61,7 @@ export function AnnouncementScene() {
       railTestId="announcement-right-identity-strip"
     >
       <div className="stagex-announcement-wrapper flex h-full w-full items-center justify-center px-[36px]">
-        <article className="flex w-full max-w-[1320px] flex-col overflow-hidden rounded-[5px] border border-white/12 bg-[#050A16]/62 backdrop-blur-[6px]">
+        <article className="flex w-full max-w-[1320px] flex-col overflow-hidden rounded-none border border-white/12 bg-[#050A16]/62 backdrop-blur-[6px]">
           {/* Clean Top Gold Broadcast Rule (no thick left border cliché) */}
           <div className="h-[4px] w-full bg-[#FFEE00]" />
 

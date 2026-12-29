@@ -109,7 +109,7 @@ export function PlayerComparisonScene() {
     >
       <div className="flex h-full w-full flex-col justify-between gap-6">
         {/* Top Head-to-Head Identity Bar */}
-        <section className="relative grid grid-cols-[1fr_auto_1fr] items-center gap-6 overflow-hidden rounded-[5px] border border-white/12 bg-[#050A16]/62 px-7 py-5 backdrop-blur-[6px]">
+        <section className="relative grid grid-cols-[1fr_auto_1fr] items-center gap-6 overflow-hidden rounded-none border border-white/12 bg-[#050A16]/62 px-7 py-5 backdrop-blur-[6px]">
           <div
             style={{ backgroundColor: teamABg }}
             className="absolute left-0 top-0 h-[3px] w-1/2"
@@ -125,7 +125,7 @@ export function PlayerComparisonScene() {
               testId="player-compare-avatar-a"
               avatarUrl={compA.player?.avatarUrl}
               alt={aliasA}
-              className="h-[96px] w-[96px] shrink-0 overflow-hidden rounded-[5px] border border-white/12 bg-[#050A16]/80"
+              className="h-[96px] w-[96px] shrink-0 overflow-hidden rounded-none border border-white/12 bg-[#050A16]/80"
               iconClassName="h-[50px] w-[50px] text-white/20"
               fallbackMode={overlayFlags.playerAvatarFallback ?? 'SILHOUETTE'}
               teamLogoUrl={compA.team?.logoUrl}
@@ -151,7 +151,7 @@ export function PlayerComparisonScene() {
 
             <div
               style={{ width: '92px', height: '92px', backgroundColor: teamABg }}
-              className="flex shrink-0 items-center justify-center overflow-hidden rounded-[5px]"
+              className="flex shrink-0 items-center justify-center overflow-hidden rounded-none"
             >
               {compA.team ? (
                 <TeamLogo
@@ -179,7 +179,7 @@ export function PlayerComparisonScene() {
           <div className="flex min-w-0 items-center justify-start gap-5">
             <div
               style={{ width: '92px', height: '92px', backgroundColor: teamBBg }}
-              className="flex shrink-0 items-center justify-center overflow-hidden rounded-[5px]"
+              className="flex shrink-0 items-center justify-center overflow-hidden rounded-none"
             >
               {compB.team ? (
                 <TeamLogo
@@ -209,7 +209,7 @@ export function PlayerComparisonScene() {
               testId="player-compare-avatar-b"
               avatarUrl={compB.player?.avatarUrl}
               alt={aliasB}
-              className="h-[96px] w-[96px] shrink-0 overflow-hidden rounded-[5px] border border-white/12 bg-[#050A16]/80"
+              className="h-[96px] w-[96px] shrink-0 overflow-hidden rounded-none border border-white/12 bg-[#050A16]/80"
               iconClassName="h-[50px] w-[50px] text-white/20"
               fallbackMode={overlayFlags.playerAvatarFallback ?? 'SILHOUETTE'}
               teamLogoUrl={compB.team?.logoUrl}
@@ -225,7 +225,7 @@ export function PlayerComparisonScene() {
         {/* 6-Row Proportional Head-to-Head Matrix */}
         <div
           data-testid="player-compare-rows"
-          className="my-auto flex flex-1 flex-col justify-between divide-y divide-white/10 overflow-hidden rounded-[5px] border border-white/12 bg-[#050A16]/62 px-8 backdrop-blur-[6px]"
+          className="my-auto flex flex-1 flex-col justify-between divide-y divide-white/10 overflow-hidden rounded-none border border-white/12 bg-[#050A16]/62 px-8 backdrop-blur-[6px]"
         >
           {sceneSettings.playerCompareMetrics.slice(0, 6).map((metricKey, idx) => {
             const desc = PLAYER_METRIC_MAP.get(metricKey);
@@ -257,14 +257,14 @@ export function PlayerComparisonScene() {
                 </div>
 
                 {/* Outward Comparison Bar A (grows right-to-left from center) */}
-                <div className="flex h-[10px] w-full justify-end overflow-hidden rounded-[5px] bg-white/8">
+                <div className="flex h-[10px] w-full justify-end overflow-hidden rounded-none bg-white/8">
                   <div
                     style={{
                       width: `${pctA}%`,
                       backgroundColor: winner === 'A' ? '#FFEE00' : teamABg,
                       opacity: winner === 'A' ? 1 : 0.65,
                     }}
-                    className="h-full rounded-[5px] transition-all duration-300"
+                    className="h-full rounded-none transition-all duration-300"
                   />
                 </div>
 
@@ -279,14 +279,14 @@ export function PlayerComparisonScene() {
                 </div>
 
                 {/* Outward Comparison Bar B (grows left-to-right from center) */}
-                <div className="flex h-[10px] w-full justify-start overflow-hidden rounded-[5px] bg-white/8">
+                <div className="flex h-[10px] w-full justify-start overflow-hidden rounded-none bg-white/8">
                   <div
                     style={{
                       width: `${pctB}%`,
                       backgroundColor: winner === 'B' ? '#FFEE00' : teamBBg,
                       opacity: winner === 'B' ? 1 : 0.65,
                     }}
-                    className="h-full rounded-[5px] transition-all duration-300"
+                    className="h-full rounded-none transition-all duration-300"
                   />
                 </div>
 

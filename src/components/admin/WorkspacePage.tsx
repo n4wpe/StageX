@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   Cloud,
@@ -8,6 +8,12 @@ import {
   Crown,
   Eye,
   EyeOff,
+  FileAudio,
+  FileImage,
+  FileText,
+  Film,
+  FolderSync,
+  HardDriveDownload,
   KeyRound,
   Loader2,
   LogOut,
@@ -18,11 +24,13 @@ import {
   RefreshCw,
   Settings,
   Trash2,
+  Upload,
   UserMinus,
   Users,
   X,
 } from 'lucide-react';
 import { useTeamWorkspace } from '../../context/TeamWorkspaceContext';
+import { formatFileSize } from '../../utils/workspaceFileSync';
 
 const ACTIVE_CREW_WINDOW_MS = 10 * 60 * 1000;
 
@@ -72,6 +80,8 @@ export function WorkspacePage() {
     pendingInvites,
     incomingInvites,
     cloudState,
+    cloudFiles,
+    fileSyncProgress,
     autoSyncEnabled,
     setAutoSyncEnabled,
     lastSyncedAtMs,
@@ -107,6 +117,9 @@ export function WorkspacePage() {
     resolvePushConflict,
     pushLocalStateToCloud,
     pullCloudStateToLocal,
+    syncWorkspaceFilesOnly,
+    uploadExtraFilesToCloud,
+    deleteCloudFile,
   } = useTeamWorkspace();
 
   // Auth form state
@@ -146,11 +159,38 @@ export function WorkspacePage() {
   // Simple "Want to save your changes?" modal for room switching
   const [pendingSwitchRoomId, setPendingSwitchRoomId] = useState<string | null>(null);
 
+  // Cloud Files UI state
+  const [fileFilter, setFileFilter] = useState<'all' | 'image' | 'audio' | 'other'>('all');
+  const [copiedFilePath, setCopiedFilePath] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const fileCounts = useMemo(() => {
+    let image = 0;
+    let audio = 0;
+    let other = 0;
+    let totalBytes = 0;
+    for (const f of cloudFiles) {
+      totalBytes += f.sizeBytes;
+      if (f.kind === 'image') image += 1;
+      else if (f.kind === 'audio') audio += 1;
+      else other += 1;
+    }
+    return { all: cloudFiles.length, image, audio, other, totalBytes };
+  }, [cloudFiles]);
+
+  const filteredCloudFiles = useMemo(() => {
+    if (fileFilter === 'all') return cloudFiles;
+    if (fileFilter === 'image') return cloudFiles.filter((f) => f.kind === 'image');
+    if (fileFilter === 'audio') return cloudFiles.filter((f) => f.kind === 'audio');
+    return cloudFiles.filter((f) => f.kind !== 'image' && f.kind !== 'audio');
+  }, [cloudFiles, fileFilter]);
+
   useEffect(() => {
     setConfirmDelete(false);
     setConfirmLeave(false);
     setEditingMeta(false);
     setPendingTransferMember(null);
+    setFileFilter('all');
   }, [activeWorkspaceId]);
 
   useEffect(() => {
@@ -276,6 +316,25 @@ export function WorkspacePage() {
     e.preventDefault();
     const ok = await updateWorkspaceMeta({ name: editName, description: editDesc });
     if (ok) setEditingMeta(false);
+  };
+
+  const handleCopyFilePath = async (uploadPath: string) => {
+    try {
+      await navigator.clipboard.writeText(uploadPath);
+      setCopiedFilePath(uploadPath);
+      window.setTimeout(() => {
+        setCopiedFilePath((prev) => (prev === uploadPath ? null : prev));
+      }, 1800);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
+
+  const handleUploadFilesSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const selected = e.target.files ? Array.from(e.target.files) : [];
+    e.target.value = '';
+    if (selected.length === 0) return;
+    await uploadExtraFilesToCloud(selected);
   };
 
   // 1) Signed-out view (Email/Password + Google)
@@ -1035,13 +1094,15 @@ export function WorkspacePage() {
                       {cloudState ? (
                         <div className="text-xs text-slate-500 mt-1 tabular-nums">
                           {cloudState.teamCount} teams · {cloudState.playerCount} players ·{' '}
-                          {cloudState.fixtureCount} fixtures · Scene {cloudState.activeScene} ·
-                          Updated by {cloudState.updatedByName}{' '}
-                          {formatRelativeTime(cloudState.updatedAtMs)}
+                          {cloudState.fixtureCount} fixtures ·{' '}
+                          {cloudFiles.length > 0 ? cloudFiles.length : cloudState.syncedFileCount}{' '}
+                          files · Scene {cloudState.activeScene} · Updated by{' '}
+                          {cloudState.updatedByName} {formatRelativeTime(cloudState.updatedAtMs)}
                         </div>
                       ) : (
                         <div className="text-xs text-slate-400 mt-1">
-                          No cloud snapshot saved yet. Click Push to Cloud to upload your setup.
+                          No cloud snapshot saved yet. Click Push to Cloud to upload your setup and
+                          media files.
                         </div>
                       )}
                       {lastSyncedAtMs && (
@@ -1058,7 +1119,7 @@ export function WorkspacePage() {
                         disabled={isBusy || !canEdit}
                         title={
                           canEdit
-                            ? 'Save local tournament, rosters, match config, and branding to this room'
+                            ? 'Save local tournament, rosters, branding, audio rules, and uploaded media files to this room'
                             : 'Viewers cannot push updates'
                         }
                         onClick={() => void pushLocalStateToCloud()}
@@ -1079,11 +1140,241 @@ export function WorkspacePage() {
                       </button>
                     </div>
                   </div>
+
+                  {fileSyncProgress && (
+                    <div
+                      data-testid="workspace-file-sync-progress"
+                      className="rounded-lg border border-[#D4E6E2] bg-[#F2F8F6] px-3.5 py-2.5 space-y-1.5"
+                    >
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <div className="flex items-center gap-2 min-w-0 font-medium text-[#1E6055]">
+                          <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                          <span className="truncate">
+                            {fileSyncProgress.phase === 'uploading'
+                              ? 'Uploading'
+                              : fileSyncProgress.phase === 'downloading'
+                                ? 'Downloading'
+                                : 'Removing'}{' '}
+                            {fileSyncProgress.fileName}
+                          </span>
+                        </div>
+                        <span className="text-[11px] font-semibold text-[#1E6055] tabular-nums shrink-0">
+                          {fileSyncProgress.current} / {fileSyncProgress.total}
+                        </span>
+                      </div>
+                      <div className="h-1.5 w-full rounded-full bg-[#DCECE8] overflow-hidden">
+                        <div
+                          className="h-full bg-[#1F6A5E] transition-all duration-200"
+                          style={{
+                            width: `${Math.min(
+                              100,
+                              Math.max(
+                                6,
+                                Math.round(
+                                  (fileSyncProgress.current / Math.max(1, fileSyncProgress.total)) *
+                                    100,
+                                ),
+                              ),
+                            )}%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  )}
+
                   <p className="text-[11px] text-slate-400">
                     Syncs tournament setup, teams, players, fixtures, match config, theme colors,
-                    remote asset URLs, overlay flags, and scene settings. Inline base64 uploads and
-                    local audio hardware settings remain device-local.
+                    overlay flags, scene settings, audio tracks &amp; stingers, and uploaded
+                    images/audio/fonts (up to 15 MB per file) into this workspace&apos;s cloud files.
+                    Live playback and local mute controls stay device-local.
                   </p>
+                </div>
+
+                {/* Cloud Files (Images, Audio, Fonts & Media) */}
+                <div
+                  data-testid="workspace-cloud-files-section"
+                  className="bg-white border border-slate-200 rounded-xl p-5 space-y-4"
+                >
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <FolderSync className="w-4 h-4 text-[#1E6055]" />
+                        <h3 className="text-xs font-semibold text-[#0F172A]">
+                          Cloud Files ({fileCounts.all})
+                        </h3>
+                        {fileCounts.totalBytes > 0 && (
+                          <span className="text-[11px] text-slate-400 tabular-nums">
+                            {formatFileSize(fileCounts.totalBytes)}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        Uploaded team logos, player portraits, sponsors, backgrounds, audio tracks,
+                        and stingers stored with this room.
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        multiple
+                        accept="image/*,audio/*,.ttf,.otf,.woff,.woff2,.mp4,.webm"
+                        onChange={(e) => void handleUploadFilesSelected(e)}
+                        className="hidden"
+                      />
+                      {canEdit && (
+                        <button
+                          type="button"
+                          data-testid="workspace-upload-files-btn"
+                          disabled={isBusy}
+                          onClick={() => fileInputRef.current?.click()}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1F6A5E] hover:bg-[#19574D] text-white text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer disabled:opacity-50"
+                        >
+                          <Upload className="w-3.5 h-3.5" />
+                          <span>Upload Files</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        data-testid="workspace-sync-files-btn"
+                        disabled={isBusy || cloudFiles.length === 0}
+                        onClick={() => void syncWorkspaceFilesOnly(false)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-[#0F172A] whitespace-nowrap shrink-0 transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        <HardDriveDownload className="w-3.5 h-3.5" />
+                        <span>Sync to Local</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Category Filters */}
+                  {cloudFiles.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-100 pb-3">
+                      {(
+                        [
+                          { id: 'all', label: `All (${fileCounts.all})` },
+                          { id: 'image', label: `Images (${fileCounts.image})` },
+                          { id: 'audio', label: `Audio (${fileCounts.audio})` },
+                          { id: 'other', label: `Fonts & Media (${fileCounts.other})` },
+                        ] as const
+                      ).map((tab) => (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => setFileFilter(tab.id)}
+                          className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
+                            fileFilter === tab.id
+                              ? 'bg-[#E8F1EF] text-[#1E6055]'
+                              : 'text-slate-500 hover:text-[#0F172A] hover:bg-slate-50'
+                          }`}
+                        >
+                          {tab.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {filteredCloudFiles.length === 0 ? (
+                    <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50/70 px-4 py-6 text-center">
+                      <p className="text-xs font-medium text-slate-600">
+                        {cloudFiles.length === 0
+                          ? 'No cloud files synced yet.'
+                          : 'No files match this filter.'}
+                      </p>
+                      <p className="text-[11px] text-slate-400 mt-1">
+                        {cloudFiles.length === 0
+                          ? 'Push to Cloud to automatically upload all logos, avatars, backgrounds, and audio tracks used in your broadcast, or click Upload Files above.'
+                          : 'Switch to another tab to view other synced media files.'}
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="max-h-72 overflow-y-auto divide-y divide-slate-100 pr-1">
+                      {filteredCloudFiles.map((file) => {
+                        const isImage = file.kind === 'image';
+                        const isAudio = file.kind === 'audio';
+                        const isVideo = file.kind === 'video';
+                        const isCopied = copiedFilePath === file.uploadPath;
+                        return (
+                          <div
+                            key={file.fileId}
+                            className="py-2.5 flex items-center justify-between gap-3"
+                          >
+                            <div className="flex items-center gap-3 min-w-0">
+                              <div className="relative w-9 h-9 rounded-lg border border-slate-200 bg-slate-50 flex items-center justify-center overflow-hidden shrink-0">
+                                {isImage ? (
+                                  <>
+                                    <FileImage className="w-4 h-4 text-slate-400" />
+                                    <img
+                                      src={file.uploadPath}
+                                      alt={file.fileName}
+                                      className="absolute inset-0 w-full h-full object-contain bg-slate-100"
+                                      onError={(e) => {
+                                        e.currentTarget.style.display = 'none';
+                                      }}
+                                    />
+                                  </>
+                                ) : isAudio ? (
+                                  <FileAudio className="w-4 h-4 text-[#1E6055]" />
+                                ) : isVideo ? (
+                                  <Film className="w-4 h-4 text-[#1E6055]" />
+                                ) : (
+                                  <FileText className="w-4 h-4 text-slate-500" />
+                                )}
+                              </div>
+
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-2">
+                                  <span className="text-xs font-semibold text-[#0F172A] truncate">
+                                    {file.fileName}
+                                  </span>
+                                  <span className="text-[10px] font-medium text-slate-400 uppercase shrink-0">
+                                    {file.kind}
+                                  </span>
+                                </div>
+                                <div className="text-[11px] text-slate-400 truncate tabular-nums">
+                                  {formatFileSize(file.sizeBytes)} · {file.uploadPath} ·{' '}
+                                  {file.uploadedByName} {formatRelativeTime(file.updatedAtMs)}
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                title={`Copy ${file.uploadPath}`}
+                                onClick={() => void handleCopyFilePath(file.uploadPath)}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-medium text-slate-600 transition-colors cursor-pointer"
+                              >
+                                {isCopied ? (
+                                  <>
+                                    <Check className="w-3 h-3 text-[#1E6055]" />
+                                    <span className="text-[#1E6055]">Copied</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Copy className="w-3 h-3" />
+                                    <span>Path</span>
+                                  </>
+                                )}
+                              </button>
+                              {canEdit && (
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  title="Remove file from workspace cloud"
+                                  onClick={() => void deleteCloudFile(file.fileId)}
+                                  className="p-1.5 rounded-md border border-slate-200 bg-white hover:bg-red-50 hover:border-red-200 text-slate-400 hover:text-red-600 transition-colors cursor-pointer disabled:opacity-50"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
 
                 {/* Invite Teammates (Host Only) */}

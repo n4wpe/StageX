@@ -124,7 +124,7 @@ export function MapScoreMonumentScene({ mode }: MapScoreMonumentSceneProps) {
           {/* Unified Obsidian Glass Series Bar */}
           <div
             data-testid="monument-series-bar"
-            className="relative flex w-full max-w-[1220px] shrink-0 items-center justify-between overflow-hidden rounded-[5px] border border-white/12 bg-[#050A16]/62 px-10 py-6 backdrop-blur-[6px]"
+            className="relative flex w-full max-w-[1220px] shrink-0 items-center justify-between overflow-hidden rounded-none border border-white/12 bg-[#050A16]/62 px-10 py-6 backdrop-blur-[6px]"
           >
             <div
               style={{ backgroundColor: teamALogoBg }}
@@ -145,7 +145,7 @@ export function MapScoreMonumentScene({ mode }: MapScoreMonumentSceneProps) {
                   opacity: forfeitWinner === 'teamB' ? 0.35 : 1,
                   filter: forfeitWinner === 'teamB' ? 'grayscale(100%)' : 'none',
                 }}
-                className="flex shrink-0 items-center justify-center overflow-hidden rounded-[5px]"
+                className="flex shrink-0 items-center justify-center overflow-hidden rounded-none"
               >
                 <TeamLogo
                   team={teamA.meta}
@@ -161,7 +161,7 @@ export function MapScoreMonumentScene({ mode }: MapScoreMonumentSceneProps) {
                   height: '88px',
                   backgroundColor: forfeitWinner === 'teamA' ? '#FFEE00' : 'rgba(255,255,255,0.06)',
                 }}
-                className="flex shrink-0 items-center justify-center rounded-[5px] border border-white/12"
+                className="flex shrink-0 items-center justify-center rounded-none border border-white/12"
               >
                 <span
                   data-testid="monument-team-a-series-score"
@@ -191,7 +191,7 @@ export function MapScoreMonumentScene({ mode }: MapScoreMonumentSceneProps) {
                   height: '88px',
                   backgroundColor: forfeitWinner === 'teamB' ? '#FFEE00' : 'rgba(255,255,255,0.06)',
                 }}
-                className="flex shrink-0 items-center justify-center rounded-[5px] border border-white/12"
+                className="flex shrink-0 items-center justify-center rounded-none border border-white/12"
               >
                 <span
                   data-testid="monument-team-b-series-score"
@@ -213,7 +213,7 @@ export function MapScoreMonumentScene({ mode }: MapScoreMonumentSceneProps) {
                   opacity: forfeitWinner === 'teamA' ? 0.35 : 1,
                   filter: forfeitWinner === 'teamA' ? 'grayscale(100%)' : 'none',
                 }}
-                className="flex shrink-0 items-center justify-center overflow-hidden rounded-[5px]"
+                className="flex shrink-0 items-center justify-center overflow-hidden rounded-none"
               >
                 <TeamLogo
                   team={teamB.meta}
@@ -258,14 +258,14 @@ export function MapScoreMonumentScene({ mode }: MapScoreMonumentSceneProps) {
               <div
                 key={card.index}
                 data-testid={`final-map-walkover-card-${card.index - 1}`}
-                className="relative flex items-center justify-between gap-5 overflow-hidden rounded-[5px] border border-white/12 bg-[#050A16]/62 px-7 py-6 backdrop-blur-[6px]"
+                className="relative flex items-center justify-between gap-5 overflow-hidden rounded-none border border-white/12 bg-[#050A16]/62 px-7 py-6 backdrop-blur-[6px]"
               >
                 <div className="absolute inset-x-0 top-0 h-[3px] bg-[#FFEE00]" />
 
                 <div className="flex min-w-0 items-center gap-5">
                   <div
                     style={{ backgroundColor: winnerLogoBg }}
-                    className="flex h-[58px] w-[58px] shrink-0 items-center justify-center overflow-hidden rounded-[5px] p-2"
+                    className="flex h-[58px] w-[58px] shrink-0 items-center justify-center overflow-hidden rounded-none p-2"
                   >
                     <TeamLogo
                       team={winnerTeam.meta}
@@ -341,7 +341,7 @@ export function MapScoreMonumentScene({ mode }: MapScoreMonumentSceneProps) {
           {/* Series Bar */}
           <div
             data-testid="monument-series-bar"
-            className="relative flex w-full max-w-[1220px] shrink-0 items-center justify-between overflow-hidden rounded-[5px] border border-white/12 bg-[#050A16]/62 px-10 py-6 backdrop-blur-[6px]"
+            className="relative flex w-full max-w-[1220px] shrink-0 items-center justify-between overflow-hidden rounded-none border border-white/12 bg-[#050A16]/62 px-10 py-6 backdrop-blur-[6px]"
           >
             <div
               style={{ backgroundColor: teamALogoBg }}
@@ -356,7 +356,7 @@ export function MapScoreMonumentScene({ mode }: MapScoreMonumentSceneProps) {
               <div
                 data-testid="monument-team-a-crest"
                 style={{ width: '132px', height: '132px', backgroundColor: teamALogoBg }}
-                className="flex shrink-0 items-center justify-center overflow-hidden rounded-[5px]"
+                className="flex shrink-0 items-center justify-center overflow-hidden rounded-none"
               >
                 <TeamLogo
                   team={teamA.meta}
@@ -366,7 +366,7 @@ export function MapScoreMonumentScene({ mode }: MapScoreMonumentSceneProps) {
               </div>
               <div
                 data-testid="monument-team-a-series-box"
-                className="flex h-[88px] w-[88px] shrink-0 items-center justify-center rounded-[5px] bg-[#FFEE00]"
+                className="flex h-[88px] w-[88px] shrink-0 items-center justify-center rounded-none bg-[#FFEE00]"
               >
                 <span
                   data-testid="monument-team-a-series-score"
@@ -389,7 +389,7 @@ export function MapScoreMonumentScene({ mode }: MapScoreMonumentSceneProps) {
             <div className="flex items-center gap-7">
               <div
                 data-testid="monument-team-b-series-box"
-                className="flex h-[88px] w-[88px] shrink-0 items-center justify-center rounded-[5px] bg-[#FFEE00]"
+                className="flex h-[88px] w-[88px] shrink-0 items-center justify-center rounded-none bg-[#FFEE00]"
               >
                 <span
                   data-testid="monument-team-b-series-score"
@@ -402,7 +402,7 @@ export function MapScoreMonumentScene({ mode }: MapScoreMonumentSceneProps) {
               <div
                 data-testid="monument-team-b-crest"
                 style={{ width: '132px', height: '132px', backgroundColor: teamBLogoBg }}
-                className="flex shrink-0 items-center justify-center overflow-hidden rounded-[5px]"
+                className="flex shrink-0 items-center justify-center overflow-hidden rounded-none"
               >
                 <TeamLogo
                   team={teamB.meta}
@@ -416,7 +416,7 @@ export function MapScoreMonumentScene({ mode }: MapScoreMonumentSceneProps) {
           {/* Single-Map Default Win Glass Card */}
           <div
             data-testid="final-map-single-default-win-card"
-            className="relative flex w-full max-w-[1220px] items-stretch overflow-hidden rounded-[5px] border border-white/12 bg-[#050A16]/62 backdrop-blur-[6px]"
+            className="relative flex w-full max-w-[1220px] items-stretch overflow-hidden rounded-none border border-white/12 bg-[#050A16]/62 backdrop-blur-[6px]"
           >
             <div className="absolute inset-x-0 top-0 z-10 h-[4px] bg-[#FFEE00]" />
 
@@ -453,7 +453,7 @@ export function MapScoreMonumentScene({ mode }: MapScoreMonumentSceneProps) {
               <div className="flex min-w-0 items-center gap-6">
                 <div
                   style={{ backgroundColor: singleWinnerBg }}
-                  className="flex h-[112px] w-[112px] shrink-0 items-center justify-center overflow-hidden rounded-[5px] p-3"
+                  className="flex h-[112px] w-[112px] shrink-0 items-center justify-center overflow-hidden rounded-none p-3"
                 >
                   <TeamLogo
                     team={singleWinnerTeam.meta}
@@ -513,7 +513,7 @@ export function MapScoreMonumentScene({ mode }: MapScoreMonumentSceneProps) {
         {/* TOP SERIES IDENTITY GLASS BAR */}
         <div
           data-testid="monument-series-bar"
-          className="relative grid w-full max-w-[1380px] shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-8 overflow-hidden rounded-[5px] border border-white/12 bg-[#050A16]/62 px-10 py-6 backdrop-blur-[6px]"
+          className="relative grid w-full max-w-[1380px] shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-8 overflow-hidden rounded-none border border-white/12 bg-[#050A16]/62 px-10 py-6 backdrop-blur-[6px]"
         >
           <div
             style={{ backgroundColor: teamALogoBg }}
@@ -538,7 +538,7 @@ export function MapScoreMonumentScene({ mode }: MapScoreMonumentSceneProps) {
             <div
               data-testid="monument-team-a-crest"
               style={{ width: '112px', height: '112px', backgroundColor: teamALogoBg }}
-              className="flex shrink-0 items-center justify-center overflow-hidden rounded-[5px]"
+              className="flex shrink-0 items-center justify-center overflow-hidden rounded-none"
             >
               <TeamLogo
                 team={teamA.meta}
@@ -548,7 +548,7 @@ export function MapScoreMonumentScene({ mode }: MapScoreMonumentSceneProps) {
             </div>
             <div
               data-testid="monument-team-a-series-box"
-              className="flex h-[82px] w-[82px] shrink-0 items-center justify-center rounded-[5px] bg-[#FFEE00]"
+              className="flex h-[82px] w-[82px] shrink-0 items-center justify-center rounded-none bg-[#FFEE00]"
             >
               <span
                 data-testid="monument-team-a-series-score"
@@ -573,7 +573,7 @@ export function MapScoreMonumentScene({ mode }: MapScoreMonumentSceneProps) {
           <div className="flex min-w-0 items-center justify-start gap-7">
             <div
               data-testid="monument-team-b-series-box"
-              className="flex h-[82px] w-[82px] shrink-0 items-center justify-center rounded-[5px] bg-[#FFEE00]"
+              className="flex h-[82px] w-[82px] shrink-0 items-center justify-center rounded-none bg-[#FFEE00]"
             >
               <span
                 data-testid="monument-team-b-series-score"
@@ -586,7 +586,7 @@ export function MapScoreMonumentScene({ mode }: MapScoreMonumentSceneProps) {
             <div
               data-testid="monument-team-b-crest"
               style={{ width: '112px', height: '112px', backgroundColor: teamBLogoBg }}
-              className="flex shrink-0 items-center justify-center overflow-hidden rounded-[5px]"
+              className="flex shrink-0 items-center justify-center overflow-hidden rounded-none"
             >
               <TeamLogo
                 team={teamB.meta}
@@ -698,7 +698,7 @@ export function MapScoreMonumentScene({ mode }: MapScoreMonumentSceneProps) {
                 <div
                   key={step.id || idx}
                   data-testid={`final-map-series-strip-card-${idx}`}
-                  className="relative flex items-center justify-between gap-3 overflow-hidden rounded-[5px] border border-white/12 bg-[#050A16]/62 px-4 py-3.5 backdrop-blur-[6px]"
+                  className="relative flex items-center justify-between gap-3 overflow-hidden rounded-none border border-white/12 bg-[#050A16]/62 px-4 py-3.5 backdrop-blur-[6px]"
                 >
                   <div
                     className={`absolute inset-x-0 top-0 h-[3px] ${

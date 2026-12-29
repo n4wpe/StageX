@@ -53,3 +53,22 @@
 15. **Forged Pending Invite**: Create `/workspaces/ws-1/pendingInvites/alice@example.com` or `/emailInvites/alice@example.com/invites/ws-1` as a non-owner.
 16. **Presence Timestamp Spoofing**: Update `lastActiveAt` on another member's doc or to a forged past/future client timestamp.
 
+## 4. Workspace Cloud Files & Chunks Invariants & Attack Payloads
+
+### Data Invariants
+1. **Workspace Membership Master Gate**: Every `get`/`list` on `/workspaces/{workspaceId}/files/{fileId}` and `/chunks/{chunkId}` requires `isVerifiedUser()` AND `(isWorkspaceOwner(workspaceId) || isWorkspaceMember(workspaceId))`. Revoking membership immediately revokes access to all workspace files and chunks.
+2. **Editor/Owner Write Gate**: Every `create`, `update`, and `delete` on `/files/{fileId}` and `/chunks/{chunkId}` requires `isWorkspaceEditor(workspaceId)` (`owner` or `editor`). Viewers are strictly read-only.
+3. **Path Traversal & Boundary Protection**: `uploadPath` MUST match `^/uploads/[a-zA-Z0-9._/-]+$`, be `10..260` characters, and strictly reject `..`. File `sizeBytes` is bounded `1..15728640` (15 MiB), `chunkCount` is bounded `1..32`, `chunkIndex` is bounded `0..31`, and each chunk `dataBase64` is bounded `1..720000` characters.
+4. **Immutable Path & Identity Integrity**: `fileId`, `workspaceId`, `uploadPath`, and `createdAt` on manifests (and `chunkId`, `fileId`, `workspaceId`, `chunkIndex` on chunks) are immutable after creation. `uploadedByUid` MUST equal `request.auth.uid`, and timestamps MUST equal `request.time`.
+
+### Workspace Cloud Files Attack Payloads (All Must Return PERMISSION_DENIED)
+1. **Non-Member File Read/List**: Read or list `/workspaces/ws-1/files` or `/workspaces/ws-1/files/f_abc/chunks` as an outsider.
+2. **Viewer File Upload/Delete**: Create, update, or delete a file or chunk in `/workspaces/ws-1/files` while holding `role: "viewer"`.
+3. **Path Traversal Injection**: Create `/workspaces/ws-1/files/f_evil` with `uploadPath: "/uploads/../../etc/passwd"`.
+4. **Oversized Chunk / Denial-of-Wallet**: Write a chunk with `dataBase64.size() > 720000`, `chunkIndex: 99`, or `chunkId: "badchunk"`.
+5. **Shadow Field Injection**: Create or update a file manifest or chunk with an unlisted ghost field like `isPublic: true`.
+6. **Uploader Identity Spoofing**: Create a file or chunk with `uploadedByUid: "victim-uid"` != `request.auth.uid`.
+7. **Immutable Upload Path Mutation**: Update an existing file manifest attempting to change `uploadPath` or `createdAt`.
+8. **Audio Config Type Poisoning**: Update `/workspaces/ws-1/state/current` setting `audioConfig: "not-a-map"` or `syncedFileCount: 9999`.
+
+

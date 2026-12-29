@@ -59,7 +59,7 @@ export function TeamStatsScene() {
     >
       <div className="flex h-full w-full flex-col justify-between gap-7">
         {/* Top Team Identity Glass Header */}
-        <section className="relative flex items-center gap-8 overflow-hidden rounded-[5px] border border-white/12 bg-[#050A16]/62 px-8 py-6 backdrop-blur-[6px]">
+        <section className="relative flex items-center gap-8 overflow-hidden rounded-none border border-white/12 bg-[#050A16]/62 px-8 py-6 backdrop-blur-[6px]">
           <div
             style={{ backgroundColor: teamBg }}
             className="absolute inset-x-0 top-0 h-[4px]"
@@ -68,7 +68,7 @@ export function TeamStatsScene() {
           <div
             data-testid="team-stats-crest"
             style={{ width: '164px', height: '164px', backgroundColor: teamBg }}
-            className="flex shrink-0 items-center justify-center overflow-hidden rounded-[5px]"
+            className="flex shrink-0 items-center justify-center overflow-hidden rounded-none"
           >
             {team ? (
               <TeamLogo
@@ -138,7 +138,7 @@ export function TeamStatsScene() {
               <div
                 key={`${metricKey}-${idx}`}
                 data-testid={`team-stats-slot-${idx}`}
-                className="relative flex items-center justify-between gap-6 overflow-hidden rounded-[5px] border border-white/12 bg-[#050A16]/62 px-8 py-5 backdrop-blur-[6px]"
+                className="relative flex items-center justify-between gap-6 overflow-hidden rounded-none border border-white/12 bg-[#050A16]/62 px-8 py-5 backdrop-blur-[6px]"
               >
                 {isPrimary && (
                   <div className="absolute inset-x-0 top-0 h-[3px] bg-[#FFEE00]" />

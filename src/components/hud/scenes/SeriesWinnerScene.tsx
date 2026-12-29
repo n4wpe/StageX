@@ -89,7 +89,7 @@ export function SeriesWinnerScene() {
                   backgroundColor: winnerLogoBg,
                   ...(animate ? { animationDelay: '120ms' } : {}),
                 }}
-                className={`flex shrink-0 items-center justify-center overflow-hidden rounded-[5px] ${
+                className={`flex shrink-0 items-center justify-center overflow-hidden rounded-none ${
                   animate ? 'animate-broadcast-fade-up' : ''
                 }`}
               >
@@ -121,7 +121,7 @@ export function SeriesWinnerScene() {
                   <span
                     data-testid="series-winner-clinch-badge"
                     style={{ fontFamily: LEGEND_FONT }}
-                    className="legend-trim rounded-[5px] bg-[#FFEE00] px-4 py-1.5 text-[22px] font-bold uppercase leading-none tracking-[0.14em] text-[#05070B] tabular-nums"
+                    className="legend-trim rounded-none bg-[#FFEE00] px-4 py-1.5 text-[22px] font-bold uppercase leading-none tracking-[0.14em] text-[#05070B] tabular-nums"
                   >
                     {clinchBadgeText}
                   </span>
@@ -171,7 +171,7 @@ export function SeriesWinnerScene() {
           {/* RIGHT OBSIDIAN GLASS 5-PLAYER ROSTER PANEL */}
           <section
             data-testid="series-winner-identity-panel"
-            className="relative flex flex-col overflow-hidden rounded-[5px] border border-white/12 bg-[#050A16]/62 px-9 py-8 backdrop-blur-[6px]"
+            className="relative flex flex-col overflow-hidden rounded-none border border-white/12 bg-[#050A16]/62 px-9 py-8 backdrop-blur-[6px]"
           >
             <div
               style={{ backgroundColor: winnerLogoBg }}
@@ -198,7 +198,7 @@ export function SeriesWinnerScene() {
                       color: badgeInkColor,
                       fontFamily: LEGEND_FONT,
                     }}
-                    className="flex h-[54px] w-[54px] shrink-0 items-center justify-center rounded-[5px] text-[32px] font-bold leading-none tabular-nums"
+                    className="flex h-[54px] w-[54px] shrink-0 items-center justify-center rounded-none text-[32px] font-bold leading-none tabular-nums"
                   >
                     <span className="legend-trim">{idx + 1}</span>
                   </span>

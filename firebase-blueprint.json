@@ -487,6 +487,14 @@
           "type": "object",
           "description": "Shared fixtures scene layout config."
         },
+        "audioConfig": {
+          "type": "object",
+          "description": "Shared audio tracks, stinger video/audio settings, and phase music configuration."
+        },
+        "syncedFileCount": {
+          "type": "number",
+          "description": "Count of uploaded media files currently synced to this workspace."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -546,6 +554,171 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["workspaceId", "inviteeEmail", "role", "invitedByUid", "createdAt", "updatedAt"]
+    },
+    "WorkspaceFile": {
+      "title": "WorkspaceFile",
+      "description": "Metadata manifest for a cloud-synced uploaded image, audio track, font, or media file belonging to a TeamWorkspace.",
+      "type": "object",
+      "properties": {
+        "fileId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "description": "Deterministic hash ID derived from the normalized uploadPath."
+        },
+        "workspaceId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 48,
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "description": "Parent workspace identifier."
+        },
+        "uploadPath": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 260,
+          "pattern": "^/uploads/[a-zA-Z0-9._/-]+$",
+          "description": "Canonical local /uploads/... path restored on collaborators' machines."
+        },
+        "fileName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "description": "Display filename of the uploaded asset."
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["image", "audio", "font", "video", "other"],
+          "description": "Asset media category."
+        },
+        "mimeType": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120,
+          "description": "MIME type of the uploaded file."
+        },
+        "sizeBytes": {
+          "type": "number",
+          "description": "Raw decoded byte size of the file (1 to 15728640)."
+        },
+        "sha256": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$",
+          "description": "Lowercase hex SHA-256 digest used for delta deduplication and change detection."
+        },
+        "chunkCount": {
+          "type": "number",
+          "description": "Number of base64 chunks stored under the chunks subcollection (1 to 32)."
+        },
+        "uploadedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "description": "Firebase Auth UID of the editor/owner who uploaded this version."
+        },
+        "uploadedByName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Non-PII display name of the uploader."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the file manifest was first created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the file manifest was last updated."
+        }
+      },
+      "required": [
+        "fileId",
+        "workspaceId",
+        "uploadPath",
+        "fileName",
+        "kind",
+        "mimeType",
+        "sizeBytes",
+        "sha256",
+        "chunkCount",
+        "uploadedByUid",
+        "uploadedByName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WorkspaceFileChunk": {
+      "title": "WorkspaceFileChunk",
+      "description": "Base64-encoded binary slice (<= 720 KB) belonging to a cloud-synced WorkspaceFile.",
+      "type": "object",
+      "properties": {
+        "chunkId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 3,
+          "pattern": "^c[0-9]{1,2}$",
+          "description": "Chunk document ID (c0..c31)."
+        },
+        "fileId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "description": "Parent WorkspaceFile document ID."
+        },
+        "workspaceId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 48,
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "description": "Parent TeamWorkspace identifier."
+        },
+        "chunkIndex": {
+          "type": "number",
+          "description": "Zero-based chunk sequence index (0 to 31)."
+        },
+        "dataBase64": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 720000,
+          "description": "Base64 payload slice for this chunk."
+        },
+        "sha256": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$",
+          "description": "Parent file SHA-256 digest matching the manifest version."
+        },
+        "uploadedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "description": "Firebase Auth UID of the uploader."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the chunk was written."
+        }
+      },
+      "required": [
+        "chunkId",
+        "fileId",
+        "workspaceId",
+        "chunkIndex",
+        "dataBase64",
+        "sha256",
+        "uploadedByUid",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -576,6 +749,14 @@
     "/workspaces/{workspaceId}/state/{stateId}": {
       "schema": "WorkspaceBroadcastState",
       "description": "Shared StageX broadcast configuration doc (stateId == 'current') synced among workspace members."
+    },
+    "/workspaces/{workspaceId}/files/{fileId}": {
+      "schema": "WorkspaceFile",
+      "description": "Metadata manifest for cloud-synced uploaded images, audio tracks, fonts, and media files scoped to workspace members."
+    },
+    "/workspaces/{workspaceId}/files/{fileId}/chunks/{chunkId}": {
+      "schema": "WorkspaceFileChunk",
+      "description": "Chunked base64 file slices stored under each WorkspaceFile manifest and protected by parent workspace membership."
     },
     "/workspaceInvites/{inviteCode}": {
       "schema": "WorkspaceInvite",

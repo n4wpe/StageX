@@ -40,6 +40,30 @@ import {
 } from '../lib/firebase';
 import { useStageX } from './StageXContext';
 import type { StageXDatabaseSnapshot } from '../types/stagex';
+import { uploadAssetToServer } from '../utils/mediaUpload';
+import {
+  collectSnapshotUploadUrlsForCloud,
+  computeSha256Hex,
+  deleteWorkspaceFileFromFirestore,
+  downloadMissingWorkspaceFilesForLocal,
+  extractAndRewriteInlineDataUrls,
+  getBaseFileName,
+  inferMimeTypeFromPath,
+  listWorkspaceCloudFiles,
+  mapWorkspaceFileDoc,
+  MAX_CLOUD_FILE_BYTES,
+  MAX_WORKSPACE_FILES_LIST,
+  mergeCloudAudioConfigWithLocal,
+  normalizeCloudUploadPath,
+  rememberLocalFileHashes,
+  sanitizeAudioConfigForCloud,
+  syncLocalFilesToWorkspaceCloud,
+  uploadWorkspaceFileToFirestore,
+  type WorkspaceFileRecord,
+  type WorkspaceFileSyncProgress,
+} from '../utils/workspaceFileSync';
+
+export type { WorkspaceFileRecord, WorkspaceFileSyncProgress };
 
 export type WorkspaceRole = 'owner' | 'editor' | 'viewer';
 
@@ -103,6 +127,7 @@ export interface WorkspaceCloudStateSummary {
   teamCount: number;
   playerCount: number;
   fixtureCount: number;
+  syncedFileCount: number;
   updatedAtMs: number | null;
   payload: Record<string, unknown>;
 }
@@ -131,6 +156,8 @@ interface TeamWorkspaceContextValue {
   pendingInvites: PendingWorkspaceInviteRecord[];
   incomingInvites: IncomingEmailInvite[];
   cloudState: WorkspaceCloudStateSummary | null;
+  cloudFiles: WorkspaceFileRecord[];
+  fileSyncProgress: WorkspaceFileSyncProgress | null;
   autoSyncEnabled: boolean;
   setAutoSyncEnabled: (enabled: boolean) => void;
   lastSyncedAtMs: number | null;
@@ -166,6 +193,9 @@ interface TeamWorkspaceContextValue {
   resolvePushConflict: (action: 'overwrite' | 'pull' | 'cancel') => Promise<boolean>;
   pushLocalStateToCloud: (options?: { force?: boolean }) => Promise<boolean>;
   pullCloudStateToLocal: (silent?: boolean) => Promise<boolean>;
+  syncWorkspaceFilesOnly: (forceAll?: boolean) => Promise<boolean>;
+  uploadExtraFilesToCloud: (files: FileList | File[]) => Promise<boolean>;
+  deleteCloudFile: (fileId: string) => Promise<boolean>;
 }
 
 const ACTIVE_WS_STORAGE_KEY = 'stagex:activeTeamWorkspaceId';
@@ -328,6 +358,10 @@ function buildSafeCloudPayload(
   if (snapshot.fixturesScene && typeof snapshot.fixturesScene === 'object') {
     payload.fixturesScene = stripUnsafeFirestoreValues(snapshot.fixturesScene) as Record<string, unknown>;
   }
+  const safeAudio = sanitizeAudioConfigForCloud(snapshot.audioConfig);
+  if (safeAudio) {
+    payload.audioConfig = stripUnsafeFirestoreValues(safeAudio) as Record<string, unknown>;
+  }
 
   return payload;
 }
@@ -347,6 +381,7 @@ function computeLocalSnapshotSignature(snapshot: StageXDatabaseSnapshot): string
       overlayFlags: stripUnsafeFirestoreValues(snapshot.overlayFlags || {}),
       sceneSettings: stripUnsafeFirestoreValues(snapshot.sceneSettings || {}),
       fixturesScene: stripUnsafeFirestoreValues(snapshot.fixturesScene || {}),
+      audioConfig: stripUnsafeFirestoreValues(sanitizeAudioConfigForCloud(snapshot.audioConfig) || {}),
     });
   } catch {
     return '';
@@ -364,7 +399,7 @@ function estimateByteSize(obj: Record<string, unknown>): number {
 const TeamWorkspaceContext = createContext<TeamWorkspaceContextValue | null>(null);
 
 export function TeamWorkspaceProvider({ children }: { children: React.ReactNode }) {
-  const { exportTournamentDbJson, importTournamentDbJson } = useStageX();
+  const { exportTournamentDbJson, importTournamentDbJson, socketUrl } = useStageX();
 
   const isBroadcastOnlyWindow = useMemo(() => {
     if (typeof window === 'undefined') return false;
@@ -392,6 +427,8 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
   const [pendingInvites, setPendingInvites] = useState<PendingWorkspaceInviteRecord[]>([]);
   const [incomingInvites, setIncomingInvites] = useState<IncomingEmailInvite[]>([]);
   const [cloudState, setCloudState] = useState<WorkspaceCloudStateSummary | null>(null);
+  const [cloudFiles, setCloudFiles] = useState<WorkspaceFileRecord[]>([]);
+  const [fileSyncProgress, setFileSyncProgress] = useState<WorkspaceFileSyncProgress | null>(null);
   const [autoSyncEnabled, setAutoSyncEnabledState] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     try {
@@ -407,6 +444,8 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
   const lastAppliedStateMsRef = useRef<number>(0);
   const lastSyncedLocalSigRef = useRef<string | null>(null);
   const autoCreatingPersonalRef = useRef<boolean>(false);
+  const cloudFilesRef = useRef<WorkspaceFileRecord[]>([]);
+  cloudFilesRef.current = cloudFiles;
 
   useEffect(() => {
     if (resendCooldownSec <= 0) return undefined;
@@ -489,6 +528,8 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
         setPendingInvites([]);
         setIncomingInvites([]);
         setCloudState(null);
+        setCloudFiles([]);
+        setFileSyncProgress(null);
         lastSyncedLocalSigRef.current = null;
         autoCreatingPersonalRef.current = false;
       }
@@ -605,6 +646,7 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
           setMembers([]);
           setPendingInvites([]);
           setCloudState(null);
+          setCloudFiles([]);
           setFeedback({ kind: 'info', text: 'That room no longer exists and was removed from your list.' });
           return null;
         }
@@ -634,6 +676,7 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
           setMembers([]);
           setPendingInvites([]);
           setCloudState(null);
+          setCloudFiles([]);
           setFeedback({
             kind: 'err',
             text: 'You no longer have access to this room. It has been removed from your list.',
@@ -712,6 +755,16 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
         setPendingInvites([]);
       }
 
+      // Load workspace cloud files manifest (lightweight metadata only)
+      let loadedFilesCount = 0;
+      try {
+        const filesList = await listWorkspaceCloudFiles(db, workspaceId);
+        loadedFilesCount = filesList.length;
+        setCloudFiles(filesList);
+      } catch {
+        setCloudFiles([]);
+      }
+
       // Load cloud state summary
       const statePath = `workspaces/${workspaceId}/state/current`;
       try {
@@ -727,6 +780,10 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
             teamCount: Array.isArray(s.teams) ? s.teams.length : 0,
             playerCount: Array.isArray(s.players) ? s.players.length : 0,
             fixtureCount: Array.isArray(s.fixtures) ? s.fixtures.length : 0,
+            syncedFileCount:
+              typeof s.syncedFileCount === 'number' && Number.isFinite(s.syncedFileCount)
+                ? s.syncedFileCount
+                : loadedFilesCount,
             updatedAtMs: toMillis(s.updatedAt),
             payload: s,
           };
@@ -889,6 +946,7 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
         setMembers([]);
         setPendingInvites([]);
         setCloudState(null);
+        setCloudFiles([]);
       }
     } catch (err) {
       setFeedback({ kind: 'err', text: extractFirestoreUserMessage(err) });
@@ -926,9 +984,17 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
   }, [activeWorkspaceId, authReady, isBroadcastOnlyWindow, isEmailVerified, updatePresenceTimestamp, user]);
 
   const applyCloudPayloadToLocal = useCallback(
-    async (payload: Record<string, unknown>, silent = false): Promise<boolean> => {
+    async (
+      payload: Record<string, unknown>,
+      silent = false,
+      targetWorkspaceId?: string,
+    ): Promise<boolean> => {
       try {
         const localBase = exportTournamentDbJson();
+        const mergedAudio = mergeCloudAudioConfigWithLocal(
+          payload.audioConfig as Record<string, unknown> | undefined,
+          localBase.audioConfig,
+        );
         const merged: StageXDatabaseSnapshot = {
           ...localBase,
           version: typeof payload.schemaVersion === 'number' ? payload.schemaVersion : localBase.version,
@@ -966,19 +1032,69 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
             (payload.sceneSettings as StageXDatabaseSnapshot['sceneSettings']) || localBase.sceneSettings,
           fixturesScene:
             (payload.fixturesScene as StageXDatabaseSnapshot['fixturesScene']) || localBase.fixturesScene,
+          audioConfig: mergedAudio,
         };
 
-        await importTournamentDbJson(JSON.stringify(merged));
-        lastSyncedLocalSigRef.current = computeLocalSnapshotSignature(merged);
+        const wsId =
+          targetWorkspaceId ||
+          (typeof payload.workspaceId === 'string' ? payload.workspaceId : activeWorkspaceId);
+
+        let downloadedCount = 0;
+        let cachedCount = 0;
+        let failedCount = 0;
+        let downloadedHashes: Record<string, string> = {};
+
+        if (db && wsId) {
+          const referencedPaths = collectSnapshotUploadUrlsForCloud(merged);
+          const latestFiles = await listWorkspaceCloudFiles(db, wsId).catch(() => cloudFilesRef.current);
+          if (latestFiles.length > 0) {
+            setCloudFiles(latestFiles);
+            const downloadReport = await downloadMissingWorkspaceFilesForLocal(db, {
+              workspaceId: wsId,
+              referencedPaths: referencedPaths.length > 0 ? referencedPaths : undefined,
+              cloudFiles: latestFiles,
+              localOrigin: socketUrl,
+              onProgress: (p) => setFileSyncProgress(p),
+            });
+            setFileSyncProgress(null);
+            downloadedCount = downloadReport.downloaded;
+            cachedCount = downloadReport.cached;
+            failedCount = downloadReport.failed.length;
+            downloadedHashes = downloadReport.downloadedHashes;
+            if (Object.keys(downloadReport.bundledFiles).length > 0) {
+              merged.bundledFiles = downloadReport.bundledFiles;
+            }
+          }
+        }
+
+        const importResult = await importTournamentDbJson(JSON.stringify(merged));
+        if (Object.keys(downloadedHashes).length > 0) {
+          rememberLocalFileHashes(downloadedHashes);
+        }
+        const { bundledFiles: _strippedBundles, ...cleanMerged } = merged;
+        void _strippedBundles;
+        lastSyncedLocalSigRef.current = computeLocalSnapshotSignature(cleanMerged);
         setLastSyncedAtMs(Date.now());
         if (!silent) {
+          const filesParts: string[] = [];
+          if (downloadedCount > 0) {
+            const restored = importResult.restoredFilesCount || downloadedCount;
+            filesParts.push(`${restored} file${restored === 1 ? '' : 's'} downloaded`);
+          } else if (cachedCount > 0) {
+            filesParts.push(`${cachedCount} file${cachedCount === 1 ? '' : 's'} already up to date`);
+          }
+          if (failedCount > 0) {
+            filesParts.push(`${failedCount} failed`);
+          }
+          const filesSuffix = filesParts.length > 0 ? ` · ${filesParts.join(', ')}` : '';
           setFeedback({
             kind: 'ok',
-            text: `Pulled cloud state (${merged.teams.length} teams · ${merged.players.length} players · ${merged.fixtures.length} fixtures).`,
+            text: `Pulled cloud state (${merged.teams.length} teams · ${merged.players.length} players · ${merged.fixtures.length} fixtures${filesSuffix}).`,
           });
         }
         return true;
       } catch (err) {
+        setFileSyncProgress(null);
         setFeedback({
           kind: 'err',
           text: err instanceof Error ? err.message : 'Failed to apply cloud state locally.',
@@ -986,7 +1102,7 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
         return false;
       }
     },
-    [exportTournamentDbJson, importTournamentDbJson],
+    [activeWorkspaceId, exportTournamentDbJson, importTournamentDbJson, socketUrl],
   );
 
   // Optional live auto-sync listener (gated on verified auth, active room, and toggle)
@@ -1022,6 +1138,10 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
           teamCount: Array.isArray(s.teams) ? s.teams.length : 0,
           playerCount: Array.isArray(s.players) ? s.players.length : 0,
           fixtureCount: Array.isArray(s.fixtures) ? s.fixtures.length : 0,
+          syncedFileCount:
+            typeof s.syncedFileCount === 'number' && Number.isFinite(s.syncedFileCount)
+              ? s.syncedFileCount
+              : cloudFilesRef.current.length,
           updatedAtMs,
           payload: s,
         };
@@ -1199,6 +1319,39 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
     );
     return unsubscribe;
   }, [activeWorkspace?.ownerId, activeWorkspaceId, authReady, isBroadcastOnlyWindow, isEmailVerified, user]);
+
+  // Real-time workspace cloud files manifest listener (metadata only, never chunks)
+  useEffect(() => {
+    if (
+      isBroadcastOnlyWindow ||
+      !db ||
+      !authReady ||
+      !user ||
+      !isEmailVerified ||
+      !activeWorkspaceId ||
+      activeWorkspace?.workspaceId !== activeWorkspaceId
+    ) {
+      return undefined;
+    }
+    const filesPath = `workspaces/${activeWorkspaceId}/files`;
+    const unsubscribe = onSnapshot(
+      query(collection(db, 'workspaces', activeWorkspaceId, 'files'), limit(MAX_WORKSPACE_FILES_LIST)),
+      (snap) => {
+        const list = snap.docs
+          .map((docSnap) => mapWorkspaceFileDoc(activeWorkspaceId, docSnap.id, docSnap.data()))
+          .sort((a, b) => (b.updatedAtMs || 0) - (a.updatedAtMs || 0) || a.fileName.localeCompare(b.fileName));
+        setCloudFiles(list);
+      },
+      (err) => {
+        try {
+          handleFirestoreError(err, OperationType.LIST, filesPath);
+        } catch {
+          // logged
+        }
+      },
+    );
+    return unsubscribe;
+  }, [activeWorkspace?.workspaceId, activeWorkspaceId, authReady, isBroadcastOnlyWindow, isEmailVerified, user]);
 
   const activeRole = useMemo<WorkspaceRole | null>(() => {
     if (!user || !activeWorkspace) return null;
@@ -1484,20 +1637,11 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
       return false;
     }
 
-    const snapshot = exportTournamentDbJson();
-    const payload = buildSafeCloudPayload(snapshot, activeWorkspace.workspaceId, currentUser);
-    const bytes = estimateByteSize(payload);
-    if (bytes > MAX_DOC_BYTES) {
-      setFeedback({
-        kind: 'err',
-        text: `Snapshot is too large for cloud sync (${Math.round(bytes / 1024)} KB). Remove oversized inline data before syncing.`,
-      });
-      return false;
-    }
-
+    const rawSnapshot = exportTournamentDbJson();
     const statePath = `workspaces/${activeWorkspace.workspaceId}/state/current`;
     setIsBusy(true);
     setFeedback(null);
+    setFileSyncProgress(null);
     try {
       const ref = doc(db, 'workspaces', activeWorkspace.workspaceId, 'state', 'current');
       const existingSnap = await getDoc(ref);
@@ -1517,6 +1661,38 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
           });
           return false;
         }
+      }
+
+      // Extract any inline data:image / data:audio payloads into canonical /uploads/... paths
+      const { snapshot, inlineFiles } = await extractAndRewriteInlineDataUrls(rawSnapshot);
+      const payload = buildSafeCloudPayload(snapshot, activeWorkspace.workspaceId, currentUser);
+
+      // Sync referenced uploaded images, audio tracks, fonts & small media to workspace cloud files
+      const fileUploadSummary = await syncLocalFilesToWorkspaceCloud(db, {
+        workspaceId: activeWorkspace.workspaceId,
+        snapshot,
+        inlineFiles,
+        uploadedByUid: currentUser.uid,
+        uploadedByName: safeDisplayName(currentUser),
+        localOrigin: socketUrl,
+        existingCloudFiles: cloudFiles,
+        onProgress: (p) => setFileSyncProgress(p),
+      });
+      setFileSyncProgress(null);
+      setCloudFiles(fileUploadSummary.syncedFiles);
+
+      payload.syncedFileCount = Math.min(500, fileUploadSummary.syncedFiles.length);
+
+      const bytes = estimateByteSize(payload);
+      if (bytes > MAX_DOC_BYTES) {
+        setFeedback({
+          kind: 'err',
+          text: `Snapshot is too large for cloud sync (${Math.round(bytes / 1024)} KB). Remove oversized inline data before syncing.`,
+        });
+        return false;
+      }
+
+      if (existingSnap.exists()) {
         await updateDoc(ref, {
           ...payload,
           updatedAt: serverTimestamp(),
@@ -1532,7 +1708,7 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
       void updatePresenceTimestamp(activeWorkspace.workspaceId, currentUser.uid, true);
       const nowMs = Date.now();
       lastAppliedStateMsRef.current = nowMs;
-      lastSyncedLocalSigRef.current = computeLocalSnapshotSignature(snapshot);
+      lastSyncedLocalSigRef.current = computeLocalSnapshotSignature(rawSnapshot);
       setLastSyncedAtMs(nowMs);
       setCloudState({
         workspaceId: activeWorkspace.workspaceId,
@@ -1543,12 +1719,25 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
         teamCount: Array.isArray(payload.teams) ? payload.teams.length : 0,
         playerCount: Array.isArray(payload.players) ? payload.players.length : 0,
         fixtureCount: Array.isArray(payload.fixtures) ? payload.fixtures.length : 0,
+        syncedFileCount: fileUploadSummary.syncedFiles.length,
         updatedAtMs: nowMs,
         payload,
       });
+
+      const fileNotes: string[] = [];
+      if (fileUploadSummary.uploaded > 0) {
+        fileNotes.push(`${fileUploadSummary.uploaded} file${fileUploadSummary.uploaded === 1 ? '' : 's'} uploaded`);
+      }
+      if (fileUploadSummary.unchanged > 0) {
+        fileNotes.push(`${fileUploadSummary.unchanged} unchanged`);
+      }
+      if (fileUploadSummary.skippedTooLarge.length > 0) {
+        fileNotes.push(`${fileUploadSummary.skippedTooLarge.length} skipped (>15 MB limit)`);
+      }
+      const fileSummaryText = fileNotes.length > 0 ? ` · ${fileNotes.join(', ')}` : '';
       setFeedback({
         kind: 'ok',
-        text: `Saved local setup to "${activeWorkspace.name}" (${Array.isArray(payload.teams) ? payload.teams.length : 0} teams · ${Array.isArray(payload.players) ? payload.players.length : 0} players).`,
+        text: `Saved local setup to "${activeWorkspace.name}" (${Array.isArray(payload.teams) ? payload.teams.length : 0} teams · ${Array.isArray(payload.players) ? payload.players.length : 0} players${fileSummaryText}).`,
       });
       return true;
     } catch (err) {
@@ -1560,9 +1749,10 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
       }
       return false;
     } finally {
+      setFileSyncProgress(null);
       setIsBusy(false);
     }
-  }, [activeRole, activeWorkspace, exportTournamentDbJson, updatePresenceTimestamp]);
+  }, [activeRole, activeWorkspace, cloudFiles, exportTournamentDbJson, socketUrl, updatePresenceTimestamp]);
 
   const pullCloudStateToLocal = useCallback(
     async (silent = false): Promise<boolean> => {
@@ -1589,12 +1779,16 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
           teamCount: Array.isArray(s.teams) ? s.teams.length : 0,
           playerCount: Array.isArray(s.players) ? s.players.length : 0,
           fixtureCount: Array.isArray(s.fixtures) ? s.fixtures.length : 0,
+          syncedFileCount:
+            typeof s.syncedFileCount === 'number' && Number.isFinite(s.syncedFileCount)
+              ? s.syncedFileCount
+              : cloudFiles.length,
           updatedAtMs,
           payload: s,
         });
         lastAppliedStateMsRef.current = updatedAtMs || Date.now();
         void updatePresenceTimestamp(activeWorkspace.workspaceId, currentUser.uid, true);
-        return await applyCloudPayloadToLocal(s, silent);
+        return await applyCloudPayloadToLocal(s, silent, activeWorkspace.workspaceId);
       } catch (err) {
         setFeedback({ kind: 'err', text: extractFirestoreUserMessage(err) });
         try {
@@ -1604,10 +1798,220 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
         }
         return false;
       } finally {
+        setFileSyncProgress(null);
         setIsBusy(false);
       }
     },
-    [activeWorkspace, applyCloudPayloadToLocal, updatePresenceTimestamp],
+    [activeWorkspace, applyCloudPayloadToLocal, cloudFiles.length, updatePresenceTimestamp],
+  );
+
+  const syncWorkspaceFilesOnly = useCallback(
+    async (forceAll = false): Promise<boolean> => {
+      if (!auth || !db || !activeWorkspace) return false;
+      const currentUser = auth.currentUser;
+      if (!currentUser || !currentUser.emailVerified) return false;
+      setIsBusy(true);
+      setFeedback(null);
+      try {
+        const latestFiles = await listWorkspaceCloudFiles(db, activeWorkspace.workspaceId);
+        setCloudFiles(latestFiles);
+        if (latestFiles.length === 0) {
+          setFeedback({ kind: 'info', text: 'No cloud files are stored in this room yet.' });
+          return true;
+        }
+        const report = await downloadMissingWorkspaceFilesForLocal(db, {
+          workspaceId: activeWorkspace.workspaceId,
+          cloudFiles: latestFiles,
+          localOrigin: socketUrl,
+          forceAll,
+          onProgress: (p) => setFileSyncProgress(p),
+        });
+        setFileSyncProgress(null);
+
+        const bundleCount = Object.keys(report.bundledFiles).length;
+        if (bundleCount > 0) {
+          const localSnap = exportTournamentDbJson();
+          await importTournamentDbJson(
+            JSON.stringify({
+              ...localSnap,
+              bundledFiles: report.bundledFiles,
+            }),
+          );
+          rememberLocalFileHashes(report.downloadedHashes);
+          setFeedback({
+            kind: 'ok',
+            text: `Synced ${bundleCount} cloud file${bundleCount === 1 ? '' : 's'} to local uploads folder${report.cached > 0 ? ` (${report.cached} already up to date)` : ''}.`,
+          });
+        } else if (report.failed.length > 0) {
+          setFeedback({
+            kind: 'err',
+            text: `Failed to download ${report.failed.length} file${report.failed.length === 1 ? '' : 's'}.`,
+          });
+          return false;
+        } else {
+          setFeedback({
+            kind: 'ok',
+            text: `All ${report.cached} workspace cloud file${report.cached === 1 ? '' : 's'} are already up to date locally.`,
+          });
+        }
+        return true;
+      } catch (err) {
+        setFeedback({ kind: 'err', text: extractFirestoreUserMessage(err) });
+        return false;
+      } finally {
+        setFileSyncProgress(null);
+        setIsBusy(false);
+      }
+    },
+    [activeWorkspace, exportTournamentDbJson, importTournamentDbJson, socketUrl],
+  );
+
+  const uploadExtraFilesToCloud = useCallback(
+    async (filesInput: FileList | File[]): Promise<boolean> => {
+      if (!auth || !db || !activeWorkspace) return false;
+      const currentUser = auth.currentUser;
+      if (!currentUser || !currentUser.emailVerified) return false;
+      if (activeRole === 'viewer') {
+        setFeedback({ kind: 'err', text: 'Viewers cannot upload files to this room.' });
+        return false;
+      }
+      const list = Array.from(filesInput);
+      if (list.length === 0) return false;
+
+      setIsBusy(true);
+      setFeedback(null);
+      let uploadedCount = 0;
+      const skippedErrors: string[] = [];
+      try {
+        const existingMap = new Map(cloudFiles.map((f) => [f.uploadPath, f]));
+        const nextFilesMap = new Map(cloudFiles.map((f) => [f.fileId, f]));
+
+        for (let i = 0; i < list.length; i += 1) {
+          const file = list[i];
+          setFileSyncProgress({
+            phase: 'uploading',
+            current: i + 1,
+            total: list.length,
+            fileName: file.name,
+          });
+          if (file.size <= 0 || file.size > MAX_CLOUD_FILE_BYTES) {
+            skippedErrors.push(`${file.name} (>15 MB)`);
+            continue;
+          }
+
+          let uploadPath: string | null = null;
+          try {
+            const uploadedUrl = await uploadAssetToServer(file, {
+              fileNameHint: file.name,
+              baseUrl: socketUrl,
+              convertSvgToPng: false,
+            });
+            uploadPath = normalizeCloudUploadPath(uploadedUrl);
+          } catch {
+            // Build canonical safe upload path if local server upload is unavailable
+            const safeName = file.name
+              .trim()
+              .replace(/[^a-zA-Z0-9._-]+/g, '-')
+              .replace(/^-+|-+$/g, '')
+              .slice(0, 120);
+            const mime = (file.type || '').toLowerCase();
+            const subdir = mime.startsWith('audio/')
+              ? 'audio'
+              : mime.startsWith('video/')
+              ? 'video'
+              : 'images';
+            uploadPath = normalizeCloudUploadPath(`/uploads/${subdir}/${safeName}`);
+          }
+
+          if (!uploadPath) {
+            skippedErrors.push(`${file.name} (unsupported format)`);
+            continue;
+          }
+
+          const buf = await file.arrayBuffer();
+          const bytes = new Uint8Array(buf);
+          const sha256 = await computeSha256Hex(bytes);
+          const mimeType = file.type || inferMimeTypeFromPath(uploadPath);
+          const existing = existingMap.get(uploadPath);
+
+          const saved = await uploadWorkspaceFileToFirestore(db, {
+            workspaceId: activeWorkspace.workspaceId,
+            uploadPath,
+            mimeType,
+            bytes,
+            sha256,
+            uploadedByUid: currentUser.uid,
+            uploadedByName: safeDisplayName(currentUser),
+            existingFile: existing,
+          });
+          nextFilesMap.set(saved.fileId, saved);
+          rememberLocalFileHashes({ [saved.uploadPath]: saved.sha256 });
+          uploadedCount += 1;
+        }
+
+        const updatedList = Array.from(nextFilesMap.values()).sort(
+          (a, b) => (b.updatedAtMs || 0) - (a.updatedAtMs || 0) || a.fileName.localeCompare(b.fileName),
+        );
+        setCloudFiles(updatedList);
+
+        if (uploadedCount > 0) {
+          setFeedback({
+            kind: 'ok',
+            text: `Uploaded ${uploadedCount} file${uploadedCount === 1 ? '' : 's'} to "${activeWorkspace.name}"${skippedErrors.length > 0 ? ` · Skipped: ${skippedErrors.join(', ')}` : ''}.`,
+          });
+          return true;
+        }
+        setFeedback({
+          kind: 'err',
+          text: skippedErrors.length > 0 ? `Could not upload: ${skippedErrors.join(', ')}` : 'No files were uploaded.',
+        });
+        return false;
+      } catch (err) {
+        setFeedback({ kind: 'err', text: extractFirestoreUserMessage(err) });
+        return false;
+      } finally {
+        setFileSyncProgress(null);
+        setIsBusy(false);
+      }
+    },
+    [activeRole, activeWorkspace, cloudFiles, socketUrl],
+  );
+
+  const deleteCloudFile = useCallback(
+    async (fileId: string): Promise<boolean> => {
+      if (!auth || !db || !activeWorkspace) return false;
+      const currentUser = auth.currentUser;
+      if (!currentUser || !currentUser.emailVerified) return false;
+      if (activeRole === 'viewer') {
+        setFeedback({ kind: 'err', text: 'Viewers cannot delete workspace files.' });
+        return false;
+      }
+      const target = cloudFiles.find((f) => f.fileId === fileId);
+      setIsBusy(true);
+      setFeedback(null);
+      setFileSyncProgress({
+        phase: 'deleting',
+        current: 1,
+        total: 1,
+        fileName: target?.fileName || getBaseFileName(fileId),
+      });
+      try {
+        await deleteWorkspaceFileFromFirestore(db, activeWorkspace.workspaceId, fileId);
+        setCloudFiles((prev) => prev.filter((f) => f.fileId !== fileId));
+        setFeedback({
+          kind: 'ok',
+          text: `Removed "${target?.fileName || 'file'}" from cloud workspace files.`,
+        });
+        return true;
+      } catch (err) {
+        setFeedback({ kind: 'err', text: extractFirestoreUserMessage(err) });
+        return false;
+      } finally {
+        setFileSyncProgress(null);
+        setIsBusy(false);
+      }
+    },
+    [activeRole, activeWorkspace, cloudFiles],
   );
 
   const selectWorkspace = useCallback(
@@ -1634,6 +2038,7 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
         setMembers([]);
         setPendingInvites([]);
         setCloudState(null);
+        setCloudFiles([]);
         lastSyncedLocalSigRef.current = null;
         return;
       }
@@ -2355,6 +2760,12 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
       setIsBusy(true);
       setFeedback(null);
       try {
+        // Delete cloud-synced files & chunks before removing workspace doc (so ownership checks pass)
+        const filesToDelete = await listWorkspaceCloudFiles(db, workspaceId).catch(() => cloudFiles);
+        for (const f of filesToDelete) {
+          await deleteWorkspaceFileFromFirestore(db, workspaceId, f.fileId).catch(() => undefined);
+        }
+
         const batch = writeBatch(db);
         if (activeWorkspace.inviteCode) {
           batch.delete(doc(db, 'workspaceInvites', activeWorkspace.inviteCode));
@@ -2437,6 +2848,8 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
       pendingInvites,
       incomingInvites,
       cloudState,
+      cloudFiles,
+      fileSyncProgress,
       autoSyncEnabled,
       setAutoSyncEnabled,
       lastSyncedAtMs,
@@ -2472,6 +2885,9 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
       resolvePushConflict,
       pushLocalStateToCloud,
       pullCloudStateToLocal,
+      syncWorkspaceFilesOnly,
+      uploadExtraFilesToCloud,
+      deleteCloudFile,
     }),
     [
       acceptIncomingInvite,
@@ -2484,11 +2900,14 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
       cancelPendingInvite,
       changeAccountPassword,
       clearFeedback,
+      cloudFiles,
       cloudState,
       createWorkspace,
       declineIncomingInvite,
+      deleteCloudFile,
       deleteWorkspace,
       feedback,
+      fileSyncProgress,
       hasPasswordProvider,
       hasUnsavedLocalChanges,
       incomingInvites,
@@ -2518,11 +2937,13 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
       signInWithGoogle,
       signOutWorkspace,
       signUpWithEmail,
+      syncWorkspaceFilesOnly,
       transferOwnership,
       updateAccountDisplayName,
       updateMemberRole,
       updatePendingInviteRole,
       updateWorkspaceMeta,
+      uploadExtraFilesToCloud,
       user,
       workspaces,
     ],

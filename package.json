@@ -38,6 +38,7 @@
     "youtubei.js": "^18.3.0"
   },
   "devDependencies": {
+    "@firebase/eslint-plugin-security-rules": "^0.0.2",
     "@supabase/supabase-js": "^2.119.2",
     "@tailwindcss/vite": "^4.3.3",
     "@types/cors": "^2.8.19",
@@ -52,6 +53,7 @@
     "electron": "^45.8.2",
     "electron-builder": "^26.18.0",
     "esbuild": "^0.28.0",
+    "eslint": "^10.17.0",
     "firebase": "^13.5.1",
     "lucide-react": "^0.546.0",
     "pdfkit": "^0.21.0",

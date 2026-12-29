@@ -228,7 +228,7 @@ export const OverlayObsCompanionPanel: React.FC = () => {
             backgroundColor: panelBgColor,
             borderColor,
           }}
-          className={`font-calps pointer-events-auto flex flex-col gap-[5px] overflow-hidden rounded-[5px] border px-[8px] py-[6px] transition-colors duration-150 ${
+          className={`font-calps pointer-events-auto flex flex-col gap-[5px] overflow-hidden rounded-none border px-[8px] py-[6px] transition-colors duration-150 ${
             overlayInteractive
               ? 'shadow-[0_0_0_1px_rgba(56,189,248,0.4),0_8px_22px_rgba(0,0,0,0.55)]'
               : 'shadow-[0_6px_18px_rgba(0,0,0,0.48)]'

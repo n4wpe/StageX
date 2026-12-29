@@ -3,19 +3,24 @@ import { User } from 'lucide-react';
 import { useStageX } from '../../context/StageXContext';
 import type { NormalizedPlayer } from '../../utils/gsiDataHandler';
 import { computeFlashOpacity } from '../../utils/stagexLogic';
-import { getFlagCdnUrl } from '../../utils/flagsApiCountries';
 import {
   resolvePlayerUtilityLoadout,
+  resolvePlayerZeusState,
   resolveSidebarGrenadeActiveState,
 } from '../../utils/sidebarWeapons';
 import { resolveVpkIconFilename } from '../../utils/vpkIcons';
-import { PlayerFlag } from '../shared/PlayerFlag';
 import { PlayerAvatar, TeamLogoAccentPlaceholder } from '../shared/PlayerAvatar';
 import { SquareWarpText } from '../shared/SquareWarpText';
 import { UploadedWeaponIcon } from '../shared/UploadedWeaponIcon';
-import { getLogoColorFilter, resolveTeamLogoBgColor } from '../../utils/logoColorMode';
 import {
-  deriveSideGradientMiddleColor,
+  AssistsHandshakeIcon,
+  DeathsEliminationIcon,
+  HudSvgMaskIcon,
+  KillsReticleIcon,
+  resolveKdaIconColor,
+} from '../shared/KdaBroadcastIcons';
+import { getLogoColorFilter } from '../../utils/logoColorMode';
+import {
   hexWithOpacityPct,
   resolveHudTheme,
   resolveThemedSideVerticalGradient,
@@ -37,17 +42,40 @@ import {
   type AvatarFramingAnalysis,
 } from '../../utils/avatarFraming';
 
-// TODO: Insert Mockplus SVG/CSS layout here - Compact Centered 330px Focused Player Card (11px bottom margin, CT-middle -> T-middle gradient-stroked Avatar Placeholder with bottom-right 20px Ammo + Utility icons, 330x43 CT/T HP-Name-Flag Row with 30px White Text, 26x16 Flag, Red HP-Loss Ghost & Black Behind Layer)
+// Figma layout spec: /public/Slide 16_9 - 1.svg (1920x1080 canvas)
+// Outer bounds: x=604..1315 (w=711), y=812..978 (h=166, bottom=102)
+//   #avatar:     rx=0,   ry=0,  w=179, h=166 (no border, sharp 0px corners, rgba(0,0,0,0.8) bg for uploaded avatars)
+//   #mainbar_bg: rx=179, ry=46, w=532, h=120 (sharp 0px corners)
+//     #LOGOHEADER:           mx=0,   my=20, w=60,  h=60
+//     #IGN:                  mx=69,  my≈8,  font=ESL Legend 34px bold
+//     #fullname:             mx=69,  my≈38, font=Calps Sans 20px regular
+//     #Killcrosshairring:    mx=65,  my=60, w=20,  h=20
+//     #KILL:                 mx≈88,  my≈60, font=ESL Legend 26px
+//     #Assisthandshake:      mx=123, my=60, w=30,  h=20
+//     #ASSIST:               mx≈156, my≈60, font=ESL Legend 26px
+//     #Deathskull/X:         mx=191, my=60, w=20,  h=20
+//     #DEATH:                mx≈214, my≈60, font=ESL Legend 26px
+//     #adr:                  mx=268, my≈60, font=Calps Sans 22px
+//     #ADRNUM:               mx≈302, my≈60, font=ESL Legend 26px
+//     #HP:                   mx≈8,   bottom=9, font=ESL Legend 30px
+//     #health.svg:           mx=45,  my=92, w=17,  h=17
+//     #healthbar:            mx=67,  my=89, w=246, h=22
+//     #equipmentrowboundary: mx=369, my=30, minW=73, h=20
+//     #utilityrowboundary:   mx=369, my=59, w=163, h=22
+//     #reservebullet:        mx=369, my=94, w=16,  h=15
+//     #remaininggunbullet:   mx≈391, bottom=9, font=ESL Legend 30px
+//     #reservegunbullet:     mx=416, bottom=11, font=ESL Legend 16px
 
-export const FOCUSED_CARD_WIDTH_PX = 330;
-export const FOCUSED_NAMEPLATE_HEIGHT_PX = 43;
-export const FOCUSED_AVATAR_HEIGHT_PX = 185;
-export const FOCUSED_AVATAR_BORDER_PX = 5;
-export const FOCUSED_CARD_BOTTOM_MARGIN_PX = 11;
+export const FOCUSED_CARD_WIDTH_PX = 711;
+export const FOCUSED_AVATAR_WIDTH_PX = 179;
+export const FOCUSED_AVATAR_HEIGHT_PX = 166;
+export const FOCUSED_AVATAR_BORDER_PX = 0;
+export const FOCUSED_NAMEPLATE_WIDTH_PX = 532;
+export const FOCUSED_NAMEPLATE_HEIGHT_PX = 120;
+export const FOCUSED_CARD_BOTTOM_MARGIN_PX = 102;
 
-const FOCUSED_AVATAR_INNER_WIDTH_PX = FOCUSED_CARD_WIDTH_PX - FOCUSED_AVATAR_BORDER_PX * 2;
-const FOCUSED_AVATAR_INNER_HEIGHT_PX = FOCUSED_AVATAR_HEIGHT_PX - FOCUSED_AVATAR_BORDER_PX * 2;
-
+const FOCUSED_UPLOADED_AVATAR_BG = 'rgba(0, 0, 0, 0.8)';
+const FOCUSED_NAME_MAX_WIDTH_PX = 290;
 const HP_GHOST_HOLD_MS = 1000;
 const HP_GHOST_TRANSITION = `transform 320ms ${HUD_CUBIC_OUT} ${HP_GHOST_HOLD_MS}ms`;
 
@@ -55,8 +83,36 @@ const ZERO_METRIC_TRIM_STYLE: React.CSSProperties = {
   lineHeight: 1,
   padding: 0,
   margin: 0,
-  textBoxTrim: 'trim-both',
-  textBoxEdge: 'cap alphabetic',
+  textBoxTrim: 'none',
+};
+
+/**
+ * Exact ESL Legend optical cap-height crop matching src/index.css (.optical-legend).
+ * Avoids Chromium's no-op text-box-trim on inline-flex boxes so 30px -> ~22.2px (flush
+ * with the 22px healthbar) and 26px -> ~19.2px (flush with the 20px K/A/D icons).
+ */
+function legendGlyphStyle(fontSizePx: number): React.CSSProperties {
+  return {
+    display: 'block',
+    fontSize: `${fontSizePx}px`,
+    lineHeight: 1,
+    padding: 0,
+    margin: 0,
+    marginTop: '-0.14em',
+    marginBottom: '-0.12em',
+    textBoxTrim: 'none',
+    fontVariantNumeric: 'tabular-nums',
+  };
+}
+
+const CALPS_OPTICAL_STYLE: React.CSSProperties = {
+  display: 'block',
+  lineHeight: 1,
+  padding: 0,
+  margin: 0,
+  marginTop: '-0.1em',
+  marginBottom: '-0.12em',
+  textBoxTrim: 'none',
 };
 
 const NO_AMMO_KEYS = new Set([
@@ -155,9 +211,9 @@ export function FocusedPlayerCard({
   const hudTheme = useMemo(() => resolveHudTheme(branding), [branding]);
 
   const [avatarFailed, setAvatarFailed] = useState(false);
+  const [teamLogoFailed, setTeamLogoFailed] = useState(false);
   const [avatarAnalysis, setAvatarAnalysis] = useState<AvatarFramingAnalysis | null>(null);
   const avatarImgRef = useRef<HTMLImageElement | null>(null);
-  const [failedFlagUrl, setFailedFlagUrl] = useState<string | null>(null);
   const [isVdoCamActive, setIsVdoCamActive] = useState(false);
 
   const currentFlashed = displayPlayer && displayPlayer.isAlive ? displayPlayer.flashed ?? 0 : 0;
@@ -197,56 +253,61 @@ export function FocusedPlayerCard({
     }
   }, [displayPlayer?.avatarUrl]);
 
-  const ctMiddleColor = useMemo(
-    () => deriveSideGradientMiddleColor(hudTheme.ctTopColor, hudTheme.ctBottomColor),
-    [hudTheme.ctTopColor, hudTheme.ctBottomColor],
-  );
-  const tMiddleColor = useMemo(
-    () => deriveSideGradientMiddleColor(hudTheme.tTopColor, hudTheme.tBottomColor),
-    [hudTheme.tTopColor, hudTheme.tBottomColor],
-  );
+  const focusedTeamMeta = displayPlayer
+    ? displayPlayer.teamSide === normalizedHud.teamA.side
+      ? normalizedHud.teamA.meta
+      : normalizedHud.teamB.meta
+    : null;
+
+  useEffect(() => {
+    setTeamLogoFailed(false);
+  }, [focusedTeamMeta?.logoUrl]);
 
   if (!displayPlayer) {
     return (
       <HudComponentAnchor anchor="bottom-center" zIndex={30}>
-      <div
-        style={{ bottom: `${FOCUSED_CARD_BOTTOM_MARGIN_PX}px`, display: 'none' }}
-        className="pointer-events-none absolute left-1/2 z-30 flex w-[330px] -translate-x-1/2 flex-col items-center"
-      >
-        <div className="relative w-[330px]">
-          <VdoNinjaCamFrame
-            players={normalizedHud.players1To10}
-            focusedPlayer={null}
-            isCardVisible={false}
-            embedded={embedded}
-            suppressCamFrame={suppressVdoCamFrame}
-            onCamActiveChange={setIsVdoCamActive}
-          />
+        <div
+          style={{
+            bottom: `${FOCUSED_CARD_BOTTOM_MARGIN_PX}px`,
+            width: `${FOCUSED_CARD_WIDTH_PX}px`,
+            height: `${FOCUSED_AVATAR_HEIGHT_PX}px`,
+            display: 'none',
+          }}
+          className="pointer-events-none absolute left-1/2 z-30 -translate-x-1/2"
+        >
+          <div
+            style={{
+              width: `${FOCUSED_AVATAR_WIDTH_PX}px`,
+              height: `${FOCUSED_AVATAR_HEIGHT_PX}px`,
+            }}
+            className="relative"
+          >
+            <VdoNinjaCamFrame
+              players={normalizedHud.players1To10}
+              focusedPlayer={null}
+              isCardVisible={false}
+              embedded={embedded}
+              suppressCamFrame={suppressVdoCamFrame}
+              onCamActiveChange={setIsVdoCamActive}
+            />
+          </div>
         </div>
-      </div>
       </HudComponentAnchor>
     );
   }
 
+  const isCt = displayPlayer.teamSide === 'CT';
+  const statAccentColor = resolveKdaIconColor(isCt);
   const sideGradient = resolveThemedSideVerticalGradient(displayPlayer.teamSide, hudTheme);
-  const focusedAvatarAccentColor =
-    displayPlayer.teamSide === 'CT' ? hudTheme.ctTopColor : hudTheme.tTopColor;
-  const focusedTeamMeta =
-    displayPlayer.teamSide === normalizedHud.teamA.side
-      ? normalizedHud.teamA.meta
-      : normalizedHud.teamB.meta;
-  const focusedTeamAccentBg = resolveTeamLogoBgColor(
-    focusedTeamMeta,
-    focusedAvatarAccentColor,
-  );
+  const focusedAvatarAccentColor = isCt ? hudTheme.ctTopColor : hudTheme.tTopColor;
   const focusedTeamLogoFilter = getLogoColorFilter(
     focusedTeamMeta?.logoColorMode ?? overlayFlags.mapsPanelLogoMode,
   );
   const focusedPlaceholderFallback = overlayFlags.focusedPlaceholderFallback ?? 'SILHOUETTE';
   const focusedAvatarImgStyle = computeFocusedAvatarImgStyle(
     avatarAnalysis,
-    FOCUSED_AVATAR_INNER_WIDTH_PX,
-    FOCUSED_AVATAR_INNER_HEIGHT_PX,
+    FOCUSED_AVATAR_WIDTH_PX,
+    FOCUSED_AVATAR_HEIGHT_PX,
     displayPlayer.avatarFraming,
   );
   const flashOpacity = computeFlashOpacity(currentFlashed);
@@ -256,6 +317,12 @@ export function FocusedPlayerCard({
     !NO_AMMO_KEYS.has(cleanWeapon) &&
     !cleanWeapon.includes('knife') &&
     !cleanWeapon.includes('grenade');
+
+  const zeusState = resolvePlayerZeusState(displayPlayer.weapons, displayPlayer.activeWeapon);
+  const hasObjectiveIcon = isCt ? displayPlayer.hasDefuseKit : displayPlayer.hasBomb;
+  const isObjectiveActive = isCt ? false : cleanWeapon === 'c4' || cleanWeapon === 'planted_c4';
+  const hasArmorIcon = displayPlayer.isAlive && displayPlayer.armor > 0;
+  const hasAnyEquipment = hasArmorIcon || hasObjectiveIcon || zeusState.hasZeus;
 
   const utilityLoadout = resolvePlayerUtilityLoadout(
     displayPlayer.utility,
@@ -318,25 +385,29 @@ export function FocusedPlayerCard({
     });
   }
 
-  const playerCountryRaw = displayPlayer.countryCode ?? displayPlayer.country;
-  const resolvedFlagUrl = getFlagCdnUrl(playerCountryRaw);
-  const isFlagDisplayed = Boolean(resolvedFlagUrl) && failedFlagUrl !== resolvedFlagUrl;
-
-  // Exact available width for player name inside 330px row:
-  // 330px - 20px (10px left/right padding) - 52px (HP box) - 8px (gap) - (isFlagDisplayed ? 34px (8px gap + 26px flag) : 0)
-  const nameAvailableWidthPx = isFlagDisplayed ? 216 : 250;
+  const deathIconSrc =
+    overlayFlags.broadcastEdition === 'CHINA' ? '/x.svg' : '/icons/elimination.svg';
+  const mainBarBg = hexWithOpacityPct(
+    hudTheme.cardSurfaceColor,
+    hudTheme.focusedCardBgOpacity,
+    1,
+  );
+  const teamShortTag = focusedTeamMeta?.displayShortName || focusedTeamMeta?.shortName || '';
+  const displayedHp = displayPlayer.isAlive ? displayPlayer.hp : 0;
+  const displayedAdr = Math.round(displayPlayer.adr ?? 0);
 
   return (
     <HudComponentAnchor anchor="bottom-center" zIndex={30}>
-    <div
-      data-testid="hud-focused-player"
-      data-focused-steamid={displayPlayer.steamId64}
-      style={{ bottom: `${FOCUSED_CARD_BOTTOM_MARGIN_PX}px` }}
-      className="stagex-focused-player-wrapper pointer-events-none absolute left-1/2 z-30 flex w-[330px] -translate-x-1/2 flex-col items-center select-none"
-    >
-      {/* Persistent centered 330px wrapper */}
-      <div className="relative w-[330px]">
-        {/* Focused Player Component Choreography Wrapper (animates only on component toggle/trigger, zero flicker on player switches) */}
+      <div
+        data-testid="hud-focused-player"
+        data-focused-steamid={displayPlayer.steamId64}
+        style={{
+          bottom: `${FOCUSED_CARD_BOTTOM_MARGIN_PX}px`,
+          width: `${FOCUSED_CARD_WIDTH_PX}px`,
+        }}
+        className="stagex-focused-player-wrapper pointer-events-none absolute left-1/2 z-30 -translate-x-1/2 select-none"
+      >
+        {/* Choreography wrapper (animates on component toggle/trigger; zero flicker on player switches) */}
         <div
           data-testid="hud-focused-player-card-choreo"
           data-component-visible={String(!focusedTrigger.isConcealed)}
@@ -350,207 +421,490 @@ export function FocusedPlayerCard({
               ? '0ms'
               : `${HUD_COMPONENT_TRIGGER_DURATION_MS}ms`,
             transitionTimingFunction: HUD_COMPONENT_TRIGGER_EASE,
+            width: `${FOCUSED_CARD_WIDTH_PX}px`,
           }}
-          className="w-[330px]"
         >
-          {/* Static instant-snap Focused Player Card */}
+          {/* Outer Focus Card: exact 711x166, bottom-aligned row of #avatar (179x166) + #mainbar_bg (532x120) */}
           <div
             data-testid="focused-player-static-shell"
             data-visible={String(isCardVisible)}
             style={{
               display: isCardVisible ? 'flex' : 'none',
+              width: `${FOCUSED_CARD_WIDTH_PX}px`,
+              height: `${FOCUSED_AVATAR_HEIGHT_PX}px`,
               transition: 'none',
               animation: 'none',
             }}
-            className="relative w-[330px] flex-col items-stretch overflow-hidden rounded-[5px] shadow-none"
+            className="relative flex-row items-end overflow-hidden rounded-none shadow-none"
           >
-            {/* TOP: Avatar / VDO.Ninja Webcam Placeholder Box with 5px Inline Left->Right CT-Middle to T-Middle Gradient Border + Bottom-Left Utility Icons & Bottom-Right Ammo */}
+            {/* LEFT: #avatar (179x166, sharp 0px corners, no stroke) */}
             <div
               data-testid="focused-player-cam-box"
               data-preview-mode={String(embedded)}
               data-fallback-mode={focusedPlaceholderFallback}
               data-vdo-active={String(isVdoCamActive)}
               style={{
-                width: `${FOCUSED_CARD_WIDTH_PX}px`,
+                width: `${FOCUSED_AVATAR_WIDTH_PX}px`,
                 height: `${FOCUSED_AVATAR_HEIGHT_PX}px`,
                 background: 'transparent',
                 backgroundColor: 'transparent',
               }}
-              className="relative flex shrink-0 items-end justify-center overflow-hidden rounded-t-[5px] rounded-b-none bg-transparent shadow-none"
+              className="relative shrink-0 overflow-hidden rounded-none bg-transparent shadow-none"
             >
-              {/* 5px Inline (Inside) Left-to-Right CT Middle -> T Middle Gradient Border */}
-              <svg
-                data-testid="focused-player-avatar-stroke"
-                aria-hidden="true"
-                viewBox={`0 0 ${FOCUSED_CARD_WIDTH_PX} ${FOCUSED_AVATAR_HEIGHT_PX}`}
-                preserveAspectRatio="none"
-                className="pointer-events-none absolute inset-0 z-20 h-full w-full"
-              >
-                <defs>
-                  <linearGradient
-                    id="focused-player-avatar-stroke-gradient"
-                    x1="0%"
-                    y1="0%"
-                    x2="100%"
-                    y2="0%"
-                  >
-                    <stop offset="0%" stopColor={ctMiddleColor} />
-                    <stop offset="100%" stopColor={tMiddleColor} />
-                  </linearGradient>
-                </defs>
-                <path
-                  d={`M ${FOCUSED_AVATAR_BORDER_PX / 2} ${FOCUSED_AVATAR_HEIGHT_PX - FOCUSED_AVATAR_BORDER_PX / 2} L ${FOCUSED_AVATAR_BORDER_PX / 2} ${FOCUSED_AVATAR_BORDER_PX / 2 + 3.5} Q ${FOCUSED_AVATAR_BORDER_PX / 2} ${FOCUSED_AVATAR_BORDER_PX / 2} ${FOCUSED_AVATAR_BORDER_PX / 2 + 3.5} ${FOCUSED_AVATAR_BORDER_PX / 2} L ${FOCUSED_CARD_WIDTH_PX - FOCUSED_AVATAR_BORDER_PX / 2 - 3.5} ${FOCUSED_AVATAR_BORDER_PX / 2} Q ${FOCUSED_CARD_WIDTH_PX - FOCUSED_AVATAR_BORDER_PX / 2} ${FOCUSED_AVATAR_BORDER_PX / 2} ${FOCUSED_CARD_WIDTH_PX - FOCUSED_AVATAR_BORDER_PX / 2} ${FOCUSED_AVATAR_BORDER_PX / 2 + 3.5} L ${FOCUSED_CARD_WIDTH_PX - FOCUSED_AVATAR_BORDER_PX / 2} ${FOCUSED_AVATAR_HEIGHT_PX - FOCUSED_AVATAR_BORDER_PX / 2} Z`}
-                  fill="none"
-                  stroke="url(#focused-player-avatar-stroke-gradient)"
-                  strokeWidth={FOCUSED_AVATAR_BORDER_PX}
-                />
-              </svg>
+              <VdoNinjaCamFrame
+                players={normalizedHud.players1To10}
+                focusedPlayer={displayPlayer}
+                isCardVisible={isCardVisible && !focusedTrigger.isConcealed}
+                embedded={embedded}
+                suppressCamFrame={suppressVdoCamFrame}
+                onCamActiveChange={setIsVdoCamActive}
+              />
 
-              {/* Focused Placeholder Interior */}
-              <div
-                style={{
-                  inset: `${FOCUSED_AVATAR_BORDER_PX}px`,
-                }}
-                className="pointer-events-none absolute z-10 overflow-hidden rounded-t-[3px] rounded-b-none"
-              >
-                <VdoNinjaCamFrame
-                  players={normalizedHud.players1To10}
-                  focusedPlayer={displayPlayer}
-                  isCardVisible={isCardVisible && !focusedTrigger.isConcealed}
-                  embedded={embedded}
-                  suppressCamFrame={suppressVdoCamFrame}
-                  onCamActiveChange={setIsVdoCamActive}
-                />
-                {!isVdoCamActive && displayPlayer.avatarUrl && !avatarFailed ? (
-                  <div
-                    data-testid="focused-player-avatar-bg"
-                    style={{ backgroundColor: '#3E4C54' }}
-                    className="relative h-full w-full overflow-hidden"
-                  >
-                    <img
-                      ref={avatarImgRef}
-                      data-testid="focused-player-avatar"
-                      data-avatar-shot={avatarAnalysis?.shotType ?? 'DETECTING'}
-                      src={displayPlayer.avatarUrl}
-                      alt={displayPlayer.alias}
-                      referrerPolicy="no-referrer"
-                      onLoad={(e) => {
-                        if (displayPlayer.avatarUrl) {
-                          setAvatarAnalysis(
-                            analyzeLoadedAvatarImage(displayPlayer.avatarUrl, e.currentTarget),
-                          );
-                        }
-                      }}
-                      onError={() => setAvatarFailed(true)}
-                      style={{
-                        ...focusedAvatarImgStyle,
-                        opacity: displayPlayer.isAlive ? 1 : 0.42,
-                        filter: displayPlayer.isAlive ? 'none' : 'grayscale(1) brightness(0.75)',
-                        transition:
-                          `opacity 450ms ${HUD_CUBIC_EASE}, filter 450ms ${HUD_CUBIC_EASE}`,
-                      }}
-                      className={
-                        focusedAvatarImgStyle.position === 'absolute'
-                          ? 'block'
-                          : 'block h-full w-full'
+              {!isVdoCamActive && displayPlayer.avatarUrl && !avatarFailed ? (
+                <div
+                  data-testid="focused-player-avatar-bg"
+                  style={{ backgroundColor: FOCUSED_UPLOADED_AVATAR_BG }}
+                  className="relative h-full w-full overflow-hidden rounded-none"
+                >
+                  <img
+                    ref={avatarImgRef}
+                    data-testid="focused-player-avatar"
+                    data-avatar-shot={avatarAnalysis?.shotType ?? 'DETECTING'}
+                    src={displayPlayer.avatarUrl}
+                    alt={displayPlayer.alias}
+                    referrerPolicy="no-referrer"
+                    onLoad={(e) => {
+                      if (displayPlayer.avatarUrl) {
+                        setAvatarAnalysis(
+                          analyzeLoadedAvatarImage(displayPlayer.avatarUrl, e.currentTarget),
+                        );
                       }
-                    />
-                    <div
-                      data-testid="focused-player-avatar-accent-overlay"
-                      aria-hidden="true"
-                      style={{
-                        background: `linear-gradient(180deg, transparent 22%, ${hexWithOpacityPct(focusedAvatarAccentColor, 20)} 100%)`,
-                        opacity: displayPlayer.isAlive ? 1 : 0,
-                        transition: `opacity 450ms ${HUD_CUBIC_EASE}`,
-                      }}
-                      className="pointer-events-none absolute inset-0"
-                    />
-                  </div>
-                ) : !isVdoCamActive && focusedPlaceholderFallback === 'TEAM_LOGO' ? (
-                  <div
-                    data-testid="focused-player-fallback-box"
-                    className="relative h-full w-full overflow-hidden"
-                  >
-                    <div
-                      style={{
-                        opacity: 1,
-                        filter: displayPlayer.isAlive ? 'none' : 'grayscale(1) brightness(0.35)',
-                        transition: `filter 450ms ${HUD_CUBIC_EASE}`,
-                      }}
-                      className="h-full w-full"
-                    >
-                      <TeamLogoAccentPlaceholder
-                        testId="focused-player-fallback-team-logo"
-                        logoUrl={focusedTeamMeta?.logoUrl}
-                        accentColor={focusedTeamAccentBg}
-                        logoFilter={focusedTeamLogoFilter}
-                        teamShortName={focusedTeamMeta?.displayShortName || focusedTeamMeta?.shortName}
-                        alt={focusedTeamMeta?.name || displayPlayer.alias}
-                        className="h-full w-full"
-                        logoClassName="h-[56%] w-[56%] max-h-[104px] max-w-[170px]"
-                        tagClassName="text-[32px]"
-                      />
-                    </div>
-                  </div>
-                ) : !isVdoCamActive && focusedPlaceholderFallback === 'SILHOUETTE' ? (
-                  <div
-                    data-testid="focused-player-fallback-box"
-                    style={{
-                      backgroundColor: hexWithOpacityPct(
-                        hudTheme.cardSurfaceColor,
-                        hudTheme.focusedCardBgOpacity,
-                        1,
-                      ),
                     }}
-                    className="relative h-full w-full overflow-hidden"
+                    onError={() => setAvatarFailed(true)}
+                    style={{
+                      ...focusedAvatarImgStyle,
+                      opacity: displayPlayer.isAlive ? 1 : 0.42,
+                      filter: displayPlayer.isAlive ? 'none' : 'grayscale(1) brightness(0.75)',
+                      transition: `opacity 450ms ${HUD_CUBIC_EASE}, filter 450ms ${HUD_CUBIC_EASE}`,
+                    }}
+                    className={
+                      focusedAvatarImgStyle.position === 'absolute'
+                        ? 'block'
+                        : 'block h-full w-full'
+                    }
+                  />
+                  <div
+                    data-testid="focused-player-avatar-accent-overlay"
+                    aria-hidden="true"
+                    style={{
+                      background: `linear-gradient(180deg, transparent 22%, ${hexWithOpacityPct(focusedAvatarAccentColor, 20)} 100%)`,
+                      opacity: displayPlayer.isAlive ? 1 : 0,
+                      transition: `opacity 450ms ${HUD_CUBIC_EASE}`,
+                    }}
+                    className="pointer-events-none absolute inset-0"
+                  />
+                </div>
+              ) : !isVdoCamActive && focusedPlaceholderFallback === 'TEAM_LOGO' ? (
+                <div
+                  data-testid="focused-player-fallback-box"
+                  style={{ backgroundColor: FOCUSED_UPLOADED_AVATAR_BG }}
+                  className="relative h-full w-full overflow-hidden rounded-none"
+                >
+                  <div
+                    style={{
+                      opacity: 1,
+                      filter: displayPlayer.isAlive ? 'none' : 'grayscale(1) brightness(0.35)',
+                      transition: `filter 450ms ${HUD_CUBIC_EASE}`,
+                    }}
+                    className="h-full w-full"
                   >
-                    <div
-                      style={{
-                        opacity: displayPlayer.isAlive ? 1 : 0.42,
-                        filter: displayPlayer.isAlive ? 'none' : 'grayscale(1) brightness(0.75)',
-                        transition:
-                          `opacity 450ms ${HUD_CUBIC_EASE}, filter 450ms ${HUD_CUBIC_EASE}`,
-                      }}
+                    <TeamLogoAccentPlaceholder
+                      testId="focused-player-fallback-team-logo"
+                      logoUrl={focusedTeamMeta?.logoUrl}
+                      accentColor={focusedAvatarAccentColor}
+                      logoFilter={focusedTeamLogoFilter}
+                      teamShortName={teamShortTag}
+                      alt={focusedTeamMeta?.name || displayPlayer.alias}
                       className="h-full w-full"
-                    >
-                      <PlayerAvatar
-                        avatarUrl={null}
-                        alt={displayPlayer.alias}
-                        testId="focused-player-fallback-avatar"
-                        className="h-full w-full bg-transparent"
-                        iconClassName="h-[58%] w-[58%] text-white/25"
-                      />
-                    </div>
-                    <div
-                      data-testid="focused-player-avatar-accent-overlay"
-                      aria-hidden="true"
-                      style={{
-                        background: `linear-gradient(180deg, transparent 22%, ${hexWithOpacityPct(focusedAvatarAccentColor, 20)} 100%)`,
-                        opacity: displayPlayer.isAlive ? 1 : 0,
-                        transition: `opacity 450ms ${HUD_CUBIC_EASE}`,
-                      }}
-                      className="pointer-events-none absolute inset-0 z-10"
+                      logoClassName="h-[58%] w-[58%] max-h-[96px] max-w-[120px]"
+                      tagClassName="text-[28px]"
                     />
                   </div>
-                ) : !isVdoCamActive && embedded ? (
+                </div>
+              ) : !isVdoCamActive && focusedPlaceholderFallback === 'SILHOUETTE' ? (
+                <div
+                  data-testid="focused-player-fallback-box"
+                  style={{ backgroundColor: FOCUSED_UPLOADED_AVATAR_BG }}
+                  className="relative h-full w-full overflow-hidden rounded-none"
+                >
                   <div
-                    data-testid="focused-player-cam-placeholder-icon"
-                    aria-hidden="true"
-                    className="flex h-full w-full items-center justify-center text-white/20"
+                    style={{
+                      opacity: displayPlayer.isAlive ? 1 : 0.42,
+                      filter: displayPlayer.isAlive ? 'none' : 'grayscale(1) brightness(0.75)',
+                      transition: `opacity 450ms ${HUD_CUBIC_EASE}, filter 450ms ${HUD_CUBIC_EASE}`,
+                    }}
+                    className="h-full w-full"
                   >
-                    <User className="h-[64px] w-[64px] stroke-[1.5]" />
+                    <PlayerAvatar
+                      avatarUrl={null}
+                      alt={displayPlayer.alias}
+                      testId="focused-player-fallback-avatar"
+                      className="h-full w-full bg-transparent"
+                      iconClassName="h-[58%] w-[58%] text-white/25"
+                    />
                   </div>
+                  <div
+                    data-testid="focused-player-avatar-accent-overlay"
+                    aria-hidden="true"
+                    style={{
+                      background: `linear-gradient(180deg, transparent 22%, ${hexWithOpacityPct(focusedAvatarAccentColor, 20)} 100%)`,
+                      opacity: displayPlayer.isAlive ? 1 : 0,
+                      transition: `opacity 450ms ${HUD_CUBIC_EASE}`,
+                    }}
+                    className="pointer-events-none absolute inset-0 z-10"
+                  />
+                </div>
+              ) : !isVdoCamActive && embedded ? (
+                <div
+                  data-testid="focused-player-cam-placeholder-icon"
+                  aria-hidden="true"
+                  style={{ backgroundColor: FOCUSED_UPLOADED_AVATAR_BG }}
+                  className="flex h-full w-full items-center justify-center rounded-none text-white/20"
+                >
+                  <User className="h-[60px] w-[60px] stroke-[1.5]" />
+                </div>
+              ) : null}
+            </div>
+
+            {/* RIGHT: #mainbar_bg (532x120, sharp 0px corners) */}
+            <div
+              data-testid="focused-player-nameplate"
+              style={{
+                width: `${FOCUSED_NAMEPLATE_WIDTH_PX}px`,
+                height: `${FOCUSED_NAMEPLATE_HEIGHT_PX}px`,
+                backgroundColor: mainBarBg,
+                transition: 'none',
+                animation: 'none',
+              }}
+              className="relative shrink-0 overflow-hidden rounded-none border-0 shadow-none"
+            >
+              {/* #LOGOHEADER (centered between #avatar and stats column, aligned to IGN..K/A/D block midline my=44) */}
+              <div
+                data-testid="focused-player-team-logo"
+                style={{
+                  left: '3px',
+                  top: '14px',
+                  width: '60px',
+                  height: '60px',
+                  backgroundColor: '#000000',
+                }}
+                className="pointer-events-none absolute flex items-center justify-center overflow-hidden rounded-none"
+              >
+                {focusedTeamMeta?.logoUrl && !teamLogoFailed ? (
+                  <img
+                    src={focusedTeamMeta.logoUrl}
+                    alt={focusedTeamMeta.name || teamShortTag}
+                    draggable={false}
+                    referrerPolicy="no-referrer"
+                    onError={() => setTeamLogoFailed(true)}
+                    style={{
+                      filter: focusedTeamLogoFilter || 'none',
+                    }}
+                    className="h-[48px] w-[48px] object-contain select-none"
+                  />
+                ) : teamShortTag ? (
+                  <span
+                    style={legendGlyphStyle(18)}
+                    className="font-legend text-[18px] font-bold tracking-[0.04em] text-white uppercase"
+                  >
+                    {teamShortTag.slice(0, 4)}
+                  </span>
                 ) : null}
               </div>
 
-              {/* Bottom-Left Corner of Avatar Placeholder: Equally Spaced Utility Icons */}
+              {/* #IGN (mx=69, baseline my≈31.8, ESL Legend 34px bold uppercase) */}
+              <div
+                style={{
+                  left: '69px',
+                  top: '7px',
+                  width: `${FOCUSED_NAME_MAX_WIDTH_PX}px`,
+                  height: '26px',
+                }}
+                className="pointer-events-none absolute flex items-center overflow-hidden"
+              >
+                <SquareWarpText
+                  text={displayPlayer.alias}
+                  align="left"
+                  availableWidthPx={FOCUSED_NAME_MAX_WIDTH_PX}
+                  sidePaddingPx={0}
+                  testId="focused-player-alias"
+                  containerClassName="h-full w-full items-center overflow-hidden"
+                  style={{
+                    ...ZERO_METRIC_TRIM_STYLE,
+                    color: '#FFFFFF',
+                    fontSize: '34px',
+                    textAlign: 'left',
+                    transition: 'none',
+                    animation: 'none',
+                  }}
+                  className="font-legend text-[34px] font-bold tracking-[0.01em] text-[#FFFFFF] uppercase"
+                  innerClassName="optical-legend"
+                />
+              </div>
+
+              {/* #fullname (mx=69, baseline my≈52.4, Calps Sans 20px regular) */}
+              {displayPlayer.realName && (
+                <div
+                  data-testid="focused-player-fullname"
+                  style={{
+                    left: '69px',
+                    top: '37px',
+                    width: `${FOCUSED_NAME_MAX_WIDTH_PX}px`,
+                    height: '16px',
+                  }}
+                  className="pointer-events-none absolute flex items-center overflow-hidden"
+                >
+                  <span
+                    style={{
+                      ...CALPS_OPTICAL_STYLE,
+                      fontSize: '20px',
+                    }}
+                    className="w-full overflow-hidden text-ellipsis whitespace-nowrap font-calps text-[20px] font-normal text-[#FFFFFF]/90"
+                  >
+                    {displayPlayer.realName}
+                  </span>
+                </div>
+              )}
+
+              {/* Stats Row (y=918 -> my=60, h=20; all icons & 26px Legend numerals share midline my=70) */}
+              {/* K: #Killcrosshairring (mx=65, 20x20) + #KILL (mx≈89, 26px) */}
+              <div
+                data-testid="focused-player-kills"
+                style={{ left: '65px', top: '60px', height: '20px' }}
+                className="pointer-events-none absolute flex items-center gap-[4px] tabular-nums"
+              >
+                <KillsReticleIcon color={statAccentColor} sizePx={20} />
+                <span
+                  style={legendGlyphStyle(26)}
+                  className="font-legend text-[26px] font-normal text-[#FFFFFF] tabular-nums"
+                >
+                  {displayPlayer.kills}
+                </span>
+              </div>
+
+              {/* A: #Assisthandshake (mx=123, 26x20) + #ASSIST (mx≈153, 26px) */}
+              <div
+                data-testid="focused-player-assists"
+                style={{ left: '123px', top: '60px', height: '20px' }}
+                className="pointer-events-none absolute flex items-center gap-[4px] tabular-nums"
+              >
+                <div className="flex h-[20px] w-[26px] shrink-0 items-center justify-center">
+                  <AssistsHandshakeIcon color={statAccentColor} sizePx={24} />
+                </div>
+                <span
+                  style={legendGlyphStyle(26)}
+                  className="font-legend text-[26px] font-normal text-[#FFFFFF] tabular-nums"
+                >
+                  {displayPlayer.assists}
+                </span>
+              </div>
+
+              {/* D: #Deathskull/X (mx=191, 20x20) + #DEATH (mx≈215, 26px) */}
+              <div
+                data-testid="focused-player-deaths"
+                style={{ left: '191px', top: '60px', height: '20px' }}
+                className="pointer-events-none absolute flex items-center gap-[4px] tabular-nums"
+              >
+                <DeathsEliminationIcon
+                  color={statAccentColor}
+                  sizePx={20}
+                  iconSrc={deathIconSrc}
+                />
+                <span
+                  style={legendGlyphStyle(26)}
+                  className="font-legend text-[26px] font-normal text-[#FFFFFF] tabular-nums"
+                >
+                  {displayPlayer.deaths}
+                </span>
+              </div>
+
+              {/* ADR: #adr (mx=268, 22px Calps Sans) + #ADRNUM (mx≈302, 26px ESL Legend) */}
+              <div
+                data-testid="focused-player-adr"
+                style={{ left: '268px', top: '60px', height: '20px' }}
+                className="pointer-events-none absolute flex items-end gap-[4px] tabular-nums"
+              >
+                <span
+                  style={{
+                    ...CALPS_OPTICAL_STYLE,
+                    fontSize: '22px',
+                    marginBottom: '-0.06em',
+                    color: statAccentColor,
+                  }}
+                  className="font-calps text-[22px] font-normal"
+                >
+                  ADR
+                </span>
+                <span
+                  style={legendGlyphStyle(26)}
+                  className="font-legend text-[26px] font-normal text-[#FFFFFF] tabular-nums"
+                >
+                  {displayedAdr}
+                </span>
+              </div>
+
+              {/* Bottom Health Row */}
+              {/* #HP (mx=0..41, locked to healthbar band my=89..111, midline my=100) */}
+              <div
+                style={{
+                  left: '0px',
+                  top: '89px',
+                  width: '41px',
+                  height: '22px',
+                }}
+                className="pointer-events-none absolute flex items-center justify-end"
+              >
+                <span
+                  data-testid="focused-player-hp-value"
+                  style={legendGlyphStyle(30)}
+                  className="font-legend text-[30px] font-normal text-[#FFFFFF] tabular-nums"
+                >
+                  {displayedHp}
+                </span>
+              </div>
+
+              {/* #health.svg (mx=45, centered in healthbar band my=89..111) */}
+              <div
+                style={{ left: '45px', top: '89px', width: '17px', height: '22px' }}
+                className="pointer-events-none absolute flex items-center justify-center"
+              >
+                <HudSvgMaskIcon
+                  src="/icons/health.svg"
+                  color="#D9D9D9"
+                  widthPx={17}
+                  heightPx={17}
+                  testId="focused-player-health-icon"
+                />
+              </div>
+
+              {/* #healthbar (mx=67, my=89, w=246, h=22, sharp 0px corners) */}
+              <div
+                data-testid="focused-player-hp-bg"
+                style={{
+                  left: '67px',
+                  top: '89px',
+                  width: '246px',
+                  height: '22px',
+                  backgroundColor: 'rgba(255, 255, 255, 0.16)',
+                }}
+                className="pointer-events-none absolute overflow-hidden rounded-none"
+              >
+                {/* Red HP-Loss Ghost Damage Bar (hidden on respawn/heal/switch) */}
+                <div
+                  data-testid="focused-player-hp-ghost"
+                  aria-hidden="true"
+                  style={{
+                    position: 'absolute',
+                    inset: 0,
+                    transform: `scaleX(${hpPercent / 100})`,
+                    transformOrigin: 'left center',
+                    backgroundColor: hudTheme.damageColor,
+                    opacity: isPlayerSwitched || isHpIncreasing || hpPercent === 0 ? 0 : 1,
+                    transition:
+                      isPlayerSwitched || isHpIncreasing || hpPercent === 0
+                        ? 'none'
+                        : HP_GHOST_TRANSITION,
+                    zIndex: 1,
+                  }}
+                />
+                {/* Live Draining CT / T Gradient HP Bar */}
+                <div
+                  data-testid="focused-player-hp-bar"
+                  aria-hidden="true"
+                  style={{
+                    position: 'absolute',
+                    inset: 0,
+                    transform: `scaleX(${hpPercent / 100})`,
+                    transformOrigin: 'left center',
+                    background: sideGradient,
+                    transition: isPlayerSwitched
+                      ? 'none'
+                      : isHpIncreasing
+                        ? `transform 280ms ${HUD_CUBIC_OUT}`
+                        : `transform 160ms ${HUD_CUBIC_OUT}`,
+                    zIndex: 2,
+                  }}
+                />
+              </div>
+
+              {/* Right Column: #equipmentrowboundary (mx=369, my=30, minW=73, h=20) */}
+              {hasAnyEquipment && (
+                <div
+                  data-testid="focused-player-equipment-row"
+                  style={{
+                    left: '369px',
+                    top: '30px',
+                    minWidth: '73px',
+                    maxWidth: '163px',
+                    height: '20px',
+                  }}
+                  className="pointer-events-none absolute flex items-center justify-start gap-[6px]"
+                >
+                  {hasArmorIcon && (
+                    <HudSvgMaskIcon
+                      src={
+                        displayPlayer.helmet
+                          ? '/icons/kevlar-helmet.svg'
+                          : '/icons/kevlar.svg'
+                      }
+                      color="#D9D9D9"
+                      widthPx={17}
+                      heightPx={18}
+                      testId="focused-player-armor-icon"
+                      dataAttributes={{
+                        'data-armor-state': displayPlayer.helmet ? 'helmet' : 'kevlar',
+                      }}
+                    />
+                  )}
+                  {hasObjectiveIcon && (
+                    <UploadedWeaponIcon
+                      weaponKey={isCt ? 'defusekit' : 'c4'}
+                      isActive={isObjectiveActive || isCt}
+                      tintColor={isObjectiveActive ? '#FFFFFF' : '#D9D9D9'}
+                      style={{
+                        height: '18px',
+                        width: '18px',
+                        opacity: isCt ? 1 : isObjectiveActive ? 1 : 0.85,
+                      }}
+                    />
+                  )}
+                  {zeusState.hasZeus && (
+                    <UploadedWeaponIcon
+                      weaponKey="zeusx27"
+                      isActive={zeusState.isZeusActive}
+                      tintColor={zeusState.isZeusActive ? '#FFFFFF' : '#D9D9D9'}
+                      style={{
+                        height: '18px',
+                        width: 'auto',
+                        maxWidth: '22px',
+                        opacity: zeusState.isZeusActive ? 1 : 0.72,
+                      }}
+                    />
+                  )}
+                </div>
+              )}
+
+              {/* Right Column: #utilityrowboundary (mx=369, my=59, w=163, h=22) */}
               {carriedUtilities.length > 0 && (
                 <div
                   data-testid="focused-player-utility-row"
                   style={{
-                    filter: 'drop-shadow(0 1px 3px rgba(0, 0, 0, 0.9))',
+                    left: '369px',
+                    top: '59px',
+                    width: '163px',
+                    height: '22px',
                   }}
-                  className="pointer-events-none absolute left-[12px] bottom-[10px] z-30 flex items-center justify-start gap-[6px]"
+                  className="pointer-events-none absolute flex items-center justify-start gap-[6px]"
                 >
                   {carriedUtilities.map((util) => (
                     <div
@@ -567,7 +921,7 @@ export function FocusedPlayerCard({
                           width: 'auto',
                           objectFit: 'contain',
                           display: 'block',
-                          opacity: util.isActive ? 1 : 0.88,
+                          opacity: util.isActive ? 1 : 0.78,
                         }}
                       />
                     </div>
@@ -575,187 +929,75 @@ export function FocusedPlayerCard({
                 </div>
               )}
 
-              {/* Bottom-Right Corner of Avatar Placeholder: 30px Bold Bullets / 25px Regular Reserve */}
+              {/* Right Column: Ammo locked to healthbar band (mx=369, my=89..111, midline my=100) */}
               {showAmmo && (
                 <div
                   data-testid="focused-player-ammo"
                   style={{
-                    textShadow: '0 1px 4px rgba(0, 0, 0, 0.92)',
+                    left: '369px',
+                    top: '89px',
+                    height: '22px',
                   }}
-                  className="pointer-events-none absolute right-[12px] bottom-[10px] z-30 inline-flex items-baseline text-[#FFFFFF] tabular-nums"
+                  className="pointer-events-none absolute flex items-center tabular-nums"
                 >
-                  <span
-                    data-testid="focused-player-ammo-clip"
-                    style={{
-                      ...ZERO_METRIC_TRIM_STYLE,
-                      fontSize: '30px',
-                      fontWeight: 700,
-                    }}
-                    className="font-legend font-bold text-[#FFFFFF] tabular-nums"
+                  {/* Exact #reservebullet SVG geometry from /public/Slide 16_9 - 1.svg */}
+                  <svg
+                    aria-hidden="true"
+                    width="16"
+                    height="15"
+                    viewBox="0 0 16 15"
+                    fill="none"
+                    className="mr-[6px] shrink-0"
                   >
-                    {displayPlayer.ammoClip}
-                  </span>
-                  <span
-                    data-testid="focused-player-ammo-reserve"
-                    style={{
-                      ...ZERO_METRIC_TRIM_STYLE,
-                      fontSize: '25px',
-                      fontWeight: 400,
-                    }}
-                    className="ml-[2px] font-legend font-normal text-[#FFFFFF]/85 tabular-nums"
-                  >
-                    /{displayPlayer.ammoReserve}
-                  </span>
+                    <rect x="0" y="0" width="11" height="3" fill="#D9D9D9" />
+                    <rect x="0" y="4" width="10" height="3" fill="#D9D9D9" />
+                    <rect x="0" y="8" width="9" height="3" fill="#D9D9D9" />
+                    <rect x="0" y="12" width="8" height="3" fill="#D9D9D9" />
+                    <path d="M16 1.5L11 3V0L16 1.5Z" fill="#D9D9D9" />
+                    <path d="M15 5.5L10 7V4L15 5.5Z" fill="#D9D9D9" />
+                    <path d="M14 9.5L9 11V8L14 9.5Z" fill="#D9D9D9" />
+                    <path d="M13 13.5L8 15V12L13 13.5Z" fill="#D9D9D9" />
+                  </svg>
+
+                  <div className="flex h-[22px] items-end gap-[4px]">
+                    <span
+                      data-testid="focused-player-ammo-clip"
+                      style={legendGlyphStyle(30)}
+                      className="font-legend text-[30px] font-normal text-[#FFFFFF] tabular-nums"
+                    >
+                      {displayPlayer.ammoClip}
+                    </span>
+                    <span
+                      data-testid="focused-player-ammo-reserve"
+                      style={legendGlyphStyle(16)}
+                      className="font-legend text-[16px] font-normal text-[#FFFFFF]/85 tabular-nums"
+                    >
+                      / {displayPlayer.ammoReserve}
+                    </span>
+                  </div>
                 </div>
               )}
-            </div>
 
-            {/* BOTTOM: Exact 330x43 HP - Name - Flag Row (Black behind layer, Red HP-loss ghost bar, CT/T Gradient live HP bar, 30px White HP & Name, 26x16 Flag) */}
-            <div
-              data-testid="focused-player-nameplate"
-              data-flag-visible={String(isFlagDisplayed)}
-              style={{
-                width: `${FOCUSED_CARD_WIDTH_PX}px`,
-                height: `${FOCUSED_NAMEPLATE_HEIGHT_PX}px`,
-                transition: 'none',
-                animation: 'none',
-              }}
-              className="relative flex shrink-0 items-center overflow-hidden rounded-t-none rounded-b-[5px] border-0 shadow-none"
-            >
-              {/* Layer 0: Black Behind Layer */}
-              <div
-                data-testid="focused-player-hp-bg"
-                aria-hidden="true"
-                style={{
-                  backgroundColor: hexWithOpacityPct(
-                    hudTheme.cardSurfaceColor,
-                    hudTheme.focusedCardBgOpacity,
-                    1,
-                  ),
-                  position: 'absolute',
-                  inset: 0,
-                  zIndex: 0,
-                }}
-                className="pointer-events-none"
-              />
-
-              {/* Layer 1: Red HP-Loss Ghost Damage Bar (hidden on respawn/heal/switch) */}
-              <div
-                data-testid="focused-player-hp-ghost"
-                aria-hidden="true"
-                style={{
-                  position: 'absolute',
-                  top: 0,
-                  bottom: 0,
-                  left: 0,
-                  width: '100%',
-                  transform: `scaleX(${hpPercent / 100})`,
-                  transformOrigin: 'left center',
-                  backgroundColor: hudTheme.damageColor,
-                  opacity: isPlayerSwitched || isHpIncreasing || hpPercent === 0 ? 0 : 1,
-                  transition:
-                    isPlayerSwitched || isHpIncreasing || hpPercent === 0
-                      ? 'none'
-                      : HP_GHOST_TRANSITION,
-                  zIndex: 1,
-                }}
-                className="pointer-events-none"
-              />
-
-              {/* Layer 2: Live Draining CT / T Gradient HP Bar */}
-              <div
-                data-testid="focused-player-hp-bar"
-                aria-hidden="true"
-                style={{
-                  position: 'absolute',
-                  top: 0,
-                  bottom: 0,
-                  left: 0,
-                  width: '100%',
-                  transform: `scaleX(${hpPercent / 100})`,
-                  transformOrigin: 'left center',
-                  background: sideGradient,
-                  transition: isPlayerSwitched
-                    ? 'none'
-                    : isHpIncreasing
-                      ? `transform 280ms ${HUD_CUBIC_OUT}`
-                      : `transform 160ms ${HUD_CUBIC_OUT}`,
-                  zIndex: 2,
-                }}
-                className="pointer-events-none"
-              />
-
-              {/* Layer 3: Flashbang Blind Overlay */}
+              {/* Flashbang Blind Overlay */}
               {flashOpacity > 0 && (
                 <div
                   data-testid="focused-player-flash-overlay"
                   style={{ opacity: flashOpacity }}
-                  className={`pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-white/95 transition-opacity ${
+                  className={`pointer-events-none absolute inset-0 z-30 flex items-center justify-center rounded-none bg-white/95 transition-opacity ${
                     isFlashIncreasing ? 'duration-[80ms] ease-out' : 'duration-[120ms] linear'
                   }`}
                 >
                   <img
                     src="/icons/flashbang_assist.svg"
                     alt="Player Blinded"
-                    className="h-7 w-7 object-contain brightness-0"
+                    className="h-9 w-9 object-contain brightness-0"
                   />
                 </div>
               )}
-
-              {/* Layer 4: Foreground Flag (26x16, left) - Name (30px ESL Legend) - HP (30px ESL Legend, right corner), vertically centered */}
-              <div
-                data-testid="focused-player-bottom-bar"
-                className="relative z-10 flex h-full w-full items-center gap-[8px] px-[10px]"
-              >
-                {isFlagDisplayed && (
-                  <PlayerFlag
-                    countryCode={playerCountryRaw}
-                    onImageError={() => setFailedFlagUrl(resolvedFlagUrl)}
-                    className="relative z-10 h-[16px] w-[26px] shrink-0 self-center"
-                    testId="focused-player-flag"
-                  />
-                )}
-
-                <div className="flex h-full min-w-0 flex-1 items-center overflow-visible">
-                  <SquareWarpText
-                    text={displayPlayer.alias}
-                    align="left"
-                    availableWidthPx={nameAvailableWidthPx}
-                    sidePaddingPx={0}
-                    testId="focused-player-alias"
-                    containerClassName="h-full w-full items-center overflow-visible"
-                    style={{
-                      ...ZERO_METRIC_TRIM_STYLE,
-                      color: '#FFFFFF',
-                      fontSize: '30px',
-                      textAlign: 'left',
-                      transition: 'none',
-                      animation: 'none',
-                    }}
-                    className="font-legend font-bold tracking-[0.02em] text-[#FFFFFF]"
-                    innerClassName="optical-legend overflow-visible"
-                  />
-                </div>
-
-                <span
-                  data-testid="focused-player-hp-value"
-                  style={{
-                    ...ZERO_METRIC_TRIM_STYLE,
-                    fontSize: '30px',
-                    width: '52px',
-                    minWidth: '52px',
-                    fontVariantNumeric: 'tabular-nums',
-                  }}
-                  className="ml-auto flex shrink-0 items-center justify-end font-legend font-bold text-[#FFFFFF] tabular-nums"
-                >
-                  {displayPlayer.isAlive ? displayPlayer.hp : 0}
-                </span>
-              </div>
             </div>
           </div>
         </div>
       </div>
-    </div>
     </HudComponentAnchor>
   );
 }

@@ -1,0 +1,35 @@
+<svg width="1920" height="1080" viewBox="0 0 1920 1080" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Slide 16:9 - 1">
+<rect width="1920" height="1080" fill="#33FF00"/>
+<rect id="avatar" x="604" y="812" width="179" height="166" fill="#D9D9D9"/>
+<rect id="mainbar_bg" x="783" y="858" width="532" height="120" fill="black"/>
+<text id="remaininggunbullet" fill="white" style="white-space: pre" xml:space="preserve" font-family="ESL Legend" font-size="30" letter-spacing="0em"><tspan x="1173.86" y="969">20</tspan></text>
+<text id="reservegunbullet" fill="white" style="white-space: pre" xml:space="preserve" font-family="ESL Legend" font-size="16" letter-spacing="0em"><tspan x="1199" y="967.2">/ 80</tspan></text>
+<text id="HP" fill="white" style="white-space: pre" xml:space="preserve" font-family="ESL Legend" font-size="30" letter-spacing="0em"><tspan x="791.487" y="969">100</tspan></text>
+<text id="IGN" fill="white" style="white-space: pre" xml:space="preserve" font-family="ESL Legend" font-size="34" font-weight="bold" letter-spacing="0em"><tspan x="852" y="889.8">device</tspan></text>
+<text id="fullname" fill="white" style="white-space: pre" xml:space="preserve" font-family="Calps Sans" font-size="20" letter-spacing="0em"><tspan x="852.375" y="910.36">Nicolai Reedtz</tspan></text>
+<rect id="LOGOHEADER" x="783" y="878" width="60" height="60" fill="black"/>
+<rect id="health.svg" x="828" y="950" width="17" height="17" fill="#D9D9D9"/>
+<rect id="healthbar" x="850" y="947" width="246" height="22" fill="#D9D9D9"/>
+<rect id="utilityrowboundary" x="1152" y="917" width="163" height="22" fill="#D9D9D9"/>
+<rect id="equipmentrowboundary" x="1152" y="888" width="73" height="20" fill="#D9D9D9"/>
+<g id="reservebullet">
+<rect id="Rectangle 12" x="1152" y="952" width="11" height="3" fill="#D9D9D9"/>
+<rect id="Rectangle 13" x="1152" y="956" width="10" height="3" fill="#D9D9D9"/>
+<rect id="Rectangle 14" x="1152" y="960" width="9" height="3" fill="#D9D9D9"/>
+<rect id="Rectangle 15" x="1152" y="964" width="8" height="3" fill="#D9D9D9"/>
+<path id="Polygon 1" d="M1168 953.5L1163 955V952L1168 953.5Z" fill="#D9D9D9"/>
+<path id="Polygon 2" d="M1167 957.5L1162 959V956L1167 957.5Z" fill="#D9D9D9"/>
+<path id="Polygon 3" d="M1166 961.5L1161 963V960L1166 961.5Z" fill="#D9D9D9"/>
+<path id="Polygon 4" d="M1165 965.5L1160 967V964L1165 965.5Z" fill="#D9D9D9"/>
+</g>
+<rect id="Killcrosshairring" x="848" y="918" width="20" height="20" fill="#D9D9D9"/>
+<text id="KILL" fill="white" style="white-space: pre" xml:space="preserve" font-family="ESL Legend" font-size="26" letter-spacing="0em"><tspan x="871.443" y="937.2">200</tspan></text>
+<text id="ASSIST" fill="white" style="white-space: pre" xml:space="preserve" font-family="ESL Legend" font-size="26" letter-spacing="0em"><tspan x="939.443" y="937.2">200</tspan></text>
+<text id="DEATH" fill="white" style="white-space: pre" xml:space="preserve" font-family="ESL Legend" font-size="26" letter-spacing="0em"><tspan x="997.443" y="937.2">200</tspan></text>
+<text id="ADRNUM" fill="white" style="white-space: pre" xml:space="preserve" font-family="ESL Legend" font-size="26" letter-spacing="0em"><tspan x="1085.44" y="937.2">200</tspan></text>
+<text id="adr" fill="white" style="white-space: pre" xml:space="preserve" font-family="Calps Sans" font-size="22" letter-spacing="0em"><tspan x="1051" y="936.596">ADR</tspan></text>
+<rect id="Assisthandshake" x="906" y="918" width="30" height="20" fill="#D9D9D9"/>
+<rect id="Deathskull/X" x="974" y="918" width="20" height="20" fill="#D9D9D9"/>
+</g>
+</svg>

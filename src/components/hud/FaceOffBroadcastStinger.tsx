@@ -318,16 +318,16 @@ export const FaceOffBroadcastStinger: React.FC<FaceOffBroadcastStingerProps> = (
               keepOuterFrameTransparent ? 'bg-transparent' : 'bg-[#000000]'
             }`}
           >
-            {/* LEFT MAIN ZONE: 1751 x 988px @ (16, 46), universal 5px corner radius */}
+            {/* LEFT MAIN ZONE: 1751 x 988px @ (16, 46), sharp 0px corners */}
             <div
               data-testid="faceoff-stinger-main-zone"
-              style={{ borderRadius: '5px', border: 'none', outline: 'none', boxShadow: 'none' }}
+              style={{ borderRadius: '0px', border: 'none', outline: 'none', boxShadow: 'none' }}
               className="absolute top-[46px] bottom-[46px] left-[16px] w-[1751px] overflow-hidden"
             >
               {/* INNER RAIL-TO-RAIL CURTAIN MASK */}
               <div
                 data-testid="faceoff-stinger-rail-mask"
-                style={{ borderRadius: '5px' }}
+                style={{ borderRadius: '0px' }}
                 className={`${innerMaskClass} relative h-full w-full overflow-hidden`}
               >
                 <div
@@ -361,7 +361,7 @@ export const FaceOffBroadcastStinger: React.FC<FaceOffBroadcastStingerProps> = (
                     style={{ backgroundColor: teamALogoBg }}
                     className={`${
                       isEmbeddedMonitor ? '' : 'animate-faceoff-tile-left'
-                    } absolute top-[36px] left-[36px] z-20 flex h-[112px] w-[112px] items-center justify-center overflow-hidden rounded-[5px] p-3.5 shadow-none`}
+                    } absolute top-[36px] left-[36px] z-20 flex h-[112px] w-[112px] items-center justify-center overflow-hidden rounded-none p-3.5 shadow-none`}
                   >
                     <TeamLogo
                       team={hydratedTeamA.meta}
@@ -395,7 +395,7 @@ export const FaceOffBroadcastStinger: React.FC<FaceOffBroadcastStingerProps> = (
                     }}
                     className={`${
                       isEmbeddedMonitor ? '' : 'animate-faceoff-tile-left'
-                    } z-20 overflow-hidden rounded-[5px] shadow-none`}
+                    } z-20 overflow-hidden rounded-none shadow-none`}
                   >
                     <PlayerFlag
                       countryCode={hydratedTeamA.meta.country}
@@ -412,7 +412,7 @@ export const FaceOffBroadcastStinger: React.FC<FaceOffBroadcastStingerProps> = (
                     style={{ backgroundColor: teamBLogoBg }}
                     className={`${
                       isEmbeddedMonitor ? '' : 'animate-faceoff-tile-right'
-                    } absolute top-[36px] right-[36px] z-20 flex h-[112px] w-[112px] items-center justify-center overflow-hidden rounded-[5px] p-3.5 shadow-none`}
+                    } absolute top-[36px] right-[36px] z-20 flex h-[112px] w-[112px] items-center justify-center overflow-hidden rounded-none p-3.5 shadow-none`}
                   >
                     <TeamLogo
                       team={hydratedTeamB.meta}
@@ -446,7 +446,7 @@ export const FaceOffBroadcastStinger: React.FC<FaceOffBroadcastStingerProps> = (
                     }}
                     className={`${
                       isEmbeddedMonitor ? '' : 'animate-faceoff-tile-right'
-                    } z-20 overflow-hidden rounded-[5px] shadow-none`}
+                    } z-20 overflow-hidden rounded-none shadow-none`}
                   >
                     <PlayerFlag
                       countryCode={hydratedTeamB.meta.country}
@@ -488,7 +488,7 @@ export const FaceOffBroadcastStinger: React.FC<FaceOffBroadcastStingerProps> = (
                           testId={`faceoff-roster-left-${idx}-avatar`}
                           avatarUrl={entry.avatarUrl}
                           alt={entry.alias}
-                          className="h-[58px] w-[58px] shrink-0 overflow-hidden rounded-[5px] border border-white/15 bg-[#091224]"
+                          className="h-[58px] w-[58px] shrink-0 overflow-hidden rounded-none border border-white/15 bg-[#091224]"
                           iconClassName="h-[32px] w-[32px] text-white/25"
                         />
                         <AutoFitRosterName alias={entry.alias} side="left" index={idx} />
@@ -528,7 +528,7 @@ export const FaceOffBroadcastStinger: React.FC<FaceOffBroadcastStingerProps> = (
                           testId={`faceoff-roster-right-${idx}-avatar`}
                           avatarUrl={entry.avatarUrl}
                           alt={entry.alias}
-                          className="h-[58px] w-[58px] shrink-0 overflow-hidden rounded-[5px] border border-white/15 bg-[#091224]"
+                          className="h-[58px] w-[58px] shrink-0 overflow-hidden rounded-none border border-white/15 bg-[#091224]"
                           iconClassName="h-[32px] w-[32px] text-white/25"
                         />
                       </div>

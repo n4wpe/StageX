@@ -72,7 +72,7 @@ export function TournamentInfoScene() {
 
           <div
             data-testid="tournament-info-metadata-row"
-            className="grid grid-cols-4 divide-x divide-white/12 overflow-hidden rounded-[5px] border border-white/12 bg-[#050A16]/62 backdrop-blur-[6px]"
+            className="grid grid-cols-4 divide-x divide-white/12 overflow-hidden rounded-none border border-white/12 bg-[#050A16]/62 backdrop-blur-[6px]"
           >
             {metadataItems.map((item, idx) => (
               <div
@@ -111,7 +111,7 @@ export function TournamentInfoScene() {
           </div>
 
           {currentTeams.length === 0 ? (
-            <div className="flex h-[340px] items-center justify-center rounded-[5px] border border-white/10 bg-[#050A16]/52 backdrop-blur-[6px]">
+            <div className="flex h-[340px] items-center justify-center rounded-none border border-white/10 bg-[#050A16]/52 backdrop-blur-[6px]">
               <span
                 style={{ fontFamily: LEGEND_FONT }}
                 className="legend-trim text-[26px] font-bold uppercase tracking-[0.16em] text-white/50"
@@ -130,11 +130,11 @@ export function TournamentInfoScene() {
                   <div
                     key={team.id}
                     data-testid={`tournament-team-item-${team.id}`}
-                    className="flex h-[96px] min-w-0 items-center gap-[20px] overflow-hidden rounded-[5px] border border-white/12 bg-[#050A16]/62 pr-[22px] backdrop-blur-[6px]"
+                    className="flex h-[96px] min-w-0 items-center gap-[20px] overflow-hidden rounded-none border border-white/12 bg-[#050A16]/62 pr-[22px] backdrop-blur-[6px]"
                   >
                     <div
                       style={{ backgroundColor: bg }}
-                      className="flex h-full w-[96px] shrink-0 items-center justify-center overflow-hidden rounded-[5px] p-[14px]"
+                      className="flex h-full w-[96px] shrink-0 items-center justify-center overflow-hidden rounded-none p-[14px]"
                     >
                       <TeamLogo
                         team={team}
@@ -172,7 +172,7 @@ export function TournamentInfoScene() {
                   type="button"
                   onClick={() => setPageIdx(idx)}
                   style={{ fontFamily: LEGEND_FONT }}
-                  className={`legend-trim flex h-[34px] w-[34px] items-center justify-center rounded-[5px] text-[17px] font-bold tabular-nums transition-colors ${
+                  className={`legend-trim flex h-[34px] w-[34px] items-center justify-center rounded-none text-[17px] font-bold tabular-nums transition-colors ${
                     isActive
                       ? 'bg-[#FFEE00] text-[#05070B]'
                       : 'border border-white/15 bg-transparent text-white/60 hover:text-white'

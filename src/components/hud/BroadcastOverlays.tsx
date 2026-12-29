@@ -673,7 +673,7 @@ export const BroadcastOverlays: React.FC<BroadcastOverlaysProps> = ({
             durationMs={520}
             testId="hud-radar-cutout"
             style={{ width: `${radarSizePx}px` }}
-            className="rounded-[5px]"
+            className="rounded-none"
           >
             <BroadcastMinimap
               sizePx={radarSizePx}
@@ -717,7 +717,7 @@ export const BroadcastOverlays: React.FC<BroadcastOverlaysProps> = ({
               height: '50px',
               background: 'transparent',
             }}
-            className="relative flex flex-col overflow-hidden rounded-[5px] border-0 shadow-none"
+            className="relative flex flex-col overflow-hidden rounded-none border-0 shadow-none"
           >
             {/* Transparent 2px Top Separator Strip */}
             <div className="flex h-[2px] w-full shrink-0 bg-transparent">
@@ -734,7 +734,7 @@ export const BroadcastOverlays: React.FC<BroadcastOverlaysProps> = ({
                   1,
                 ),
               }}
-              className="flex flex-1 flex-col overflow-hidden rounded-[5px]"
+              className="flex flex-1 flex-col overflow-hidden rounded-none"
             >
 
             {/* Row 1: Equip. Value (Left Dollar + Left Bullets | Equip. Value | Right Bullets + Right Dollar) */}
@@ -858,7 +858,7 @@ export const BroadcastOverlays: React.FC<BroadcastOverlaysProps> = ({
             return (
           <div
             data-testid="hud-freezetime-impact-player"
-            className="relative flex h-[290px] w-[314px] flex-col overflow-hidden rounded-[5px] border-0 shadow-none"
+            className="relative flex h-[290px] w-[314px] flex-col overflow-hidden rounded-none border-0 shadow-none"
           >
             <div
               ref={impactPlayerBg.ref}
@@ -924,7 +924,7 @@ export const BroadcastOverlays: React.FC<BroadcastOverlaysProps> = ({
               style={{
                 background: `radial-gradient(circle at 50% 50%, rgba(${impactSideRgb.r}, ${impactSideRgb.g}, ${impactSideRgb.b}, ${0.32 * overlaysOpacity}) 0%, ${hexWithOpacityPct(mapInfoPanelHex, hudTheme.overlaysBgOpacity, 1)} 76%)`,
               }}
-              className="relative z-10 mx-auto flex h-[189px] w-[296px] shrink-0 items-center justify-center overflow-hidden rounded-[5px] border-0 px-[12px]"
+              className="relative z-10 mx-auto flex h-[189px] w-[296px] shrink-0 items-center justify-center overflow-hidden rounded-none border-0 px-[12px]"
             >
               {/* Dark Slate Stats Box (3 Equal Rows: KILLS / DAMAGE / ADR) */}
               <div
@@ -936,7 +936,7 @@ export const BroadcastOverlays: React.FC<BroadcastOverlaysProps> = ({
                     1,
                   ),
                 }}
-                className="relative z-10 grid h-[169px] w-full shrink-0 grid-rows-3 overflow-hidden rounded-[5px] border-0 shadow-none"
+                className="relative z-10 grid h-[169px] w-full shrink-0 grid-rows-3 overflow-hidden rounded-none border-0 shadow-none"
               >
                 {[
                   { label: hud.overlays.kills, value: impactKills, testId: 'impact-player-stat-kills' },
@@ -1036,7 +1036,7 @@ export const BroadcastOverlays: React.FC<BroadcastOverlaysProps> = ({
                 transitionDuration: '480ms',
                 transitionTimingFunction: showFreezetimeSeriesStack ? HUD_CUBIC_OUT : HUD_CUBIC_IN,
               }}
-              className={`w-[385px] overflow-hidden rounded-[5px] border-0 bg-transparent shadow-none ${
+              className={`w-[385px] overflow-hidden rounded-none border-0 bg-transparent shadow-none ${
                 showFreezetimeSeriesStack ? 'relative z-10' : 'pointer-events-none absolute top-0 right-0 z-0'
               }`}
             >
@@ -1172,7 +1172,7 @@ export const BroadcastOverlays: React.FC<BroadcastOverlaysProps> = ({
                         {/* Col 2: Map Name Tag (96px x 26px, mapInfoBgColor, ESL Legend Regular 15px cap-height, Tier 2 5px Free-Zone Square Warp) */}
                         <div
                           style={{ backgroundColor: hudTheme.mapInfoBgColor }}
-                          className="flex h-[26px] w-[96px] items-center justify-center overflow-hidden rounded-[5px] px-0"
+                          className="flex h-[26px] w-[96px] items-center justify-center overflow-hidden rounded-none px-0"
                         >
                           <SquareWarpText
                             text={formatCompactMapName(step.mapName)}
@@ -1192,7 +1192,7 @@ export const BroadcastOverlays: React.FC<BroadcastOverlaysProps> = ({
                             <div
                               data-testid={`series-stack-pick-tile-${step.id}`}
                               style={{ backgroundColor: resolveRowTileAccent(pickedTeam) }}
-                              className="flex h-[32px] w-[32px] shrink-0 items-center justify-center overflow-hidden rounded-[5px] border-0 p-0 shadow-none"
+                              className="flex h-[32px] w-[32px] shrink-0 items-center justify-center overflow-hidden rounded-none border-0 p-0 shadow-none"
                             >
                               <TeamLogo
                                 team={pickedTeam}
@@ -1215,7 +1215,7 @@ export const BroadcastOverlays: React.FC<BroadcastOverlaysProps> = ({
                             <div
                               data-testid={`series-stack-winner-tile-${step.id}`}
                               style={{ backgroundColor: resolveRowTileAccent(winnerTeam) }}
-                              className="flex h-[32px] w-[32px] shrink-0 items-center justify-center overflow-hidden rounded-[5px] border-0 p-0 shadow-none"
+                              className="flex h-[32px] w-[32px] shrink-0 items-center justify-center overflow-hidden rounded-none border-0 p-0 shadow-none"
                             >
                               <TeamLogo
                                 team={winnerTeam}
@@ -1235,7 +1235,7 @@ export const BroadcastOverlays: React.FC<BroadcastOverlaysProps> = ({
                               </span>
                             </div>
                           ) : isLiveMap ? (
-                            <div className="flex h-[28px] w-[106px] items-center justify-center rounded-[5px] bg-[#FFFFFF]">
+                            <div className="flex h-[28px] w-[106px] items-center justify-center rounded-none bg-[#FFFFFF]">
                               <SquareWarpText
                                 text={hud.overlays.playing}
                                 align="center"
@@ -1249,7 +1249,7 @@ export const BroadcastOverlays: React.FC<BroadcastOverlaysProps> = ({
                           ) : isDecider ? (
                             <div
                               style={{ backgroundColor: hudTheme.mapInfoBgColor }}
-                              className="flex h-[26px] w-[106px] items-center justify-center rounded-[5px]"
+                              className="flex h-[26px] w-[106px] items-center justify-center rounded-none"
                             >
                               <SquareWarpText
                                 text={hud.overlays.decider}
@@ -1286,7 +1286,7 @@ export const BroadcastOverlays: React.FC<BroadcastOverlaysProps> = ({
               transitionDuration: '480ms',
               transitionTimingFunction: showFreezetimeSeriesStack ? HUD_CUBIC_IN : HUD_CUBIC_OUT,
             }}
-            className={`w-[152px] h-[75px] box-border overflow-hidden rounded-[5px] border-0 ring-0 outline-none shadow-none ${
+            className={`w-[152px] h-[75px] box-border overflow-hidden rounded-none border-0 ring-0 outline-none shadow-none ${
               showFreezetimeSeriesStack ? 'pointer-events-none absolute top-0 right-0 z-0' : 'relative z-10'
             }`}
           >
@@ -1369,9 +1369,9 @@ export const BroadcastOverlays: React.FC<BroadcastOverlaysProps> = ({
           accentColor={hudTheme.tAccentColor}
           durationMs={480}
           testId="hud-lower-third-banner"
-          className="rounded-[5px]"
+          className="rounded-none"
         >
-          <div className="relative flex min-w-[480px] items-center gap-4 overflow-hidden rounded-[5px] border-0 px-5 py-2.5 shadow-none">
+          <div className="relative flex min-w-[480px] items-center gap-4 overflow-hidden rounded-none border-0 px-5 py-2.5 shadow-none">
             <div
               ref={lowerThirdBg.ref}
               aria-hidden="true"
@@ -1386,7 +1386,7 @@ export const BroadcastOverlays: React.FC<BroadcastOverlaysProps> = ({
               style={{
                 background: `linear-gradient(180deg, ${hudTheme.ctAccentColor} 0%, ${hudTheme.tAccentColor} 100%)`,
               }}
-              className="relative z-10 h-9 w-1.5 rounded-[5px]"
+              className="relative z-10 h-9 w-1.5 rounded-none"
             />
             <div className="relative z-10">
               <div className="font-legend text-[26px] font-bold uppercase leading-none tracking-[0.05em] text-[#F4F6FA]">

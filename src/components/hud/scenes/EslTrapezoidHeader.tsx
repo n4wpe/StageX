@@ -77,7 +77,7 @@ export function EslTrapezoidHeader({
               className="max-w-[140px] shrink-0 object-contain"
             />
           ) : (
-            <div className="flex h-[40px] w-[40px] shrink-0 items-center justify-center rounded-[5px] bg-[#FFE314] text-[#030918]">
+            <div className="flex h-[40px] w-[40px] shrink-0 items-center justify-center rounded-none bg-[#FFE314] text-[#030918]">
               <Trophy className="h-[22px] w-[22px]" />
             </div>
           )}

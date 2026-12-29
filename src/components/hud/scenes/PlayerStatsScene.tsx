@@ -79,7 +79,7 @@ export function PlayerStatsScene() {
     >
       <div className="flex h-full w-full flex-col justify-between gap-7">
         {/* Top Identity Glass Header */}
-        <section className="relative flex items-center justify-between gap-8 overflow-hidden rounded-[5px] border border-white/12 bg-[#050A16]/62 px-8 py-7 backdrop-blur-[6px]">
+        <section className="relative flex items-center justify-between gap-8 overflow-hidden rounded-none border border-white/12 bg-[#050A16]/62 px-8 py-7 backdrop-blur-[6px]">
           <div
             style={{ backgroundColor: teamBg }}
             className="absolute inset-x-0 top-0 h-[4px]"
@@ -90,7 +90,7 @@ export function PlayerStatsScene() {
               testId="player-stats-avatar"
               avatarUrl={computed.player?.avatarUrl}
               alt={alias}
-              className="h-[146px] w-[146px] shrink-0 overflow-hidden rounded-[5px] border border-white/12 bg-[#050A16]/80"
+              className="h-[146px] w-[146px] shrink-0 overflow-hidden rounded-none border border-white/12 bg-[#050A16]/80"
               iconClassName="h-[74px] w-[74px] text-white/20"
               fallbackMode={overlayFlags.playerAvatarFallback ?? 'SILHOUETTE'}
               teamLogoUrl={team?.logoUrl}
@@ -106,7 +106,7 @@ export function PlayerStatsScene() {
                 <div className="flex items-center gap-3.5">
                   <div
                     style={{ backgroundColor: teamBg }}
-                    className="flex h-[48px] w-[48px] shrink-0 items-center justify-center overflow-hidden rounded-[5px] p-1.5"
+                    className="flex h-[48px] w-[48px] shrink-0 items-center justify-center overflow-hidden rounded-none p-1.5"
                   >
                     <TeamLogo
                       team={team}
@@ -164,7 +164,7 @@ export function PlayerStatsScene() {
               <div
                 key={`${metricKey}-${idx}`}
                 data-testid={`player-stats-slot-${idx}`}
-                className="relative flex items-center justify-between gap-6 overflow-hidden rounded-[5px] border border-white/12 bg-[#050A16]/62 px-8 py-5 backdrop-blur-[6px]"
+                className="relative flex items-center justify-between gap-6 overflow-hidden rounded-none border border-white/12 bg-[#050A16]/62 px-8 py-5 backdrop-blur-[6px]"
               >
                 {isPrimary && (
                   <div className="absolute inset-x-0 top-0 h-[3px] bg-[#FFEE00]" />

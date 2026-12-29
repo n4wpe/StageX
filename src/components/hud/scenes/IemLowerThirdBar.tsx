@@ -187,7 +187,7 @@ export const IemLowerThirdBar: React.FC<IemLowerThirdBarProps> = ({
   return (
     <div
       data-testid={testId}
-      className="animate-swift-slide-up absolute inset-x-[36px] bottom-[28px] z-20 flex h-[108px] items-stretch overflow-hidden rounded-[5px] border-0 bg-[#000000] shadow-none"
+      className="animate-swift-slide-up absolute inset-x-[36px] bottom-[28px] z-20 flex h-[108px] items-stretch overflow-hidden rounded-none border-0 bg-[#000000] shadow-none"
     >
       {/* SECTION 1 (Far Left): Tournament Logo (BREAK) or Crossfading Sponsors / CURRENT MATCH (VETO) */}
       <div

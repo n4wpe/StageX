@@ -604,7 +604,7 @@ export function StartingSoonScene({
             minWidth: '296px',
             maxWidth: '460px',
           }}
-          className="animate-swift-slide-up absolute z-20 flex flex-col overflow-hidden rounded-[5px] border-0 shadow-none"
+          className="animate-swift-slide-up absolute z-20 flex flex-col overflow-hidden rounded-none border-0 shadow-none"
         >
           {/* Yellow Header Strip */}
           <div
@@ -714,7 +714,7 @@ export function StartingSoonScene({
               backgroundColor: '#FFE314',
               rowGap: '14.2px',
             }}
-            className="flex shrink-0 flex-col items-center justify-center overflow-hidden rounded-[5px] border-0 shadow-none"
+            className="flex shrink-0 flex-col items-center justify-center overflow-hidden rounded-none border-0 shadow-none"
           >
             <SquareWarpText
               text={hud.pauseBug.techTop}
@@ -762,7 +762,7 @@ export function StartingSoonScene({
               marginRight: '9.5px',
               backgroundColor: '#000000',
             }}
-            className="flex shrink-0 items-center justify-center overflow-hidden rounded-[5px] border-0 px-4 shadow-none"
+            className="flex shrink-0 items-center justify-center overflow-hidden rounded-none border-0 px-4 shadow-none"
           >
             {branding.keyArtUrl && !tourneyLogoFailed ? (
               <img
@@ -802,7 +802,7 @@ export function StartingSoonScene({
             height: '118.2px',
             marginRight: '12px',
           }}
-          className="flex shrink-0 items-center overflow-hidden rounded-[5px] border-0 shadow-none"
+          className="flex shrink-0 items-center overflow-hidden rounded-none border-0 shadow-none"
         >
           {/* Team A Tile (118.2 x 117.9) */}
           <div
@@ -837,7 +837,7 @@ export function StartingSoonScene({
                 height: '44.4px',
                 backgroundColor: '#FFE314',
               }}
-              className="flex shrink-0 items-center justify-center rounded-[5px] border-0 shadow-none"
+              className="flex shrink-0 items-center justify-center rounded-none border-0 shadow-none"
             >
               <span
                 style={{
@@ -906,7 +906,7 @@ export function StartingSoonScene({
             height: '118.2px',
             marginRight: '8px',
           }}
-          className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-[5px] border-0 shadow-none"
+          className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-none border-0 shadow-none"
         >
           {/* Top White Headline Strip (ESL Legend Bold #0B0E14, 10px horizontal wrap margin, 34.2px glyph height) */}
           <div
@@ -1029,9 +1029,9 @@ export function StartingSoonScene({
             height: '118.2px',
             border: 'none',
             boxShadow: 'none',
-            borderRadius: '5px',
+            borderRadius: '0px',
           }}
-          className="flex shrink-0 flex-col overflow-hidden rounded-[5px] border-0 shadow-none"
+          className="flex shrink-0 flex-col overflow-hidden rounded-none border-0 shadow-none"
         >
           {/* Top Pure Black Header Bar (#000000, #FFFFFF ESL Legend at exact 22.5px glyph cap-height, dead-middle centered) */}
           <div

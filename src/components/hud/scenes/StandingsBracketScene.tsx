@@ -54,7 +54,7 @@ function BracketTeamScoreRow({
                 height: `${tileSize}px`,
                 backgroundColor: resolveTeamLogoBgColor(team, fallbackColor),
               }}
-              className="flex shrink-0 items-center justify-center overflow-hidden rounded-[5px] p-1"
+              className="flex shrink-0 items-center justify-center overflow-hidden rounded-none p-1"
             >
               <TeamLogo
                 team={team}
@@ -152,7 +152,7 @@ function PlayoffMatchCard({
       </div>
 
       <div
-        className={`relative flex flex-col divide-y divide-white/10 overflow-hidden rounded-[5px] border bg-[#050A16]/72 backdrop-blur-[6px] ${
+        className={`relative flex flex-col divide-y divide-white/10 overflow-hidden rounded-none border bg-[#050A16]/72 backdrop-blur-[6px] ${
           node.isOnHud ? 'border-[#FFEE00]/65' : 'border-white/12'
         }`}
       >
@@ -227,7 +227,7 @@ function GslMatchCard({ node }: { node: GslMatchNode }) {
       </div>
 
       <div
-        className={`relative flex flex-col divide-y divide-white/10 overflow-hidden rounded-[5px] border bg-[#050A16]/72 backdrop-blur-[6px] ${
+        className={`relative flex flex-col divide-y divide-white/10 overflow-hidden rounded-none border bg-[#050A16]/72 backdrop-blur-[6px] ${
           node.isOnHud ? 'border-[#FFEE00]/65' : 'border-white/12'
         }`}
       >
@@ -257,7 +257,7 @@ function GslGroupColumn({ gsl }: { gsl: GslGroupBracket }) {
   return (
     <section
       data-testid={`gsl-group-${gsl.group.id}`}
-      className="relative flex h-full flex-col justify-between gap-4 overflow-hidden rounded-[5px] border border-white/12 bg-[#050A16]/62 p-6 backdrop-blur-[6px]"
+      className="relative flex h-full flex-col justify-between gap-4 overflow-hidden rounded-none border border-white/12 bg-[#050A16]/62 p-6 backdrop-blur-[6px]"
     >
       <div className="absolute inset-x-0 top-0 h-[3px] bg-[#FFEE00]" />
 
@@ -423,7 +423,7 @@ export function StandingsBracketScene() {
                 <section
                   key={group.id}
                   data-testid={`standings-group-${group.id}`}
-                  className="relative flex flex-col gap-4 overflow-hidden rounded-[5px] border border-white/12 bg-[#050A16]/62 p-6 backdrop-blur-[6px]"
+                  className="relative flex flex-col gap-4 overflow-hidden rounded-none border border-white/12 bg-[#050A16]/62 p-6 backdrop-blur-[6px]"
                 >
                   <div className="absolute inset-x-0 top-0 h-[3px] bg-[#FFEE00]" />
 
@@ -493,7 +493,7 @@ export function StandingsBracketScene() {
                                     style={{
                                       backgroundColor: resolveTeamLogoBgColor(row.team, '#0086F8'),
                                     }}
-                                    className="flex h-[34px] w-[34px] shrink-0 items-center justify-center overflow-hidden rounded-[5px] p-1"
+                                    className="flex h-[34px] w-[34px] shrink-0 items-center justify-center overflow-hidden rounded-none p-1"
                                   >
                                     <TeamLogo
                                       team={row.team}

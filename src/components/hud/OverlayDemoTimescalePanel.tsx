@@ -207,7 +207,7 @@ export const OverlayDemoTimescalePanel: React.FC = () => {
             backgroundColor: panelBgColor,
             borderColor,
           }}
-          className="font-calps pointer-events-auto flex flex-col overflow-hidden rounded-[5px] border shadow-[0_6px_18px_rgba(0,0,0,0.45)] transition-colors duration-150"
+          className="font-calps pointer-events-auto flex flex-col overflow-hidden rounded-none border shadow-[0_6px_18px_rgba(0,0,0,0.45)] transition-colors duration-150"
         >
           {/* Row 1: Speed Readout + Step / Pause / Reset Controls */}
           <div className="flex h-[21px] shrink-0 items-center justify-between px-[7px]">

@@ -248,7 +248,7 @@ const KillfeedRow: React.FC<KillfeedRowProps> = React.memo(function KillfeedRow(
         transitionDuration: `${scaledSlideMs}ms, ${scaledFadeMs}ms`,
         transitionTimingFunction: `${KILLFEED_SLIDE_EASE}, ${isExiting ? HUD_CUBIC_IN : KILLFEED_SLIDE_EASE}`,
       }}
-      className="pointer-events-none absolute top-0 right-0 flex h-[32px] w-auto max-w-[780px] items-center overflow-hidden rounded-[5px] border-0 px-[14px]"
+      className="pointer-events-none absolute top-0 right-0 flex h-[32px] w-auto max-w-[780px] items-center overflow-hidden rounded-none border-0 px-[14px]"
     >
       <div className="flex h-full items-center gap-[9px] whitespace-nowrap">
         {/* Killer + Optional Assister */}

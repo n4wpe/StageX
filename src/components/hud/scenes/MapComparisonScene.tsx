@@ -125,7 +125,7 @@ export function MapComparisonScene() {
     >
       <div className="flex h-full w-full flex-col justify-between gap-6">
         {/* Top Team vs Team Map Identity Bar */}
-        <section className="relative grid grid-cols-[1fr_auto_1fr] items-center gap-6 overflow-hidden rounded-[5px] border border-white/12 bg-[#050A16]/62 px-8 py-5 backdrop-blur-[6px]">
+        <section className="relative grid grid-cols-[1fr_auto_1fr] items-center gap-6 overflow-hidden rounded-none border border-white/12 bg-[#050A16]/62 px-8 py-5 backdrop-blur-[6px]">
           <div
             style={{ backgroundColor: teamABg }}
             className="absolute left-0 top-0 h-[3px] w-1/2"
@@ -153,7 +153,7 @@ export function MapComparisonScene() {
             <div
               data-testid="map-compare-team-a-tile"
               style={{ width: '128px', height: '128px', backgroundColor: teamABg }}
-              className="flex shrink-0 items-center justify-center overflow-hidden rounded-[5px]"
+              className="flex shrink-0 items-center justify-center overflow-hidden rounded-none"
             >
               {compA.team ? (
                 <TeamLogo
@@ -188,7 +188,7 @@ export function MapComparisonScene() {
             <div
               data-testid="map-compare-team-b-tile"
               style={{ width: '128px', height: '128px', backgroundColor: teamBBg }}
-              className="flex shrink-0 items-center justify-center overflow-hidden rounded-[5px]"
+              className="flex shrink-0 items-center justify-center overflow-hidden rounded-none"
             >
               {compB.team ? (
                 <TeamLogo
@@ -219,7 +219,7 @@ export function MapComparisonScene() {
         {/* 6-Row Proportional Map Comparison Matrix */}
         <div
           data-testid="map-compare-rows"
-          className="my-auto flex flex-1 flex-col justify-between divide-y divide-white/10 overflow-hidden rounded-[5px] border border-white/12 bg-[#050A16]/62 px-8 backdrop-blur-[6px]"
+          className="my-auto flex flex-1 flex-col justify-between divide-y divide-white/10 overflow-hidden rounded-none border border-white/12 bg-[#050A16]/62 px-8 backdrop-blur-[6px]"
         >
           {sceneSettings.mapCompareMetrics.slice(0, 6).map((metricKey, idx) => {
             const desc = TEAM_METRIC_MAP.get(metricKey);
@@ -254,14 +254,14 @@ export function MapComparisonScene() {
                 </div>
 
                 {/* Outward Bar A */}
-                <div className="flex h-[10px] w-full justify-end overflow-hidden rounded-[5px] bg-white/8">
+                <div className="flex h-[10px] w-full justify-end overflow-hidden rounded-none bg-white/8">
                   <div
                     style={{
                       width: `${pctA}%`,
                       backgroundColor: winner === 'A' ? '#FFEE00' : teamABg,
                       opacity: winner === 'A' ? 1 : 0.65,
                     }}
-                    className="h-full rounded-[5px] transition-all duration-300"
+                    className="h-full rounded-none transition-all duration-300"
                   />
                 </div>
 
@@ -276,14 +276,14 @@ export function MapComparisonScene() {
                 </div>
 
                 {/* Outward Bar B */}
-                <div className="flex h-[10px] w-full justify-start overflow-hidden rounded-[5px] bg-white/8">
+                <div className="flex h-[10px] w-full justify-start overflow-hidden rounded-none bg-white/8">
                   <div
                     style={{
                       width: `${pctB}%`,
                       backgroundColor: winner === 'B' ? '#FFEE00' : teamBBg,
                       opacity: winner === 'B' ? 1 : 0.65,
                     }}
-                    className="h-full rounded-[5px] transition-all duration-300"
+                    className="h-full rounded-none transition-all duration-300"
                   />
                 </div>
 

@@ -93,7 +93,7 @@ export function TournamentMvpScene() {
           <section
             data-testid="mvp-hero-showcase"
             style={animate ? { animationDelay: '160ms' } : undefined}
-            className={`relative flex h-full min-h-0 flex-col overflow-hidden rounded-[5px] border border-white/12 bg-[#050A16]/62 backdrop-blur-[6px] ${
+            className={`relative flex h-full min-h-0 flex-col overflow-hidden rounded-none border border-white/12 bg-[#050A16]/62 backdrop-blur-[6px] ${
               animate ? 'animate-mvp-portrait-in' : ''
             }`}
           >
@@ -119,7 +119,7 @@ export function TournamentMvpScene() {
               <div
                 data-testid="mvp-team-logo-tile"
                 style={{ backgroundColor: teamLogoBg }}
-                className="absolute left-5 top-5 flex h-[88px] w-[88px] items-center justify-center overflow-hidden rounded-[5px] p-2.5"
+                className="absolute left-5 top-5 flex h-[88px] w-[88px] items-center justify-center overflow-hidden rounded-none p-2.5"
               >
                 <TeamLogo
                   team={mvpTeam}
@@ -167,7 +167,7 @@ export function TournamentMvpScene() {
                   key={stat.id}
                   data-testid={`mvp-stat-${stat.id}`}
                   style={animate ? { animationDelay: `${260 + idx * 100}ms` } : undefined}
-                  className={`relative flex flex-col justify-between overflow-hidden rounded-[5px] border border-white/12 bg-[#050A16]/62 px-8 py-7 backdrop-blur-[6px] ${
+                  className={`relative flex flex-col justify-between overflow-hidden rounded-none border border-white/12 bg-[#050A16]/62 px-8 py-7 backdrop-blur-[6px] ${
                     animate ? 'animate-champ-card-rise' : ''
                   }`}
                 >
@@ -202,7 +202,7 @@ export function TournamentMvpScene() {
                   key={stat.id}
                   data-testid={`mvp-stat-${stat.id}`}
                   style={animate ? { animationDelay: `${320 + idx * 100}ms` } : undefined}
-                  className={`relative flex flex-col justify-between overflow-hidden rounded-[5px] border border-white/12 bg-[#050A16]/62 px-8 py-7 backdrop-blur-[6px] ${
+                  className={`relative flex flex-col justify-between overflow-hidden rounded-none border border-white/12 bg-[#050A16]/62 px-8 py-7 backdrop-blur-[6px] ${
                     animate ? 'animate-champ-card-rise' : ''
                   }`}
                 >
