@@ -19,10 +19,11 @@ import {
   KillsReticleIcon,
   resolveKdaIconColor,
 } from '../shared/KdaBroadcastIcons';
-import { getLogoColorFilter } from '../../utils/logoColorMode';
+import { getLogoColorFilter, resolveTeamLogoBgColor } from '../../utils/logoColorMode';
 import {
   hexWithOpacityPct,
   resolveHudTheme,
+  resolveThemedSideColors,
   resolveThemedSideVerticalGradient,
 } from '../../utils/hudTheme';
 import { useTimeoutHudChoreography } from '../../utils/timeoutHudChoreography';
@@ -299,7 +300,9 @@ export function FocusedPlayerCard({
   const isCt = displayPlayer.teamSide === 'CT';
   const statAccentColor = resolveKdaIconColor(isCt);
   const sideGradient = resolveThemedSideVerticalGradient(displayPlayer.teamSide, hudTheme);
+  const focusedSideColor = resolveThemedSideColors(displayPlayer.teamSide, hudTheme).bottom;
   const focusedAvatarAccentColor = isCt ? hudTheme.ctTopColor : hudTheme.tTopColor;
+  const focusedLogoHeaderBg = resolveTeamLogoBgColor(focusedTeamMeta, focusedSideColor);
   const focusedTeamLogoFilter = getLogoColorFilter(
     focusedTeamMeta?.logoColorMode ?? overlayFlags.mapsPanelLogoMode,
   );
@@ -588,15 +591,15 @@ export function FocusedPlayerCard({
               }}
               className="relative shrink-0 overflow-hidden rounded-none border-0 shadow-none"
             >
-              {/* #LOGOHEADER (centered between #avatar and stats column, aligned to IGN..K/A/D block midline my=44) */}
+              {/* #LOGOHEADER (60x60 team logo tile with primary-colored bg matching TopScoreboard, flush with #avatar) */}
               <div
                 data-testid="focused-player-team-logo"
                 style={{
-                  left: '3px',
+                  left: '0px',
                   top: '14px',
                   width: '60px',
                   height: '60px',
-                  backgroundColor: '#000000',
+                  backgroundColor: focusedLogoHeaderBg,
                 }}
                 className="pointer-events-none absolute flex items-center justify-center overflow-hidden rounded-none"
               >
@@ -607,18 +610,19 @@ export function FocusedPlayerCard({
                     draggable={false}
                     referrerPolicy="no-referrer"
                     onError={() => setTeamLogoFailed(true)}
-                    style={{
-                      filter: focusedTeamLogoFilter || 'none',
-                    }}
-                    className="h-[48px] w-[48px] object-contain select-none"
+                    style={focusedTeamLogoFilter ? { filter: focusedTeamLogoFilter } : undefined}
+                    className="h-[42px] w-[42px] object-contain select-none"
                   />
                 ) : teamShortTag ? (
-                  <span
-                    style={legendGlyphStyle(18)}
-                    className="font-legend text-[18px] font-bold tracking-[0.04em] text-white uppercase"
-                  >
-                    {teamShortTag.slice(0, 4)}
-                  </span>
+                  <SquareWarpText
+                    text={teamShortTag}
+                    align="center"
+                    availableWidthPx={60}
+                    sidePaddingPx={5}
+                    containerClassName="h-full w-full"
+                    className="font-legend text-[20px] font-bold uppercase leading-none tracking-normal text-[#0B0E14]"
+                    innerClassName="optical-legend"
+                  />
                 ) : null}
               </div>
 

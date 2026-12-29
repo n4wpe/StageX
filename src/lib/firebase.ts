@@ -127,6 +127,7 @@ const { config: resolvedConfig, missingKeys: missingFirebaseEnvKeys } = resolveF
 
 export { missingFirebaseEnvKeys };
 export const isFirebaseConfigured = resolvedConfig !== null;
+export const activeFirebaseProjectId: string | null = resolvedConfig?.projectId ?? null;
 
 const app: FirebaseApp | null = resolvedConfig
   ? getApps().length > 0
@@ -203,6 +204,15 @@ export function handleFirestoreError(
 export function isQuotaExceededError(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error || '');
   return /resource-exhausted|quota exceeded/i.test(message);
+}
+
+export function isPermissionDeniedError(error: unknown): boolean {
+  const code =
+    typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code?: unknown }).code || '')
+      : '';
+  const message = error instanceof Error ? error.message : String(error || '');
+  return /permission-denied|missing or insufficient permissions/i.test(`${code} ${message}`);
 }
 
 export function extractFirestoreUserMessage(error: unknown): string {

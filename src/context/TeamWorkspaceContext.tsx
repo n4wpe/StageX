@@ -29,12 +29,14 @@ import {
   type Timestamp,
 } from 'firebase/firestore';
 import {
+  activeFirebaseProjectId,
   auth,
   db,
   extractFirestoreUserMessage,
   googleProvider,
   handleFirestoreError,
   isFirebaseConfigured,
+  isPermissionDeniedError,
   missingFirebaseEnvKeys,
   OperationType,
 } from '../lib/firebase';
@@ -157,6 +159,8 @@ interface TeamWorkspaceContextValue {
   incomingInvites: IncomingEmailInvite[];
   cloudState: WorkspaceCloudStateSummary | null;
   cloudFiles: WorkspaceFileRecord[];
+  cloudFilesRulesPending: boolean;
+  firebaseProjectId: string | null;
   fileSyncProgress: WorkspaceFileSyncProgress | null;
   autoSyncEnabled: boolean;
   setAutoSyncEnabled: (enabled: boolean) => void;
@@ -428,6 +432,7 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
   const [incomingInvites, setIncomingInvites] = useState<IncomingEmailInvite[]>([]);
   const [cloudState, setCloudState] = useState<WorkspaceCloudStateSummary | null>(null);
   const [cloudFiles, setCloudFiles] = useState<WorkspaceFileRecord[]>([]);
+  const [cloudFilesRulesPending, setCloudFilesRulesPending] = useState(false);
   const [fileSyncProgress, setFileSyncProgress] = useState<WorkspaceFileSyncProgress | null>(null);
   const [autoSyncEnabled, setAutoSyncEnabledState] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
@@ -758,10 +763,16 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
       // Load workspace cloud files manifest (lightweight metadata only)
       let loadedFilesCount = 0;
       try {
-        const filesList = await listWorkspaceCloudFiles(db, workspaceId);
+        const filesList = await listWorkspaceCloudFiles(db, workspaceId, {
+          suppressPermissionLog: true,
+        });
         loadedFilesCount = filesList.length;
+        setCloudFilesRulesPending(false);
         setCloudFiles(filesList);
-      } catch {
+      } catch (err) {
+        if (isPermissionDeniedError(err)) {
+          setCloudFilesRulesPending(true);
+        }
         setCloudFiles([]);
       }
 
@@ -1044,9 +1055,17 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
         let failedCount = 0;
         let downloadedHashes: Record<string, string> = {};
 
-        if (db && wsId) {
+        if (db && wsId && !cloudFilesRulesPending) {
           const referencedPaths = collectSnapshotUploadUrlsForCloud(merged);
-          const latestFiles = await listWorkspaceCloudFiles(db, wsId).catch(() => cloudFilesRef.current);
+          const latestFiles = await listWorkspaceCloudFiles(db, wsId, {
+            suppressPermissionLog: true,
+          }).catch((err) => {
+            if (isPermissionDeniedError(err)) {
+              setCloudFilesRulesPending(true);
+              return [] as WorkspaceFileRecord[];
+            }
+            return cloudFilesRef.current;
+          });
           if (latestFiles.length > 0) {
             setCloudFiles(latestFiles);
             const downloadReport = await downloadMissingWorkspaceFilesForLocal(db, {
@@ -1102,7 +1121,7 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
         return false;
       }
     },
-    [activeWorkspaceId, exportTournamentDbJson, importTournamentDbJson, socketUrl],
+    [activeWorkspaceId, cloudFilesRulesPending, exportTournamentDbJson, importTournamentDbJson, socketUrl],
   );
 
   // Optional live auto-sync listener (gated on verified auth, active room, and toggle)
@@ -1329,7 +1348,8 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
       !user ||
       !isEmailVerified ||
       !activeWorkspaceId ||
-      activeWorkspace?.workspaceId !== activeWorkspaceId
+      activeWorkspace?.workspaceId !== activeWorkspaceId ||
+      cloudFilesRulesPending
     ) {
       return undefined;
     }
@@ -1337,12 +1357,18 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
     const unsubscribe = onSnapshot(
       query(collection(db, 'workspaces', activeWorkspaceId, 'files'), limit(MAX_WORKSPACE_FILES_LIST)),
       (snap) => {
+        setCloudFilesRulesPending(false);
         const list = snap.docs
           .map((docSnap) => mapWorkspaceFileDoc(activeWorkspaceId, docSnap.id, docSnap.data()))
           .sort((a, b) => (b.updatedAtMs || 0) - (a.updatedAtMs || 0) || a.fileName.localeCompare(b.fileName));
         setCloudFiles(list);
       },
       (err) => {
+        if (isPermissionDeniedError(err)) {
+          setCloudFilesRulesPending(true);
+          setCloudFiles([]);
+          return;
+        }
         try {
           handleFirestoreError(err, OperationType.LIST, filesPath);
         } catch {
@@ -1351,7 +1377,15 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
       },
     );
     return unsubscribe;
-  }, [activeWorkspace?.workspaceId, activeWorkspaceId, authReady, isBroadcastOnlyWindow, isEmailVerified, user]);
+  }, [
+    activeWorkspace?.workspaceId,
+    activeWorkspaceId,
+    authReady,
+    cloudFilesRulesPending,
+    isBroadcastOnlyWindow,
+    isEmailVerified,
+    user,
+  ]);
 
   const activeRole = useMemo<WorkspaceRole | null>(() => {
     if (!user || !activeWorkspace) return null;
@@ -2761,7 +2795,11 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
       setFeedback(null);
       try {
         // Delete cloud-synced files & chunks before removing workspace doc (so ownership checks pass)
-        const filesToDelete = await listWorkspaceCloudFiles(db, workspaceId).catch(() => cloudFiles);
+        const filesToDelete = cloudFilesRulesPending
+          ? []
+          : await listWorkspaceCloudFiles(db, workspaceId, {
+              suppressPermissionLog: true,
+            }).catch(() => cloudFiles);
         for (const f of filesToDelete) {
           await deleteWorkspaceFileFromFirestore(db, workspaceId, f.fileId).catch(() => undefined);
         }
@@ -2810,7 +2848,16 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
         setIsBusy(false);
       }
     },
-    [activeWorkspace, activeWorkspaceId, members, pendingInvites, persistActiveWorkspaceId, refreshWorkspaces],
+    [
+      activeWorkspace,
+      activeWorkspaceId,
+      cloudFiles,
+      cloudFilesRulesPending,
+      members,
+      pendingInvites,
+      persistActiveWorkspaceId,
+      refreshWorkspaces,
+    ],
   );
 
   const resolvePushConflict = useCallback(
@@ -2849,6 +2896,8 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
       incomingInvites,
       cloudState,
       cloudFiles,
+      cloudFilesRulesPending,
+      firebaseProjectId: activeFirebaseProjectId,
       fileSyncProgress,
       autoSyncEnabled,
       setAutoSyncEnabled,
@@ -2901,6 +2950,7 @@ export function TeamWorkspaceProvider({ children }: { children: React.ReactNode 
       changeAccountPassword,
       clearFeedback,
       cloudFiles,
+      cloudFilesRulesPending,
       cloudState,
       createWorkspace,
       declineIncomingInvite,

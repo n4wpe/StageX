@@ -11,7 +11,11 @@ import {
   type Firestore,
   type Timestamp,
 } from 'firebase/firestore';
-import { handleFirestoreError, OperationType } from '../lib/firebase';
+import {
+  handleFirestoreError,
+  isPermissionDeniedError,
+  OperationType,
+} from '../lib/firebase';
 import type {
   AudioDirectorConfig,
   BundledUploadFile,
@@ -732,6 +736,7 @@ export function mapWorkspaceFileDoc(
 export async function listWorkspaceCloudFiles(
   db: Firestore,
   workspaceId: string,
+  options?: { suppressPermissionLog?: boolean },
 ): Promise<WorkspaceFileRecord[]> {
   const filesPath = `workspaces/${workspaceId}/files`;
   try {
@@ -742,6 +747,9 @@ export async function listWorkspaceCloudFiles(
       .map((docSnap) => mapWorkspaceFileDoc(workspaceId, docSnap.id, docSnap.data()))
       .sort((a, b) => (b.updatedAtMs || 0) - (a.updatedAtMs || 0) || a.fileName.localeCompare(b.fileName));
   } catch (err) {
+    if (options?.suppressPermissionLog && isPermissionDeniedError(err)) {
+      throw err;
+    }
     handleFirestoreError(err, OperationType.LIST, filesPath);
   }
 }

@@ -81,6 +81,8 @@ export function WorkspacePage() {
     incomingInvites,
     cloudState,
     cloudFiles,
+    cloudFilesRulesPending,
+    firebaseProjectId,
     fileSyncProgress,
     autoSyncEnabled,
     setAutoSyncEnabled,
@@ -1247,6 +1249,36 @@ export function WorkspacePage() {
                       </button>
                     </div>
                   </div>
+
+                  {cloudFilesRulesPending && (
+                    <div
+                      data-testid="workspace-cloud-files-rules-notice"
+                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900"
+                    >
+                      <div className="space-y-0.5">
+                        <div className="font-semibold">
+                          Deploy updated Firestore rules to enable Cloud Files
+                          {firebaseProjectId ? ` (${firebaseProjectId})` : ''}
+                        </div>
+                        <p className="text-[11px] text-amber-800">
+                          Run{' '}
+                          <code className="px-1 py-0.5 rounded bg-amber-100 font-mono text-[11px]">
+                            firebase deploy --only firestore:rules
+                          </code>{' '}
+                          or paste the updated <code className="font-mono">firestore.rules</code>{' '}
+                          into Firebase Console &rarr; Firestore &rarr; Rules.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void refreshWorkspaces()}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-amber-300 bg-white hover:bg-amber-100 text-amber-900 text-[11px] font-semibold whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        <RefreshCw className="w-3 h-3" />
+                        <span>Recheck</span>
+                      </button>
+                    </div>
+                  )}
 
                   {/* Category Filters */}
                   {cloudFiles.length > 0 && (
