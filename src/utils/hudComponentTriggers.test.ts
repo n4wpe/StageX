@@ -166,4 +166,13 @@ test('sanitizeOverlayFlags preserves HUD trigger flags and defaults them safely'
     sanitizeOverlayFlags({ showKillfeedTeamTags: false }).showKillfeedTeamTags,
     false,
   );
+  assert.equal(defaults.sidebarStyle, 'STANDARD');
+  assert.equal(
+    sanitizeOverlayFlags({ sidebarStyle: 'COMPACT' }).sidebarStyle,
+    'COMPACT',
+  );
+  assert.equal(
+    sanitizeOverlayFlags({ sidebarStyle: 'INVALID_STYLE' as never }).sidebarStyle,
+    'STANDARD',
+  );
 });

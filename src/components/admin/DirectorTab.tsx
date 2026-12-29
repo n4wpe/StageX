@@ -1332,6 +1332,47 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
               </div>
             </div>
 
+            {/* Player Sidebar Style */}
+            <div className="sm:col-span-2 p-3 rounded-[10px] bg-[#F8FAFC] border border-slate-200 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="block text-[11px] font-semibold text-[#475569] uppercase tracking-wider">
+                  {tr('Player Sidebar Style', '侧边栏样式')}
+                </span>
+                <span className="text-[11px] text-slate-500">
+                  {tr(
+                    'Choose full-size sidebars with avatars or compact sidebars without avatars',
+                    '选择带头像的标准侧边栏或不带头像的紧凑侧边栏',
+                  )}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                {(
+                  [
+                    { id: 'STANDARD', label: tr('Standard (With Avatars)', '标准（带头像）') },
+                    { id: 'COMPACT', label: tr('Compact (No Avatars)', '紧凑（无头像）') },
+                  ] as const
+                ).map((opt) => {
+                  const isSelected =
+                    (overlayFlags.sidebarStyle ?? 'STANDARD') === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      data-testid={`director-sidebar-style-${opt.id.toLowerCase()}`}
+                      onClick={() => updateOverlayFlags({ sidebarStyle: opt.id })}
+                      className={`py-1.5 px-2 rounded-[8px] text-xs font-bold transition-colors cursor-pointer ${
+                        isSelected
+                          ? 'bg-[#0284C7] text-white'
+                          : 'bg-white shadow-sm text-slate-600 hover:text-[#0F172A]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             {/* Player Avatar Fallback */}
             <div className="sm:col-span-2 p-3 rounded-[10px] bg-[#F8FAFC] border border-slate-200 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">

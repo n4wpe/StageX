@@ -94,7 +94,6 @@ export function FocusedPlayerCard({
     demo1v1Enabled,
     clutch1v1Latch,
     isObsMode,
-    isOverlayMode,
   } = useHudDemoPreview();
   const { standardHudHidden } = useTimeoutHudChoreography();
   const effectiveHudHidden = !replayMinimalMode && standardHudHidden;
@@ -373,14 +372,13 @@ export function FocusedPlayerCard({
               data-vdo-active={String(isVdoCamActive)}
               style={{
                 width: `${FOCUSED_CARD_WIDTH_PX}px`,
-                height: isOverlayMode ? '42px' : `${FOCUSED_AVATAR_HEIGHT_PX}px`,
+                height: `${FOCUSED_AVATAR_HEIGHT_PX}px`,
                 background: 'transparent',
                 backgroundColor: 'transparent',
               }}
               className="relative flex shrink-0 items-end justify-center overflow-hidden rounded-t-[5px] rounded-b-none bg-transparent shadow-none"
             >
-              {/* 5px Inline (Inside) Left-to-Right CT Middle -> T Middle Gradient Border (hidden in Open Overlay avatar-free mode) */}
-              {!isOverlayMode && (
+              {/* 5px Inline (Inside) Left-to-Right CT Middle -> T Middle Gradient Border */}
               <svg
                 data-testid="focused-player-avatar-stroke"
                 aria-hidden="true"
@@ -407,10 +405,8 @@ export function FocusedPlayerCard({
                   strokeWidth={FOCUSED_AVATAR_BORDER_PX}
                 />
               </svg>
-              )}
 
-              {/* Focused Placeholder Interior: hidden strictly in Open Overlay mode */}
-              {!isOverlayMode && (
+              {/* Focused Placeholder Interior */}
               <div
                 style={{
                   inset: `${FOCUSED_AVATAR_BORDER_PX}px`,
@@ -546,7 +542,6 @@ export function FocusedPlayerCard({
                   </div>
                 ) : null}
               </div>
-              )}
 
               {/* Bottom-Left Corner of Avatar Placeholder: Equally Spaced Utility Icons */}
               {carriedUtilities.length > 0 && (

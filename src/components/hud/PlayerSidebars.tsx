@@ -112,8 +112,6 @@ function resolveTeamUtilityTier(
   return { adjective: labels.great, noun: labels.noun, color: '#34D399' };
 }
 
-const OVERLAY_SIDEBAR_SCALE = 0.84;
-
 interface TeamUtilityHeaderProps {
   players: NormalizedPlayer[];
   side: TeamSide;
@@ -699,7 +697,7 @@ export const SidePlayerBar = React.memo(function SidePlayerBar({
           playbackRate={hostTimescale}
         />
 
-        {/* Player Avatar Portrait Tile (hidden strictly in Open Overlay mode) */}
+        {/* Player Avatar Portrait Tile (hidden when Compact No-Avatar sidebar option is selected) */}
         {!hideAvatar && (
         <div
           data-testid={`player-sidebar-avatar-${player.steamId64}`}
@@ -1135,6 +1133,38 @@ export const SidePlayerBar = React.memo(function SidePlayerBar({
                   </span>
                 </span>
               </div>
+
+              {/* Compact (No-Avatar) Sidebar Zeus x27 Badge on Row 2 between K/D and Pistol slot so Zeus x27 is never lost */}
+              {hideAvatar && player.isAlive && zeusState.hasZeus && (
+                <div
+                  data-testid={`player-zeus-badge-${player.steamId64}`}
+                  data-active={String(zeusState.isZeusActive)}
+                  aria-label="Carrying Zeus x27"
+                  style={{
+                    position: 'absolute',
+                    top: '50%',
+                    transform: 'translateY(-50%)',
+                    opacity: zeusState.isZeusActive ? 1 : 0.62,
+                    transition: `opacity ${eliminationCurve}`,
+                    ...(isLeft ? { left: '158px' } : { right: '158px' }),
+                  }}
+                  className="stagex-overlay-no-drop-shadow pointer-events-none z-20 flex h-[15px] w-[19px] items-center justify-center drop-shadow-[0_1px_2px_rgba(0,0,0,0.92)]"
+                >
+                  <UploadedWeaponIcon
+                    weaponKey="zeusx27"
+                    isActive={zeusState.isZeusActive}
+                    flipHorizontal={!isLeft}
+                    style={{
+                      maxWidth: '19px',
+                      maxHeight: '15px',
+                      width: 'auto',
+                      height: 'auto',
+                      objectFit: 'contain',
+                      display: 'block',
+                    }}
+                  />
+                </div>
+              )}
 
               {/* [Fixed Pistol Box (28x18)] + 4px gap + [4 Fixed Utility Boxes (15x18 each)] starting at 185px from outer card edge, fades cleanly on death */}
               <div
@@ -1734,10 +1764,11 @@ export function PlayerSidebars({ replayMinimalMode = false }: PlayerSidebarsProp
     demo1v1CamsEnabled,
     clutch1v1Latch,
     isObsMode,
-    isOverlayMode,
   } = useHudDemoPreview();
-  const effectiveSidebarWidthPx = isOverlayMode ? SIDEBAR_CARD_BODY_WIDTH_PX : SIDEBAR_WIDTH_PX;
-  const sidebarScale = isOverlayMode ? OVERLAY_SIDEBAR_SCALE : 1;
+  const isCompactSidebar = overlayFlags.sidebarStyle === 'COMPACT';
+  const effectiveSidebarWidthPx = isCompactSidebar
+    ? SIDEBAR_CARD_BODY_WIDTH_PX
+    : SIDEBAR_WIDTH_PX;
   const { standardHudHidden, standardHudReturnDelayMs } = useTimeoutHudChoreography();
   const effectiveHudHidden = !replayMinimalMode && standardHudHidden;
   const choreoTransition = computeTimeoutHudTransition(
@@ -2155,7 +2186,7 @@ export function PlayerSidebars({ replayMinimalMode = false }: PlayerSidebarsProp
           teamMeta={align === 'left' ? leftTeamView.meta : rightTeamView.meta}
           avatarFallbackMode={overlayFlags.playerAvatarFallback ?? 'SILHOUETTE'}
           mapsPanelLogoMode={overlayFlags.mapsPanelLogoMode}
-          hideAvatar={isOverlayMode}
+          hideAvatar={isCompactSidebar}
           isChinaVersion={overlayFlags.broadcastEdition === 'CHINA'}
           onFocus={() => {
             if (isDemoModeActive) {
@@ -2176,12 +2207,10 @@ export function PlayerSidebars({ replayMinimalMode = false }: PlayerSidebarsProp
       <HudComponentAnchor anchor="bottom-left" zIndex={20}>
       <div
         style={{
-          bottom: isOverlayMode
-            ? `${Number((38.1 + stackHeightPx * sidebarScale + 10).toFixed(1))}px`
-            : '501.1px',
+          bottom: '501.1px',
           transform: effectiveHudHidden
-            ? `translate3d(-440px, 0, 0) scale(${sidebarScale})`
-            : `translate3d(0, 0, 0) scale(${sidebarScale})`,
+            ? 'translate3d(-440px, 0, 0)'
+            : 'translate3d(0, 0, 0)',
           transformOrigin: 'bottom left',
           opacity: effectiveHudHidden ? 0 : 1,
           transitionProperty: 'transform, opacity',
@@ -2209,14 +2238,15 @@ export function PlayerSidebars({ replayMinimalMode = false }: PlayerSidebarsProp
         data-testid="hud-sidebar-left"
         data-team-slot="A"
         data-column-side={leftTeamView.side}
+        data-sidebar-style={isCompactSidebar ? 'COMPACT' : 'STANDARD'}
         data-1v1-active={is1v1Active ? 'true' : 'false'}
         style={{
           bottom: '38.1px',
           width: `${effectiveSidebarWidthPx}px`,
           height: `${stackHeightPx}px`,
           transform: effectiveHudHidden
-            ? `translate3d(-440px, 0, 0) scale(${sidebarScale})`
-            : `translate3d(0, 0, 0) scale(${sidebarScale})`,
+            ? 'translate3d(-440px, 0, 0)'
+            : 'translate3d(0, 0, 0)',
           transformOrigin: 'bottom left',
           opacity: effectiveHudHidden ? 0 : 1,
           transitionProperty: 'transform, opacity',
@@ -2254,12 +2284,10 @@ export function PlayerSidebars({ replayMinimalMode = false }: PlayerSidebarsProp
       <HudComponentAnchor anchor="bottom-right" zIndex={20}>
       <div
         style={{
-          bottom: isOverlayMode
-            ? `${Number((38.1 + stackHeightPx * sidebarScale + 10).toFixed(1))}px`
-            : '501.1px',
+          bottom: '501.1px',
           transform: effectiveHudHidden
-            ? `translate3d(440px, 0, 0) scale(${sidebarScale})`
-            : `translate3d(0, 0, 0) scale(${sidebarScale})`,
+            ? 'translate3d(440px, 0, 0)'
+            : 'translate3d(0, 0, 0)',
           transformOrigin: 'bottom right',
           opacity: effectiveHudHidden ? 0 : 1,
           transitionProperty: 'transform, opacity',
@@ -2287,14 +2315,15 @@ export function PlayerSidebars({ replayMinimalMode = false }: PlayerSidebarsProp
         data-testid="hud-sidebar-right"
         data-team-slot="B"
         data-column-side={rightTeamView.side}
+        data-sidebar-style={isCompactSidebar ? 'COMPACT' : 'STANDARD'}
         data-1v1-active={is1v1Active ? 'true' : 'false'}
         style={{
           bottom: '38.1px',
           width: `${effectiveSidebarWidthPx}px`,
           height: `${stackHeightPx}px`,
           transform: effectiveHudHidden
-            ? `translate3d(440px, 0, 0) scale(${sidebarScale})`
-            : `translate3d(0, 0, 0) scale(${sidebarScale})`,
+            ? 'translate3d(440px, 0, 0)'
+            : 'translate3d(0, 0, 0)',
           transformOrigin: 'bottom right',
           opacity: effectiveHudHidden ? 0 : 1,
           transitionProperty: 'transform, opacity',

@@ -237,9 +237,9 @@ export const BroadcastOverlays: React.FC<BroadcastOverlaysProps> = ({
     isObsMode,
     isOverlayMode,
   } = useHudDemoPreview();
-  const radarSizePx = isOverlayMode ? 420 : 349;
-  const radarLeftClass = isOverlayMode ? 'left-[28px]' : 'left-[41px]';
-  const radarSlideOutPx = isOverlayMode ? -480 : -410;
+  const radarSizePx = 349;
+  const radarLeftClass = 'left-[41px]';
+  const radarSlideOutPx = -410;
   const { standardHudHidden, standardHudReturnDelayMs } = useTimeoutHudChoreography();
   const effectiveHudHidden = !replayMinimalOnly && standardHudHidden;
   const choreoTransition = computeTimeoutHudTransition(
@@ -1271,8 +1271,7 @@ export const BroadcastOverlays: React.FC<BroadcastOverlaysProps> = ({
             </div>
           )}
 
-          {/* 152px x 75px Players Alive / Clutch Situation Module (hidden strictly in Open Overlay mode) */}
-          {!isOverlayMode && (
+          {/* 152px x 75px Players Alive / Clutch Situation Module */}
           <div
             data-testid="hud-players-alive-box"
             data-clutch-situation={isClutchSituation ? 'true' : 'false'}
@@ -1346,7 +1345,6 @@ export const BroadcastOverlays: React.FC<BroadcastOverlaysProps> = ({
               />
             </div>
           </div>
-          )}
         </div>
       </div>
       </HudComponentAnchor>

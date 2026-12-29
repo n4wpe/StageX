@@ -886,6 +886,7 @@ export const DEFAULT_OVERLAY_FLAGS: OverlayFlags = {
   showOverlayDemoSpeed: true,
   showOverlayObsCompanion: true,
   broadcastEdition: 'WORLD',
+  sidebarStyle: 'STANDARD',
   minimapMode: 'CUSTOM',
   radarAutoZoom: false,
   radarAutoZoomMax: 1.85,
@@ -981,6 +982,7 @@ export function sanitizeOverlayFlags(raw?: Partial<OverlayFlags> | null): Overla
     showOverlayDemoSpeed: raw?.showOverlayDemoSpeed ?? true,
     showOverlayObsCompanion: raw?.showOverlayObsCompanion ?? true,
     broadcastEdition: raw?.broadcastEdition === 'CHINA' ? 'CHINA' : 'WORLD',
+    sidebarStyle: raw?.sidebarStyle === 'COMPACT' ? 'COMPACT' : 'STANDARD',
     minimapMode: raw?.minimapMode === 'CUTOUT' ? 'CUTOUT' : 'CUSTOM',
     radarAutoZoom: Boolean(raw?.radarAutoZoom),
     radarAutoZoomMax:

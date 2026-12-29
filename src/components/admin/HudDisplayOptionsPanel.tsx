@@ -21,7 +21,7 @@ export function HudDisplayOptionsPanel({
   const { overlayFlags: liveOverlayFlags, updateOverlayFlags: liveUpdateOverlayFlags } = useStageX();
   const overlayFlags = values ? { ...liveOverlayFlags, ...values } : liveOverlayFlags;
   const updateOverlayFlags = onChange ?? liveUpdateOverlayFlags;
-  const { ui } = useUiTranslation();
+  const { ui, tr } = useUiTranslation();
   const hd = ui.hudDisplay;
 
   const mapsTestIdPrefix = testIdPrefix === 'match-' ? 'maps-panel-logo-mode-' : `${testIdPrefix}maps-panel-logo-mode-`;
@@ -229,6 +229,49 @@ export function HudDisplayOptionsPanel({
                     ? 'bg-[#0284C7] text-white shadow-xs'
                     : 'text-slate-600 hover:text-[#0F172A]'
                 }`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Player Sidebar Style */}
+      <div className={compact ? 'pt-2 border-t border-slate-200 space-y-2' : 'space-y-1.5'}>
+        <div>
+          <span className="block text-xs font-medium text-[#0F172A]">
+            {tr('Player Sidebar Style', '侧边栏样式')}
+          </span>
+          {!compact && (
+            <span className="block text-[11px] text-slate-500 mt-0.5">
+              {tr(
+                'Choose full-size sidebars with avatars or compact sidebars without avatars.',
+                '选择带头像的标准侧边栏或不带头像的紧凑侧边栏。',
+              )}
+            </span>
+          )}
+        </div>
+        <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100/80 border border-slate-200 rounded-lg">
+          {(
+            [
+              { id: 'STANDARD', label: tr('Standard (With Avatars)', '标准（带头像）') },
+              { id: 'COMPACT', label: tr('Compact (No Avatars)', '紧凑（无头像）') },
+            ] as const
+          ).map((opt) => {
+            const active = (overlayFlags.sidebarStyle ?? 'STANDARD') === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                data-testid={`${testIdPrefix}sidebar-style-${opt.id.toLowerCase()}`}
+                onClick={() => updateOverlayFlags({ sidebarStyle: opt.id })}
+                className={`py-1.5 px-2 rounded-md text-xs font-semibold transition-colors truncate cursor-pointer ${
+                  active
+                    ? 'bg-[#0284C7] text-white shadow-xs'
+                    : 'text-slate-600 hover:text-[#0F172A]'
+                }`}
+                title={opt.label}
               >
                 {opt.label}
               </button>

@@ -96,6 +96,7 @@ interface HudDisplayDraft {
   showKillfeedTeamTags: boolean;
   showOverlayDemoSpeed: boolean;
   showOverlayObsCompanion: boolean;
+  sidebarStyle: 'STANDARD' | 'COMPACT';
   playerAvatarFallback: 'SILHOUETTE' | 'TEAM_LOGO';
   focusedPlaceholderFallback: 'SILHOUETTE' | 'TEAM_LOGO' | 'TRANSPARENT';
   mapsPanelLogoMode: 'ORIGINAL' | 'MONO_WHITE' | 'MONO_BLACK';
@@ -144,6 +145,7 @@ function pickHudDisplayDraft(flags: OverlayFlags): HudDisplayDraft {
     showKillfeedTeamTags: flags.showKillfeedTeamTags ?? true,
     showOverlayDemoSpeed: flags.showOverlayDemoSpeed ?? true,
     showOverlayObsCompanion: flags.showOverlayObsCompanion ?? true,
+    sidebarStyle: flags.sidebarStyle === 'COMPACT' ? 'COMPACT' : 'STANDARD',
     playerAvatarFallback: flags.playerAvatarFallback ?? 'SILHOUETTE',
     focusedPlaceholderFallback: flags.focusedPlaceholderFallback ?? 'SILHOUETTE',
     mapsPanelLogoMode: flags.mapsPanelLogoMode ?? 'ORIGINAL',
@@ -339,6 +341,7 @@ export function SettingsPage({
     overlayFlags.showKillfeedTeamTags,
     overlayFlags.showOverlayDemoSpeed,
     overlayFlags.showOverlayObsCompanion,
+    overlayFlags.sidebarStyle,
     overlayFlags.playerAvatarFallback,
     overlayFlags.focusedPlaceholderFallback,
     overlayFlags.mapsPanelLogoMode,

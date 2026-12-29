@@ -3179,7 +3179,7 @@ export const TopScoreboard: React.FC<TopScoreboardProps> = ({
               top: '100%',
               left: '50%',
               transform: 'translateX(-50%)',
-              marginTop: isOverlayMode ? '52px' : '2px',
+              marginTop: isOverlayMode && (overlayFlags.showOverlayDemoSpeed ?? true) ? '52px' : '2px',
             }}
             className="pointer-events-none absolute z-20 overflow-hidden"
           >
