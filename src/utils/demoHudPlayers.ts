@@ -97,8 +97,8 @@ const DEMO_TEAM_A_TEMPLATES: readonly DemoPlayerTemplate[] = [
     realName: 'Player 2',
     countryCode: 'EE',
     role: 'Lurker',
-    hp: 74,
-    armor: 92,
+    hp: 100,
+    armor: 100,
     helmet: true,
     money: 3200,
     roundSpent: 4100,
@@ -134,8 +134,8 @@ const DEMO_TEAM_A_TEMPLATES: readonly DemoPlayerTemplate[] = [
     realName: 'Player 3',
     countryCode: 'FR',
     role: 'IGL',
-    hp: 34,
-    armor: 68,
+    hp: 100,
+    armor: 100,
     helmet: true,
     money: 1950,
     roundSpent: 4400,
@@ -208,9 +208,9 @@ const DEMO_TEAM_A_TEMPLATES: readonly DemoPlayerTemplate[] = [
     realName: 'Player 5',
     countryCode: 'IL',
     role: 'Entry Fragger',
-    hp: 0,
-    armor: 0,
-    helmet: false,
+    hp: 100,
+    armor: 100,
+    helmet: true,
     money: 1400,
     roundSpent: 4300,
     kills: 15,
@@ -220,22 +220,22 @@ const DEMO_TEAM_A_TEMPLATES: readonly DemoPlayerTemplate[] = [
     hsPercent: 58,
     roundKills: 1,
     roundDamageDealt: 89,
-    isAlive: false,
+    isAlive: true,
     bombRadiusMultiplier: 1.4,
     ctLoadout: {
       activeWeapon: 'weapon_m4a1_silencer',
-      weapons: [],
-      ammoClip: 0,
-      ammoReserve: 0,
-      utility: [],
+      weapons: ['weapon_m4a1_silencer', 'weapon_usp_silencer', 'weapon_knife'],
+      ammoClip: 20,
+      ammoReserve: 80,
+      utility: ['smoke', 'flash', 'he'],
       hasDefuseKit: false,
     },
     tLoadout: {
       activeWeapon: 'weapon_ak47',
-      weapons: [],
-      ammoClip: 0,
-      ammoReserve: 0,
-      utility: [],
+      weapons: ['weapon_ak47', 'weapon_glock', 'weapon_knife'],
+      ammoClip: 30,
+      ammoReserve: 90,
+      utility: ['molotov', 'smoke', 'flash'],
       hasBomb: false,
     },
   },
@@ -285,7 +285,7 @@ const DEMO_TEAM_B_TEMPLATES: readonly DemoPlayerTemplate[] = [
     realName: 'Player 7',
     countryCode: 'RU',
     role: 'AWPer',
-    hp: 88,
+    hp: 100,
     armor: 100,
     helmet: true,
     money: 6150,
@@ -322,8 +322,8 @@ const DEMO_TEAM_B_TEMPLATES: readonly DemoPlayerTemplate[] = [
     realName: 'Player 8',
     countryCode: 'RU',
     role: 'IGL',
-    hp: 46,
-    armor: 78,
+    hp: 100,
+    armor: 100,
     helmet: true,
     money: 2850,
     roundSpent: 4100,
@@ -396,9 +396,9 @@ const DEMO_TEAM_B_TEMPLATES: readonly DemoPlayerTemplate[] = [
     realName: 'Player 10',
     countryCode: 'RU',
     role: 'Lurker',
-    hp: 0,
-    armor: 0,
-    helmet: false,
+    hp: 100,
+    armor: 100,
+    helmet: true,
     money: 2100,
     roundSpent: 3900,
     kills: 12,
@@ -408,22 +408,22 @@ const DEMO_TEAM_B_TEMPLATES: readonly DemoPlayerTemplate[] = [
     hsPercent: 53,
     roundKills: 0,
     roundDamageDealt: 74,
-    isAlive: false,
+    isAlive: true,
     bombRadiusMultiplier: 1.9,
     ctLoadout: {
       activeWeapon: 'weapon_m4a1_silencer',
-      weapons: [],
-      ammoClip: 0,
-      ammoReserve: 0,
-      utility: [],
-      hasDefuseKit: false,
+      weapons: ['weapon_m4a1_silencer', 'weapon_usp_silencer', 'weapon_knife'],
+      ammoClip: 20,
+      ammoReserve: 80,
+      utility: ['smoke', 'flash', 'he'],
+      hasDefuseKit: true,
     },
     tLoadout: {
       activeWeapon: 'weapon_ak47',
-      weapons: [],
-      ammoClip: 0,
-      ammoReserve: 0,
-      utility: [],
+      weapons: ['weapon_ak47', 'weapon_glock', 'weapon_knife'],
+      ammoClip: 30,
+      ammoReserve: 90,
+      utility: ['molotov', 'smoke', 'flash'],
       hasBomb: false,
     },
   },
@@ -563,7 +563,7 @@ export function buildDemoHudRoster({
     for (const p of teamAPlayers) {
       const isLeftDuelist = p.canonicalSlot === 4;
       p.isAlive = isLeftDuelist;
-      p.hp = isLeftDuelist ? 48 : 0;
+      p.hp = isLeftDuelist ? 100 : 0;
       if (isLeftDuelist) {
         p.roundKills = Math.max(1, p.roundKills ?? 0);
       } else {
@@ -578,7 +578,7 @@ export function buildDemoHudRoster({
     for (const p of teamBPlayers) {
       const isRightDuelist = p.canonicalSlot === 7;
       p.isAlive = isRightDuelist;
-      p.hp = isRightDuelist ? 49 : 0;
+      p.hp = isRightDuelist ? 100 : 0;
       if (isRightDuelist) {
         p.roundKills = Math.max(2, p.roundKills ?? 0);
       } else {

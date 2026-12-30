@@ -41,6 +41,8 @@ import {
   type HudDemoPhasePreview,
 } from './HudModeContext';
 import { PauseLowerThirdBug } from './PauseLowerThirdBug';
+import { RoundHistoryBar } from './RoundHistoryBar';
+import { FreezetimeStatPanels } from './FreezetimeStatPanels';
 import { OverlayDemoTimescalePanel } from './OverlayDemoTimescalePanel';
 import { OverlayObsCompanionPanel } from './OverlayObsCompanionPanel';
 import { PlayerSidebars } from './PlayerSidebars';
@@ -600,6 +602,8 @@ export function HudCanvas({
             {showOverlayObsCompanion && <OverlayObsCompanionPanel />}
             <PlayerSidebars />
             <FocusedPlayerCard />
+            <RoundHistoryBar />
+            <FreezetimeStatPanels />
             <TimeoutOverlay />
             <PauseLowerThirdBug />
           </div>

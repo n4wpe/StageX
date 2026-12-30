@@ -70,12 +70,18 @@ import {
   createRoundRegressionGuardState,
   evaluateGsiRoundProgression,
   DEFAULT_SPONSOR_ROTATION_MS,
+  FREEZETIME_ECONOMY_WINDOW_SEC,
+  FREEZETIME_HANDOFF_GAP_SEC,
   FREEZETIME_IMPACT_DURATION_MS,
   FREEZETIME_OPENING_WING_DELAY_MS,
+  FREEZETIME_ROTATION_PANELS,
+  FREEZETIME_STRAIGHT_ECONOMY_CHANCE,
   LIVE_OPENING_WING_HOLD_MS,
   MAX_SPONSOR_ROTATION_MS,
   MIN_SPONSOR_ROTATION_MS,
+  pickFreezetimeOpeningPanel,
   resolveFreezetimeSubPanelPhase,
+  selectFreezetimeRotationPanel,
   deriveDefaultTeamShortName,
   detectGsiGameVersion,
   evaluateAutoDirector,
@@ -97,6 +103,7 @@ import {
   getStingerLeadInSeconds,
   getVetoScoreTone,
   getWingCalloutSlideEasing,
+  resolveCanonicalCompletedRounds,
   resolveScoreboardOvertimeInfo,
   WING_CALLOUT_SLIDE_IN_EASING,
   WING_CALLOUT_SLIDE_OUT_EASING,
@@ -1298,6 +1305,124 @@ test('formatCountdown uses Math.ceil and computeDisplayRoundNumber fixes 0-index
   assert.equal(computeDisplayRoundNumber(0, 'live'), 1);
   assert.equal(computeDisplayRoundNumber(12, 'freezetime'), 13);
   assert.equal(computeDisplayRoundNumber(12, 'over'), 12);
+
+  // ESEA / backup-restored / halftime-reset demos where map.round lags behind ctScore + tScore (e.g. 15-9 with map.round=8)
+  assert.equal(resolveCanonicalCompletedRounds(8, 15, 9), 24);
+  assert.equal(
+    computeDisplayRoundNumber(8, 'live', { ctScore: 15, tScore: 9, mapPhase: 'live' }),
+    25,
+  );
+  assert.equal(
+    computeDisplayRoundNumber(8, 'freezetime', { ctScore: 15, tScore: 9, mapPhase: 'live' }),
+    25,
+  );
+  assert.equal(
+    computeDisplayRoundNumber(9, 'over', { ctScore: 15, tScore: 9, mapPhase: 'live' }),
+    24,
+  );
+  assert.equal(
+    computeDisplayRoundNumber(9, 'live', { ctScore: 15, tScore: 9, mapPhase: 'gameover' }),
+    24,
+  );
+
+  // parseRawGsiPayload reconciles ESEA reset map.round=8 at 15-9 to 24 completed rounds and transitions smoothly to 15-10
+  const baseLive = createInitialLiveTelemetry('de_mirage');
+  const eseaLive = parseRawGsiPayload(
+    {
+      map: {
+        name: 'de_mirage',
+        phase: 'live',
+        round: 8,
+        team_ct: { score: 15 },
+        team_t: { score: 9 },
+      },
+      round: { phase: 'live' },
+    },
+    baseLive,
+    10_000,
+  );
+  assert.equal(eseaLive.map.round, 24);
+  assert.equal(
+    computeDisplayRoundNumber(eseaLive.map.round, eseaLive.round.phase, {
+      ctScore: eseaLive.map.ctScore,
+      tScore: eseaLive.map.tScore,
+      mapPhase: eseaLive.map.phase,
+    }),
+    25,
+  );
+
+  const eseaOver = parseRawGsiPayload(
+    {
+      map: {
+        name: 'de_mirage',
+        phase: 'live',
+        round: 9,
+        team_ct: { score: 15 },
+        team_t: { score: 10 },
+      },
+      round: { phase: 'over', win_team: 'T' },
+    },
+    eseaLive,
+    11_000,
+  );
+  assert.equal(eseaOver.map.round, 25);
+  assert.equal(
+    computeDisplayRoundNumber(eseaOver.map.round, eseaOver.round.phase, {
+      ctScore: eseaOver.map.ctScore,
+      tScore: eseaOver.map.tScore,
+      mapPhase: eseaOver.map.phase,
+    }),
+    25,
+  );
+
+  const eseaNextFreeze = parseRawGsiPayload(
+    {
+      map: {
+        name: 'de_mirage',
+        phase: 'live',
+        round: 9,
+        team_ct: { score: 15 },
+        team_t: { score: 10 },
+      },
+      round: { phase: 'freezetime' },
+    },
+    eseaOver,
+    12_000,
+  );
+  assert.equal(eseaNextFreeze.map.round, 25);
+  assert.equal(
+    computeDisplayRoundNumber(eseaNextFreeze.map.round, eseaNextFreeze.round.phase, {
+      ctScore: eseaNextFreeze.map.ctScore,
+      tScore: eseaNextFreeze.map.tScore,
+      mapPhase: eseaNextFreeze.map.phase,
+    }),
+    26,
+  );
+
+  // Backward seek on ESEA demo drops cleanly to score sum
+  const eseaRewind = parseRawGsiPayload(
+    {
+      map: {
+        name: 'de_mirage',
+        phase: 'live',
+        round: 0,
+        team_ct: { score: 4 },
+        team_t: { score: 2 },
+      },
+      round: { phase: 'live' },
+    },
+    eseaNextFreeze,
+    13_000,
+  );
+  assert.equal(eseaRewind.map.round, 6);
+  assert.equal(
+    computeDisplayRoundNumber(eseaRewind.map.round, eseaRewind.round.phase, {
+      ctScore: eseaRewind.map.ctScore,
+      tScore: eseaRewind.map.tScore,
+      mapPhase: eseaRewind.map.phase,
+    }),
+    7,
+  );
 });
 
 test('computeFlashOpacity maps flashed intensities cleanly with 15-value unblind threshold', () => {
@@ -3114,75 +3239,194 @@ test('Batch #10: Sponsor carousel rotation interval clamps cleanly across 1s-120
   assert.equal(normalizeSponsorRotationIntervalMs(500), DEFAULT_SPONSOR_ROTATION_MS);
 });
 
-test('Batch #10: Freezetime sub-panel choreography sequences IMPACT PLAYER (0-5s) -> ECONOMY (5s+) -> Round Start fly-out', () => {
+test('Batch #10: Freezetime category shows 1 rotating panel before 5s remaining and EQ+LB during final 5s', () => {
   assert.equal(FREEZETIME_IMPACT_DURATION_MS, 5000);
+  assert.equal(FREEZETIME_ECONOMY_WINDOW_SEC, 5);
+  assert.equal(FREEZETIME_HANDOFF_GAP_SEC, 0.45);
+  assert.deepEqual(FREEZETIME_ROTATION_PANELS, [
+    'ROUND_HISTORY',
+    'OPENER_EFFICIENCY',
+    'ECONOMY_TREND',
+    'MULTI_CLUTCH',
+    'TOP_FRAGGERS_H2H',
+    'TEAM_UTILS_IMPACT',
+  ]);
 
-  // Phase 1: 0.0s to 4.999s of Freezetime with Impact Player data
+  // Early freezetime (> 5.45s remaining) picks 1 rotating panel per round
   assert.deepEqual(
     resolveFreezetimeSubPanelPhase({
       isFreezetime: true,
       isTimeoutActive: false,
-      hasImpactPlayer: true,
-      freezetimeElapsedMs: 0,
       roundPhase: 'freezetime',
+      freezetimeRemainingSec: 15,
+      roundNumber: 1,
     }),
-    { activePanel: 'IMPACT_PLAYER', isRoundStartFlyOut: false },
+    { activePanel: 'ROUND_HISTORY', isRoundStartFlyOut: false },
   );
   assert.deepEqual(
     resolveFreezetimeSubPanelPhase({
       isFreezetime: true,
       isTimeoutActive: false,
-      hasImpactPlayer: true,
-      freezetimeElapsedMs: 4999,
       roundPhase: 'freezetime',
+      freezetimeRemainingSec: 15,
+      roundNumber: 2,
     }),
-    { activePanel: 'IMPACT_PLAYER', isRoundStartFlyOut: false },
+    { activePanel: 'OPENER_EFFICIENCY', isRoundStartFlyOut: false },
   );
-
-  // Phase 2: 5.0s+ of Freezetime transitions to Equip. Value / Loss Bonus panel
   assert.deepEqual(
     resolveFreezetimeSubPanelPhase({
       isFreezetime: true,
       isTimeoutActive: false,
-      hasImpactPlayer: true,
-      freezetimeElapsedMs: 5000,
       roundPhase: 'freezetime',
+      freezetimeRemainingSec: 5.6,
+      roundNumber: 6,
     }),
-    { activePanel: 'ECONOMY', isRoundStartFlyOut: false },
+    { activePanel: 'TEAM_UTILS_IMPACT', isRoundStartFlyOut: false },
   );
 
-  // Round 1 / Warmup (no Impact Player): shows Equip. Value / Loss Bonus immediately at 0ms
+  // Brief handoff gap (5.0 < remaining <= 5.45) hides Round History before Economy enters
   assert.deepEqual(
     resolveFreezetimeSubPanelPhase({
       isFreezetime: true,
       isTimeoutActive: false,
-      hasImpactPlayer: false,
-      freezetimeElapsedMs: 0,
       roundPhase: 'freezetime',
-    }),
-    { activePanel: 'ECONOMY', isRoundStartFlyOut: false },
-  );
-
-  // Tactical Timeout hides both sub-panels
-  assert.deepEqual(
-    resolveFreezetimeSubPanelPhase({
-      isFreezetime: true,
-      isTimeoutActive: true,
-      hasImpactPlayer: true,
-      freezetimeElapsedMs: 1000,
-      roundPhase: 'freezetime',
+      freezetimeRemainingSec: 5.2,
+      roundNumber: 6,
     }),
     { activePanel: 'HIDDEN', isRoundStartFlyOut: false },
   );
 
-  // Phase 3: Round Start ("live") triggers swift upward fly-out behind TopScoreboard
+  // Final 5s of freezetime (<= 5.0s remaining) switches cleanly to Equip. Value + Loss Bonus (ECONOMY)
+  assert.deepEqual(
+    resolveFreezetimeSubPanelPhase({
+      isFreezetime: true,
+      isTimeoutActive: false,
+      roundPhase: 'freezetime',
+      freezetimeRemainingSec: 5.0,
+      roundNumber: 6,
+    }),
+    { activePanel: 'ECONOMY', isRoundStartFlyOut: false },
+  );
+  assert.deepEqual(
+    resolveFreezetimeSubPanelPhase({
+      isFreezetime: true,
+      isTimeoutActive: false,
+      roundPhase: 'freezetime',
+      freezetimeRemainingSec: 1.2,
+      roundNumber: 6,
+    }),
+    { activePanel: 'ECONOMY', isRoundStartFlyOut: false },
+  );
+
+  // When no rotating panel is eligible (e.g. Round 1 with 0 completed rounds), stay HIDDEN until 5s, then show ECONOMY
+  assert.deepEqual(
+    resolveFreezetimeSubPanelPhase({
+      isFreezetime: true,
+      isTimeoutActive: false,
+      roundPhase: 'freezetime',
+      freezetimeRemainingSec: 12,
+      roundNumber: 1,
+      availableRotationPanels: [],
+    }),
+    { activePanel: 'HIDDEN', isRoundStartFlyOut: false },
+  );
+  assert.deepEqual(
+    resolveFreezetimeSubPanelPhase({
+      isFreezetime: true,
+      isTimeoutActive: false,
+      roundPhase: 'freezetime',
+      freezetimeRemainingSec: 4.8,
+      roundNumber: 1,
+      availableRotationPanels: [],
+    }),
+    { activePanel: 'ECONOMY', isRoundStartFlyOut: false },
+  );
+
+  // Extensible 1-panel-per-freezetime rotation picks deterministically by round number
+  const multiPanels = ['ROUND_HISTORY', 'MAP_STATS', 'WIN_STREAK'] as const;
+  assert.equal(selectFreezetimeRotationPanel(multiPanels, 1), 'ROUND_HISTORY');
+  assert.equal(selectFreezetimeRotationPanel(multiPanels, 2), 'MAP_STATS');
+  assert.equal(selectFreezetimeRotationPanel(multiPanels, 3), 'WIN_STREAK');
+  assert.equal(selectFreezetimeRotationPanel(multiPanels, 4), 'ROUND_HISTORY');
+  assert.equal(selectFreezetimeRotationPanel([], 4), null);
+
+  // Randomized Freezetime opening picker: sometimes goes straight to ECONOMY (EQ+LB), never repeats previous panel
+  assert.equal(FREEZETIME_STRAIGHT_ECONOMY_CHANCE, 0.2);
+  assert.equal(
+    pickFreezetimeOpeningPanel(FREEZETIME_ROTATION_PANELS, {
+      randomValue: 0.05,
+      previousPanel: 'ROUND_HISTORY',
+    }),
+    'ECONOMY',
+  );
+  // After a straight ECONOMY round, next round picks a non-economy panel even on a low roll
+  assert.notEqual(
+    pickFreezetimeOpeningPanel(FREEZETIME_ROTATION_PANELS, {
+      randomValue: 0.05,
+      previousPanel: 'ECONOMY',
+    }),
+    'ECONOMY',
+  );
+  // Avoids repeating the previous rotating panel back-to-back
+  for (let sample = 0; sample < 20; sample += 1) {
+    const picked = pickFreezetimeOpeningPanel(FREEZETIME_ROTATION_PANELS, {
+      randomValue: 0.25 + sample * 0.035,
+      previousPanel: 'OPENER_EFFICIENCY',
+    });
+    assert.notEqual(picked, 'OPENER_EFFICIENCY');
+  }
+  // When straight ECONOMY is selected for the round, resolveFreezetimeSubPanelPhase shows ECONOMY immediately even at 15s remaining
+  assert.deepEqual(
+    resolveFreezetimeSubPanelPhase({
+      isFreezetime: true,
+      isTimeoutActive: false,
+      roundPhase: 'freezetime',
+      freezetimeRemainingSec: 15,
+      selectedOpeningPanel: 'ECONOMY',
+    }),
+    { activePanel: 'ECONOMY', isRoundStartFlyOut: false },
+  );
+
+  // Fallback when timer is omitted (e.g. warmup) still resolves cleanly to ECONOMY
+  assert.deepEqual(
+    resolveFreezetimeSubPanelPhase({
+      isFreezetime: true,
+      isTimeoutActive: false,
+      roundPhase: 'freezetime',
+    }),
+    { activePanel: 'ECONOMY', isRoundStartFlyOut: false },
+  );
+
+  // Tactical Timeout hides the scheduled Freezetime sub-panel (Timeout overlay owns Round History)
+  assert.deepEqual(
+    resolveFreezetimeSubPanelPhase({
+      isFreezetime: true,
+      isTimeoutActive: true,
+      roundPhase: 'freezetime',
+      freezetimeRemainingSec: 12,
+    }),
+    { activePanel: 'HIDDEN', isRoundStartFlyOut: false },
+  );
+
+  // Match paused / round over hides the Freezetime sub-panel
+  assert.deepEqual(
+    resolveFreezetimeSubPanelPhase({
+      isFreezetime: true,
+      isTimeoutActive: false,
+      roundPhase: 'freezetime',
+      freezetimeRemainingSec: 4,
+      isMatchPausedOrRoundOver: true,
+    }),
+    { activePanel: 'HIDDEN', isRoundStartFlyOut: false },
+  );
+
+  // Round Start ("live") triggers swift upward fly-out behind TopScoreboard
   assert.deepEqual(
     resolveFreezetimeSubPanelPhase({
       isFreezetime: false,
       isTimeoutActive: false,
-      hasImpactPlayer: true,
-      freezetimeElapsedMs: 6500,
       roundPhase: 'live',
+      freezetimeRemainingSec: 0,
     }),
     { activePanel: 'HIDDEN', isRoundStartFlyOut: true },
   );
@@ -5716,6 +5960,18 @@ test('resolveScoreboardOvertimeInfo computes Overtime #X and First to YY win thr
       rightScore: 15,
       roundPhase: 'live',
       mapPhase: 'warmup',
+    }).isOvertime,
+    false,
+  );
+  // 15-9 ESEA scrim/MR15 score must not falsely trigger MR12 overtime (min score < 12)
+  assert.equal(
+    resolveScoreboardOvertimeInfo({
+      displayRound: 25,
+      regulationMaxRounds: 24,
+      leftScore: 15,
+      rightScore: 9,
+      roundPhase: 'live',
+      mapPhase: 'live',
     }).isOvertime,
     false,
   );

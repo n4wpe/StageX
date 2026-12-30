@@ -1200,6 +1200,16 @@ export interface OverlayFlags {
   scoreboardNoTagMode?: boolean;
   auto1v1Mode?: boolean;
   showVetoBar: boolean;
+  showRoundHistory?: boolean;
+  testRoundHistoryMode?: 'AUTO' | 'MR12' | 'MR15' | 'OT';
+  testFreezetimePanel?:
+    | 'AUTO'
+    | 'ROUND_HISTORY'
+    | 'OPENER_EFFICIENCY'
+    | 'ECONOMY_TREND'
+    | 'MULTI_CLUTCH'
+    | 'TOP_FRAGGERS_H2H'
+    | 'TEAM_UTILS_IMPACT';
   showLowerThird: boolean;
   lowerThirdHeadline: string;
   lowerThirdSubtext: string;

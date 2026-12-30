@@ -180,6 +180,7 @@ import {
   type RawAiTournamentBlueprint,
   reorderVetoSteps,
   resetPlayersGsiStats,
+  resolveCanonicalCompletedRounds,
   resolveForfeitSeriesScores,
   resolveMapScreenshotGameVersion,
   resolveTopSignatureWeapon,
@@ -2496,21 +2497,29 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
         typeof rawProviderTs === 'number' && Number.isFinite(rawProviderTs)
           ? rawProviderTs
           : undefined;
+      const rawCtScore =
+        typeof raw.map.team_ct?.score === 'number'
+          ? raw.map.team_ct.score
+          : Number(raw.map.team_ct?.score ?? 0);
+      const rawTScore =
+        typeof raw.map.team_t?.score === 'number'
+          ? raw.map.team_t.score
+          : Number(raw.map.team_t?.score ?? 0);
+      const rawRound =
+        typeof raw.map.round === 'number' ? raw.map.round : Number(raw.map.round ?? 0);
+      const canonicalRound =
+        (raw.map.phase ?? '').trim().toLowerCase() === 'warmup'
+          ? rawRound
+          : resolveCanonicalCompletedRounds(rawRound, rawCtScore, rawTScore);
       const check = evaluateGsiRoundProgression(
         clientRoundRegressionGuard,
         {
           mapName: raw.map.name ?? '',
           mapPhase: raw.map.phase,
-          round: typeof raw.map.round === 'number' ? raw.map.round : Number(raw.map.round ?? 0),
+          round: canonicalRound,
           roundPhase: raw.round?.phase ?? '',
-          ctScore:
-            typeof raw.map.team_ct?.score === 'number'
-              ? raw.map.team_ct.score
-              : Number(raw.map.team_ct?.score ?? 0),
-          tScore:
-            typeof raw.map.team_t?.score === 'number'
-              ? raw.map.team_t.score
-              : Number(raw.map.team_t?.score ?? 0),
+          ctScore: rawCtScore,
+          tScore: rawTScore,
           providerTimestamp,
           phaseCountdownType: raw.phase_countdowns?.phase,
         },
@@ -2739,9 +2748,6 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
 
     socket.on('stagex:match_history', (nextHistory: MatchHistoryDatabase) => {
       if (cancelled || !nextHistory) return;
-      // Floating in-game overlay (?overlay=true) is locked strictly to IN_GAME_HUD and never
-      // renders history/stats scenes; skip full-context matchHistory re-renders on round end.
-      if (isOverlayMode) return;
       const sanitized = sanitizeMatchHistoryDatabase(nextHistory);
       setMatchHistory(sanitized);
     });
@@ -3701,10 +3707,11 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
       syncedSlotEvidenceHalfKey: manualHalfKey,
       manualLockedHalfKey: manualHalfKey,
       prevMapName: activeMapName,
-      prevEffectiveRound:
-        activeLive.map.round > 0
-          ? activeLive.map.round
-          : activeLive.map.ctScore + activeLive.map.tScore,
+      prevEffectiveRound: resolveCanonicalCompletedRounds(
+        activeLive.map.round,
+        activeLive.map.ctScore,
+        activeLive.map.tScore,
+      ),
       prevMapPhase: activeLive.map.phase ?? autoSideSwapTrackerRef.current.prevMapPhase,
     };
     const currConfig = snapshotStateRef.current.matchConfig;

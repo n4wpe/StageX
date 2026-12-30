@@ -896,6 +896,9 @@ export const DEFAULT_OVERLAY_FLAGS: OverlayFlags = {
   scoreboardNoTagMode: false,
   auto1v1Mode: true,
   showVetoBar: true,
+  showRoundHistory: false,
+  testRoundHistoryMode: 'AUTO',
+  testFreezetimePanel: 'AUTO',
   showLowerThird: false,
   lowerThirdHeadline: '',
   lowerThirdSubtext: '',
@@ -1001,6 +1004,22 @@ export function sanitizeOverlayFlags(raw?: Partial<OverlayFlags> | null): Overla
     scoreboardNoTagMode: Boolean(raw?.scoreboardNoTagMode),
     auto1v1Mode: raw?.auto1v1Mode ?? true,
     showVetoBar: raw?.showVetoBar ?? DEFAULT_OVERLAY_FLAGS.showVetoBar,
+    showRoundHistory: Boolean(raw?.showRoundHistory),
+    testRoundHistoryMode:
+      raw?.testRoundHistoryMode === 'MR12' ||
+      raw?.testRoundHistoryMode === 'MR15' ||
+      raw?.testRoundHistoryMode === 'OT'
+        ? raw.testRoundHistoryMode
+        : 'AUTO',
+    testFreezetimePanel:
+      raw?.testFreezetimePanel === 'ROUND_HISTORY' ||
+      raw?.testFreezetimePanel === 'OPENER_EFFICIENCY' ||
+      raw?.testFreezetimePanel === 'ECONOMY_TREND' ||
+      raw?.testFreezetimePanel === 'MULTI_CLUTCH' ||
+      raw?.testFreezetimePanel === 'TOP_FRAGGERS_H2H' ||
+      raw?.testFreezetimePanel === 'TEAM_UTILS_IMPACT'
+        ? raw.testFreezetimePanel
+        : 'AUTO',
     showLowerThird: raw?.showLowerThird ?? DEFAULT_OVERLAY_FLAGS.showLowerThird,
     lowerThirdHeadline:
       typeof raw?.lowerThirdHeadline === 'string'

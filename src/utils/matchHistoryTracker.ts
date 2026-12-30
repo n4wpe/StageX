@@ -46,6 +46,7 @@ import {
   normalizePlayerMatchName,
   parseGsiNumber,
   playerHasSteamId,
+  resolveCanonicalCompletedRounds,
 } from './stagexLogic';
 
 export { sanitizeMetricSlots, sanitizeSceneSettings };
@@ -665,8 +666,14 @@ export function advanceMatchHistoryFromGsi(
   const ctScore = Math.max(0, Math.round(parseGsiNumber(raw.map?.team_ct?.score, 0)));
   const tScore = Math.max(0, Math.round(parseGsiNumber(raw.map?.team_t?.score, 0)));
   const totalScore = ctScore + tScore;
-  const gsiRoundNum =
+  const rawGsiRoundNum =
     raw.map?.round !== undefined ? Math.max(0, Math.round(parseGsiNumber(raw.map.round, 0))) : -1;
+  const gsiRoundNum =
+    rawGsiRoundNum >= 0
+      ? resolveCanonicalCompletedRounds(rawGsiRoundNum, ctScore, tScore)
+      : totalScore > 0
+      ? totalScore
+      : -1;
   const roundPhase = (raw.round?.phase ?? '').trim().toLowerCase();
 
   let db = syncSeriesAndVetoToMatchHistory(prevDb, {

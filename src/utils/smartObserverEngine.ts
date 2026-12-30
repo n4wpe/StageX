@@ -2912,7 +2912,11 @@ function matchDemoTimelineRound(
     return null;
   }
 
-  const displayRound = computeDisplayRoundNumber(live.map.round, live.round.phase);
+  const displayRound = computeDisplayRoundNumber(live.map.round, live.round.phase, {
+    ctScore: live.map.ctScore,
+    tScore: live.map.tScore,
+    mapPhase: live.map.phase,
+  });
   const byRoundNum = timeline.rounds.find((r) => r.roundNumber === displayRound);
   if (byRoundNum) return byRoundNum;
 

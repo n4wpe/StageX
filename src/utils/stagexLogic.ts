@@ -279,12 +279,47 @@ export function isRoundClockWarningActive(params: {
   return params.roundPhase === 'live' || params.roundPhase === 'over';
 }
 
+/**
+ * Reconciles GSI `map.round` (0-indexed completed rounds) against `ctScore + tScore`.
+ * On ESEA / FACEIT / backup-restored / halftime-reset servers and GOTV demos,
+ * `map.round` (`m_totalRoundsPlayed`) can reset mid-match while `team_ct.score`
+ * and `team_t.score` preserve the true cumulative score (e.g. 15-9 = 24 completed
+ * rounds while `map.round` reports 8). Taking `Math.max(safeRound, safeCt + safeT)`
+ * guarantees the completed round count never under-reports below the scoreboard total.
+ */
+export function resolveCanonicalCompletedRounds(
+  mapRound: number,
+  ctScore?: number | null,
+  tScore?: number | null,
+): number {
+  const safeRound = Number.isFinite(mapRound) ? Math.max(0, Math.round(mapRound)) : 0;
+  const safeCt =
+    typeof ctScore === 'number' && Number.isFinite(ctScore)
+      ? Math.max(0, Math.round(ctScore))
+      : 0;
+  const safeT =
+    typeof tScore === 'number' && Number.isFinite(tScore)
+      ? Math.max(0, Math.round(tScore))
+      : 0;
+  return Math.max(safeRound, safeCt + safeT);
+}
+
 export function computeDisplayRoundNumber(
   mapRound: number,
   roundPhase?: LiveGsiTelemetry['round']['phase'],
+  options?: {
+    ctScore?: number | null;
+    tScore?: number | null;
+    mapPhase?: LiveGsiTelemetry['map']['phase'] | string | null;
+  },
 ): number {
-  const safeRound = Number.isFinite(mapRound) ? Math.max(0, Math.round(mapRound)) : 0;
-  if (roundPhase === 'over') {
+  const safeRound = resolveCanonicalCompletedRounds(
+    mapRound,
+    options?.ctScore,
+    options?.tScore,
+  );
+  const normalizedMapPhase = (options?.mapPhase ?? '').trim().toLowerCase();
+  if (roundPhase === 'over' || normalizedMapPhase === 'gameover') {
     return Math.max(1, safeRound);
   }
   return safeRound + 1;
@@ -1685,7 +1720,6 @@ export function parseRawGsiPayload(
 
   const nextCtScore = Math.round(parseGsiNumber(raw.map?.team_ct?.score, prevTelemetry.map.ctScore));
   const nextTScore = Math.round(parseGsiNumber(raw.map?.team_t?.score, prevTelemetry.map.tScore));
-  const incomingMapRound = Math.round(parseGsiNumber(raw.map?.round, prevTelemetry.map.round));
   const prevTotalScore = prevTelemetry.map.ctScore + prevTelemetry.map.tScore;
   const isFreshMatchReset =
     nextCtScore === 0 &&
@@ -1696,6 +1730,13 @@ export function parseRawGsiPayload(
       prevTelemetry.map.phase === 'gameover' ||
       prevTelemetry.map.phase === 'warmup' ||
       isMapChanged);
+  const rawIncomingMapRound = Math.round(
+    parseGsiNumber(raw.map?.round, isFreshMatchReset ? 0 : prevTelemetry.map.round),
+  );
+  const incomingMapRound =
+    mapPhase === 'warmup'
+      ? rawIncomingMapRound
+      : resolveCanonicalCompletedRounds(rawIncomingMapRound, nextCtScore, nextTScore);
   const isRoundNumberChanged = incomingMapRound !== prevTelemetry.map.round;
 
   const shouldClearStaleEndBomb =
@@ -4278,14 +4319,37 @@ export function normalizeSponsorRotationIntervalMs(intervalMs?: number): number 
 }
 
 export const FREEZETIME_IMPACT_DURATION_MS = 5000;
+export const FREEZETIME_ECONOMY_WINDOW_SEC = 5;
+export const FREEZETIME_HANDOFF_GAP_SEC = 0.45;
+export const FREEZETIME_STRAIGHT_ECONOMY_CHANCE = 0.2;
+export const FREEZETIME_ROTATION_PANELS = [
+  'ROUND_HISTORY',
+  'OPENER_EFFICIENCY',
+  'ECONOMY_TREND',
+  'MULTI_CLUTCH',
+  'TOP_FRAGGERS_H2H',
+  'TEAM_UTILS_IMPACT',
+] as const;
 
-export type FreezetimeSubPanelPhase = 'IMPACT_PLAYER' | 'ECONOMY' | 'HIDDEN';
+export type FreezetimeRotationPanelId = (typeof FREEZETIME_ROTATION_PANELS)[number];
+export type FreezetimeOpeningPick = FreezetimeRotationPanelId | 'ECONOMY';
+export type FreezetimeSubPanelPhase = FreezetimeRotationPanelId | 'ECONOMY' | 'HIDDEN';
 
 export interface FreezetimeSubPanelInput {
   isFreezetime: boolean;
   isTimeoutActive: boolean;
-  hasImpactPlayer: boolean;
-  freezetimeElapsedMs: number;
+  hasImpactPlayer?: boolean;
+  freezetimeElapsedMs?: number;
+  /** Remaining freezetime duration in seconds. When omitted, defaults to ECONOMY. */
+  freezetimeRemainingSec?: number;
+  /** 1-based display round number used when selectedOpeningPanel is not pre-picked. */
+  roundNumber?: number;
+  /** Pre-selected opening panel for this freezetime round (a rotating panel or straight 'ECONOMY'). */
+  selectedOpeningPanel?: FreezetimeOpeningPick | null;
+  /** Eligible rotating Freezetime panels for the current round (defaults to FREEZETIME_ROTATION_PANELS). */
+  availableRotationPanels?: ReadonlyArray<FreezetimeRotationPanelId>;
+  /** Handoff retraction gap (seconds) above the 5s Economy threshold to avoid overlap. Defaults to 0.45s. */
+  handoffGapSec?: number;
   roundPhase: 'freezetime' | 'live' | 'over';
   isMatchPausedOrRoundOver?: boolean;
 }
@@ -4295,6 +4359,58 @@ export interface FreezetimeSubPanelResolution {
   isRoundStartFlyOut: boolean;
 }
 
+export function selectFreezetimeRotationPanel<T extends string>(
+  panels: ReadonlyArray<T>,
+  roundNumber?: number,
+): T | null {
+  if (!panels.length) return null;
+  const normalizedRound =
+    typeof roundNumber === 'number' && Number.isFinite(roundNumber) && roundNumber >= 1
+      ? Math.floor(roundNumber)
+      : 1;
+  return panels[(normalizedRound - 1) % panels.length] ?? null;
+}
+
+export function pickFreezetimeOpeningPanel<T extends string>(
+  panels: ReadonlyArray<T>,
+  options?: {
+    randomValue?: number;
+    previousPanel?: T | 'ECONOMY' | null;
+    straightEconomyChance?: number;
+  },
+): T | 'ECONOMY' {
+  if (!panels.length) return 'ECONOMY';
+
+  const straightChance =
+    typeof options?.straightEconomyChance === 'number' &&
+    Number.isFinite(options.straightEconomyChance)
+      ? Math.max(0, Math.min(1, options.straightEconomyChance))
+      : FREEZETIME_STRAIGHT_ECONOMY_CHANCE;
+
+  const rawRandom =
+    typeof options?.randomValue === 'number' && Number.isFinite(options.randomValue)
+      ? options.randomValue
+      : Math.random();
+  const r = Math.max(0, Math.min(0.999999, rawRandom));
+
+  const allowStraightEconomy = options?.previousPanel !== 'ECONOMY' && straightChance > 0;
+  if (allowStraightEconomy && r < straightChance) {
+    return 'ECONOMY';
+  }
+
+  const nonRepeating =
+    panels.length > 1 && options?.previousPanel && options.previousPanel !== 'ECONOMY'
+      ? panels.filter((p) => p !== options.previousPanel)
+      : panels;
+  const pool = nonRepeating.length > 0 ? nonRepeating : panels;
+
+  const effectiveFloor = allowStraightEconomy ? straightChance : 0;
+  const span = Math.max(0.0001, 1 - effectiveFloor);
+  const normalized = Math.max(0, Math.min(0.999999, (r - effectiveFloor) / span));
+  const index = Math.floor(normalized * pool.length);
+  return pool[index] ?? pool[0];
+}
+
 export function resolveFreezetimeSubPanelPhase(
   input: FreezetimeSubPanelInput,
 ): FreezetimeSubPanelResolution {
@@ -4302,10 +4418,39 @@ export function resolveFreezetimeSubPanelPhase(
   if (!input.isFreezetime || input.isTimeoutActive || input.isMatchPausedOrRoundOver) {
     return { activePanel: 'HIDDEN', isRoundStartFlyOut };
   }
-  if (input.hasImpactPlayer && input.freezetimeElapsedMs < FREEZETIME_IMPACT_DURATION_MS) {
-    return { activePanel: 'IMPACT_PLAYER', isRoundStartFlyOut: false };
+
+  const remainingSec = input.freezetimeRemainingSec;
+  if (typeof remainingSec !== 'number' || !Number.isFinite(remainingSec)) {
+    return { activePanel: 'ECONOMY', isRoundStartFlyOut: false };
   }
-  return { activePanel: 'ECONOMY', isRoundStartFlyOut: false };
+
+  if (remainingSec <= FREEZETIME_ECONOMY_WINDOW_SEC) {
+    return { activePanel: 'ECONOMY', isRoundStartFlyOut: false };
+  }
+
+  if (input.selectedOpeningPanel === 'ECONOMY') {
+    return { activePanel: 'ECONOMY', isRoundStartFlyOut: false };
+  }
+
+  const eligiblePanels = input.availableRotationPanels ?? FREEZETIME_ROTATION_PANELS;
+  const selectedPanel =
+    input.selectedOpeningPanel !== undefined
+      ? input.selectedOpeningPanel
+      : selectFreezetimeRotationPanel(eligiblePanels, input.roundNumber);
+  if (!selectedPanel) {
+    return { activePanel: 'HIDDEN', isRoundStartFlyOut: false };
+  }
+
+  const handoffGapSec =
+    typeof input.handoffGapSec === 'number' && Number.isFinite(input.handoffGapSec) && input.handoffGapSec >= 0
+      ? input.handoffGapSec
+      : FREEZETIME_HANDOFF_GAP_SEC;
+
+  if (remainingSec <= FREEZETIME_ECONOMY_WINDOW_SEC + handoffGapSec) {
+    return { activePanel: 'HIDDEN', isRoundStartFlyOut: false };
+  }
+
+  return { activePanel: selectedPanel, isRoundStartFlyOut: false };
 }
 
 export function sanitizeSponsorLogos(logos: unknown): SponsorLogoItem[] {
@@ -7692,8 +7837,6 @@ export function advanceGsiStatsTracker(
 
   const incomingMapName = (raw.map?.name ?? prevTracker.lastMapName ?? '').trim().toLowerCase();
   const roundPhase = (raw.round?.phase ?? '').trim().toLowerCase();
-  const roundNum =
-    raw.map?.round !== undefined ? Math.max(0, Math.round(parseGsiNumber(raw.map.round, 0))) : -1;
   const ctScore =
     raw.map?.team_ct?.score !== undefined
       ? Math.max(0, Math.round(parseGsiNumber(raw.map.team_ct.score, 0)))
@@ -7704,6 +7847,14 @@ export function advanceGsiStatsTracker(
       : undefined;
   const incomingTotalScore =
     ctScore !== undefined && tScore !== undefined ? ctScore + tScore : undefined;
+  const rawRoundNum =
+    raw.map?.round !== undefined ? Math.max(0, Math.round(parseGsiNumber(raw.map.round, 0))) : -1;
+  const roundNum =
+    rawRoundNum >= 0
+      ? resolveCanonicalCompletedRounds(rawRoundNum, ctScore, tScore)
+      : incomingTotalScore !== undefined
+      ? incomingTotalScore
+      : -1;
 
   const rawPlayers: Array<[string, NonNullable<RawCs2GsiPayload['player']>]> = raw.allplayers
     ? Object.entries(raw.allplayers)
@@ -8163,7 +8314,7 @@ export function buildAutoSideSwapHalfKey(
   const cleanRound = Math.max(0, Math.floor(Number.isFinite(round) ? round : 0));
   const cleanCt = Math.max(0, Math.floor(Number.isFinite(ctScore) ? ctScore : 0));
   const cleanT = Math.max(0, Math.floor(Number.isFinite(tScore) ? tScore : 0));
-  const effectiveRound = cleanRound > 0 ? cleanRound : cleanCt + cleanT;
+  const effectiveRound = resolveCanonicalCompletedRounds(cleanRound, cleanCt, cleanT);
   const segment = resolveHalfSegmentIndex(effectiveRound, halftimeFormat);
   return `${cleanMap}:${halftimeFormat}:${segment}`;
 }
@@ -8191,7 +8342,7 @@ export function evaluateAutoSideSwap(
   const round = Math.max(0, Math.floor(Number.isFinite(input.round) ? input.round : 0));
   const ctScore = Math.max(0, Math.floor(Number.isFinite(input.ctScore) ? input.ctScore : 0));
   const tScore = Math.max(0, Math.floor(Number.isFinite(input.tScore) ? input.tScore : 0));
-  const effectiveRound = round > 0 ? round : ctScore + tScore;
+  const effectiveRound = resolveCanonicalCompletedRounds(round, ctScore, tScore);
   const halftimeFormat: HalftimeFormat =
     input.halftimeFormat === 'CSGO_MR15' ? 'CSGO_MR15' : 'CS2_MR12';
   const halfLength = halftimeFormat === 'CSGO_MR15' ? 15 : 12;
@@ -8668,7 +8819,8 @@ export function resolveScoreboardOvertimeInfo(
   const isPhaseOver = normalizedRound === 'over' || normalizedMap === 'gameover';
   const effectiveRound = Math.max(safeDisplayRound, totalCompleted + (isPhaseOver ? 0 : 1));
 
-  if (effectiveRound <= regMax) {
+  const hasTeamScores = safeLeft > 0 || safeRight > 0;
+  if (effectiveRound <= regMax || (hasTeamScores && Math.min(safeLeft, safeRight) < halfReg)) {
     return {
       isOvertime: false,
       overtimeNumber: 0,

@@ -1709,7 +1709,11 @@ export const TopScoreboard: React.FC<TopScoreboardProps> = ({
     },
   );
 
-  const displayRound = computeDisplayRoundNumber(live.map.round, live.round.phase);
+  const displayRound = computeDisplayRoundNumber(live.map.round, live.round.phase, {
+    ctScore: live.map.ctScore,
+    tScore: live.map.tScore,
+    mapPhase: live.map.phase,
+  });
 
   const overtimeInfo = resolveScoreboardOvertimeInfo({
     displayRound,
@@ -2276,7 +2280,7 @@ export const TopScoreboard: React.FC<TopScoreboardProps> = ({
     }
 
     if (justLeftFreezetime) {
-      // Wait until the Economy / Impact Player sub-panel finishes sliding out before bringing the OT panel back
+      // Wait until the Economy sub-panel finishes sliding out before bringing the OT panel back
       return scheduleUnthrottledTimeout(() => {
         setOtBarVisible(true);
       }, FREEZETIME_SUBPANEL_EXIT_MS);

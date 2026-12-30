@@ -73,7 +73,11 @@ export function DirectorPage({ onNavigate }: { onNavigate?: (next: StageXRoute) 
   const gsiLabel = formatGsiStatusLabel(gsiHealth, live.gameSource);
   const lastHbAgeSec =
     gsiLastPacketMs !== null ? Math.max(0, Math.floor((nowMs - gsiLastPacketMs) / 1000)) : null;
-  const displayRound = computeDisplayRoundNumber(live.map.round, live.round.phase);
+  const displayRound = computeDisplayRoundNumber(live.map.round, live.round.phase, {
+    ctScore: live.map.ctScore,
+    tScore: live.map.tScore,
+    mapPhase: live.map.phase,
+  });
 
   const navItems: ReadonlyArray<AdminSubNavItem<DirectorGroupId>> = [
     { id: 'scenes', label: ui.director.tabs.scenes },

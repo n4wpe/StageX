@@ -97,6 +97,9 @@ export const HudOperatorTestDock: React.FC = () => {
       testDefusingHasKitPreview: true,
       testMatchPointPreview: null,
       testPlayersAlivePreview: null,
+      showRoundHistory: false,
+      testRoundHistoryMode: 'AUTO',
+      testFreezetimePanel: 'AUTO',
       pauseBugMode: 'OFF',
       testMatchWinClearNonce: (overlayFlags.testMatchWinClearNonce ?? 0) + 1,
     });
@@ -483,6 +486,75 @@ export const HudOperatorTestDock: React.FC = () => {
                 className={`${btnBase} ${btnIdle}`}
               >
                 End Timeout
+              </button>
+              <button
+                type="button"
+                data-testid="hud-test-round-history-toggle"
+                onClick={() =>
+                  updateOverlayFlags({
+                    showRoundHistory: !overlayFlags.showRoundHistory,
+                  })
+                }
+                className={`${btnBase} ${overlayFlags.showRoundHistory ? btnSky : btnIdle}`}
+              >
+                Round History: {overlayFlags.showRoundHistory ? 'ON' : 'OFF'}
+              </button>
+              <button
+                type="button"
+                data-testid="hud-test-round-history-mode"
+                onClick={() => {
+                  const modes = ['AUTO', 'MR12', 'MR15', 'OT'] as const;
+                  const current = overlayFlags.testRoundHistoryMode ?? 'AUTO';
+                  const next = modes[(modes.indexOf(current) + 1) % modes.length];
+                  updateOverlayFlags({
+                    showRoundHistory: true,
+                    testRoundHistoryMode: next,
+                  });
+                }}
+                className={`${btnBase} ${
+                  (overlayFlags.testRoundHistoryMode ?? 'AUTO') !== 'AUTO' ? btnAmber : btnIdle
+                }`}
+              >
+                RH Mode: {overlayFlags.testRoundHistoryMode ?? 'AUTO'}
+              </button>
+              <button
+                type="button"
+                data-testid="hud-test-freezetime-panel"
+                onClick={() => {
+                  const panels = [
+                    'AUTO',
+                    'ROUND_HISTORY',
+                    'OPENER_EFFICIENCY',
+                    'ECONOMY_TREND',
+                    'MULTI_CLUTCH',
+                    'TOP_FRAGGERS_H2H',
+                    'TEAM_UTILS_IMPACT',
+                  ] as const;
+                  const current = overlayFlags.testFreezetimePanel ?? 'AUTO';
+                  const next = panels[(panels.indexOf(current) + 1) % panels.length];
+                  updateOverlayFlags({
+                    testFreezetimePanel: next,
+                    showRoundHistory: false,
+                  });
+                }}
+                className={`${btnBase} ${
+                  (overlayFlags.testFreezetimePanel ?? 'AUTO') !== 'AUTO' ? btnSky : btnIdle
+                }`}
+              >
+                FT Panel:{' '}
+                {overlayFlags.testFreezetimePanel === 'OPENER_EFFICIENCY'
+                  ? 'Opener'
+                  : overlayFlags.testFreezetimePanel === 'ECONOMY_TREND'
+                  ? 'Econ Trend'
+                  : overlayFlags.testFreezetimePanel === 'MULTI_CLUTCH'
+                  ? 'Multi/Clutch'
+                  : overlayFlags.testFreezetimePanel === 'TOP_FRAGGERS_H2H'
+                  ? 'Top H2H'
+                  : overlayFlags.testFreezetimePanel === 'TEAM_UTILS_IMPACT'
+                  ? 'Utils Impact'
+                  : overlayFlags.testFreezetimePanel === 'ROUND_HISTORY'
+                  ? 'Round Hist'
+                  : 'AUTO'}
               </button>
               <button
                 type="button"

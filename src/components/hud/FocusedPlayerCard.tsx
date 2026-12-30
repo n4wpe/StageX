@@ -43,36 +43,35 @@ import {
   type AvatarFramingAnalysis,
 } from '../../utils/avatarFraming';
 
-// Figma layout spec: /public/Slide 16_9 - 1.svg (1920x1080 canvas)
+// Figma layout spec: 1920x1080 canvas (sleeker 100px mainbar, no full name)
 // Outer bounds: x=604..1315 (w=711), y=812..978 (h=166, bottom=102)
 //   #avatar:     rx=0,   ry=0,  w=179, h=166 (no border, sharp 0px corners, rgba(0,0,0,0.8) bg for uploaded avatars)
-//   #mainbar_bg: rx=179, ry=46, w=532, h=120 (sharp 0px corners)
-//     #LOGOHEADER:           mx=0,   my=20, w=60,  h=60
-//     #IGN:                  mx=69,  my≈8,  font=ESL Legend 34px bold
-//     #fullname:             mx=69,  my≈38, font=Calps Sans 20px regular
-//     #Killcrosshairring:    mx=65,  my=60, w=20,  h=20
-//     #KILL:                 mx≈88,  my≈60, font=ESL Legend 26px
-//     #Assisthandshake:      mx=123, my=60, w=30,  h=20
-//     #ASSIST:               mx≈156, my≈60, font=ESL Legend 26px
-//     #Deathskull/X:         mx=191, my=60, w=20,  h=20
-//     #DEATH:                mx≈214, my≈60, font=ESL Legend 26px
-//     #adr:                  mx=268, my≈60, font=Calps Sans 22px
-//     #ADRNUM:               mx≈302, my≈60, font=ESL Legend 26px
-//     #HP:                   mx≈8,   bottom=9, font=ESL Legend 30px
-//     #health.svg:           mx=45,  my=92, w=17,  h=17
-//     #healthbar:            mx=67,  my=89, w=246, h=22
-//     #equipmentrowboundary: mx=369, my=30, minW=73, h=20
-//     #utilityrowboundary:   mx=369, my=59, w=163, h=22
-//     #reservebullet:        mx=369, my=94, w=16,  h=15
-//     #remaininggunbullet:   mx≈391, bottom=9, font=ESL Legend 30px
-//     #reservegunbullet:     mx=416, bottom=11, font=ESL Legend 16px
+//   #mainbar_bg: rx=179, ry=66, w=532, h=100 (sharp 0px corners)
+//     #LOGOHEADER:           mx=0,   my=0,  w=60,  h=60
+//     #IGN:                  mx=70,  my=7,  font=ESL Legend 34px bold
+//     #Killcrosshairring:    mx=65,  my=40, w=20,  h=20
+//     #KILL:                 mx=89,  my=40, font=ESL Legend 26px
+//     #Assisthandshake:      mx=123, my=40, w=30,  h=20
+//     #ASSIST:               mx=157, my=40, font=ESL Legend 26px
+//     #Deathskull/X:         mx=191, my=40, w=20,  h=20
+//     #DEATH:                mx=215, my=40, font=ESL Legend 26px
+//     #adr:                  mx=268, my=40, font=Calps Sans 22px
+//     #ADRNUM:               mx=303, my=40, font=ESL Legend 26px
+//     #HP:                   mx=0..41, my=69, font=ESL Legend 30px
+//     #health.svg:           mx=45,  my=72, w=17,  h=17
+//     #healthbar:            mx=67,  my=69, w=246, h=22
+//     #equipmentrowboundary: mx=369, my=10, minW=73, h=20
+//     #utilityrowboundary:   mx=369, my=39, w=163, h=22
+//     #reservebullet:        mx=369, my=74, w=16,  h=15
+//     #remaininggunbullet:   mx=391, my=69, font=ESL Legend 30px
+//     #reservegunbullet:     mx=416, my=77, font=ESL Legend 16px
 
 export const FOCUSED_CARD_WIDTH_PX = 711;
 export const FOCUSED_AVATAR_WIDTH_PX = 179;
 export const FOCUSED_AVATAR_HEIGHT_PX = 166;
 export const FOCUSED_AVATAR_BORDER_PX = 0;
 export const FOCUSED_NAMEPLATE_WIDTH_PX = 532;
-export const FOCUSED_NAMEPLATE_HEIGHT_PX = 120;
+export const FOCUSED_NAMEPLATE_HEIGHT_PX = 100;
 export const FOCUSED_CARD_BOTTOM_MARGIN_PX = 102;
 
 const FOCUSED_UPLOADED_AVATAR_BG = 'rgba(0, 0, 0, 0.8)';
@@ -448,7 +447,7 @@ export function FocusedPlayerCard({
             width: `${FOCUSED_CARD_WIDTH_PX}px`,
           }}
         >
-          {/* Outer Focus Card: exact 711x166, bottom-aligned row of #avatar (179x166) + #mainbar_bg (532x120) */}
+          {/* Outer Focus Card: exact 711x166, bottom-aligned row of #avatar (179x166) + #mainbar_bg (532x100) */}
           <div
             data-testid="focused-player-static-shell"
             data-visible={String(isCardVisible)}
@@ -600,7 +599,7 @@ export function FocusedPlayerCard({
               ) : null}
             </div>
 
-            {/* RIGHT: #mainbar_bg (532x120, sharp 0px corners) */}
+            {/* RIGHT: #mainbar_bg (532x100, sharp 0px corners) */}
             <div
               data-testid="focused-player-nameplate"
               style={{
@@ -612,13 +611,13 @@ export function FocusedPlayerCard({
               }}
               className="relative shrink-0 overflow-hidden rounded-none border-0 shadow-none"
             >
-              {/* #LOGOHEADER (60x60 team logo tile with primary-colored bg matching TopScoreboard, flush with #avatar) */}
+              {/* #LOGOHEADER (60x60 team logo tile flush at top-left 0,0 with primary-colored bg matching TopScoreboard) */}
               <div
                 data-testid="focused-player-team-logo"
                 data-logo-bg={focusedLogoHeaderBg}
                 style={{
                   left: '0px',
-                  top: '14px',
+                  top: '0px',
                   width: '60px',
                   height: '60px',
                   backgroundColor: focusedLogoHeaderBg,
@@ -649,13 +648,13 @@ export function FocusedPlayerCard({
                 ) : null}
               </div>
 
-              {/* #IGN (mx=69, baseline my≈31.8, ESL Legend 34px bold uppercase; overflow-visible so Q tails & descenders never crop) */}
+              {/* #IGN (mx=70, my=7..31, ESL Legend 34px bold uppercase; overflow-visible so Q tails & descenders never crop) */}
               <div
                 style={{
-                  left: '69px',
+                  left: '70px',
                   top: '7px',
                   width: `${FOCUSED_NAME_MAX_WIDTH_PX}px`,
-                  height: '26px',
+                  height: '24px',
                 }}
                 className="pointer-events-none absolute flex items-center overflow-visible"
               >
@@ -679,40 +678,11 @@ export function FocusedPlayerCard({
                 />
               </div>
 
-              {/* #fullname (mx=69, baseline my≈52.4, Calps Sans 20px regular; overflow-visible so descenders never crop) */}
-              {displayPlayer.realName && (
-                <div
-                  data-testid="focused-player-fullname"
-                  style={{
-                    left: '69px',
-                    top: '35px',
-                    width: `${FOCUSED_NAME_MAX_WIDTH_PX}px`,
-                    height: '20px',
-                  }}
-                  className="pointer-events-none absolute flex items-center overflow-visible"
-                >
-                  <SquareWarpText
-                    text={displayPlayer.realName}
-                    align="left"
-                    availableWidthPx={FOCUSED_NAME_MAX_WIDTH_PX}
-                    sidePaddingPx={0}
-                    containerClassName="h-full w-full items-center overflow-visible"
-                    style={{
-                      ...CALPS_OPTICAL_STYLE,
-                      fontSize: '20px',
-                      textAlign: 'left',
-                    }}
-                    className="font-calps text-[20px] font-normal text-[#FFFFFF]/90"
-                    innerClassName=""
-                  />
-                </div>
-              )}
-
-              {/* Stats Row (y=918 -> my=60, h=20; all icons & 26px Legend numerals share midline my=70) */}
-              {/* K: #Killcrosshairring (mx=65, 20x20) + #KILL (mx≈89, 26px) */}
+              {/* Stats Row (y=918 -> my=40, h=20; flush with bottom of 60x60 #LOGOHEADER, midline my=50) */}
+              {/* K: #Killcrosshairring (mx=65, 20x20) + #KILL (mx=89, 26px) */}
               <div
                 data-testid="focused-player-kills"
-                style={{ left: '65px', top: '60px', height: '20px' }}
+                style={{ left: '65px', top: '40px', height: '20px' }}
                 className="pointer-events-none absolute flex items-center gap-[4px] tabular-nums"
               >
                 <KillsReticleIcon color={statAccentColor} sizePx={20} />
@@ -724,14 +694,14 @@ export function FocusedPlayerCard({
                 </span>
               </div>
 
-              {/* A: #Assisthandshake (mx=123, 26x20) + #ASSIST (mx≈153, 26px) */}
+              {/* A: #Assisthandshake (mx=123, 30x20) + #ASSIST (mx=157, 26px) */}
               <div
                 data-testid="focused-player-assists"
-                style={{ left: '123px', top: '60px', height: '20px' }}
+                style={{ left: '123px', top: '40px', height: '20px' }}
                 className="pointer-events-none absolute flex items-center gap-[4px] tabular-nums"
               >
-                <div className="flex h-[20px] w-[26px] shrink-0 items-center justify-center">
-                  <AssistsHandshakeIcon color={statAccentColor} sizePx={24} />
+                <div className="flex h-[20px] w-[30px] shrink-0 items-center justify-center">
+                  <AssistsHandshakeIcon color={statAccentColor} sizePx={26} />
                 </div>
                 <span
                   style={legendGlyphStyle(26)}
@@ -741,10 +711,10 @@ export function FocusedPlayerCard({
                 </span>
               </div>
 
-              {/* D: #Deathskull/X (mx=191, 20x20) + #DEATH (mx≈215, 26px) */}
+              {/* D: #Deathskull/X (mx=191, 20x20) + #DEATH (mx=215, 26px) */}
               <div
                 data-testid="focused-player-deaths"
-                style={{ left: '191px', top: '60px', height: '20px' }}
+                style={{ left: '191px', top: '40px', height: '20px' }}
                 className="pointer-events-none absolute flex items-center gap-[4px] tabular-nums"
               >
                 <DeathsEliminationIcon
@@ -760,11 +730,11 @@ export function FocusedPlayerCard({
                 </span>
               </div>
 
-              {/* ADR: #adr (mx=268, 22px Calps Sans) + #ADRNUM (mx≈302, 26px ESL Legend) */}
+              {/* ADR: #adr (mx=268, 22px Calps Sans) + #ADRNUM (mx=303, 26px ESL Legend) */}
               <div
                 data-testid="focused-player-adr"
-                style={{ left: '268px', top: '60px', height: '20px' }}
-                className="pointer-events-none absolute flex items-end gap-[4px] tabular-nums"
+                style={{ left: '268px', top: '40px', height: '20px' }}
+                className="pointer-events-none absolute flex items-end gap-[6px] tabular-nums"
               >
                 <span
                   style={{
@@ -786,11 +756,11 @@ export function FocusedPlayerCard({
               </div>
 
               {/* Bottom Health Row */}
-              {/* #HP (mx=0..41, locked to healthbar band my=89..111, midline my=100) */}
+              {/* #HP (mx=0..41, locked to healthbar band my=69..91, midline my=80) */}
               <div
                 style={{
                   left: '0px',
-                  top: '89px',
+                  top: '69px',
                   width: '41px',
                   height: '22px',
                 }}
@@ -805,9 +775,9 @@ export function FocusedPlayerCard({
                 </span>
               </div>
 
-              {/* #health.svg (mx=45, centered in healthbar band my=89..111) */}
+              {/* #health.svg (mx=45, centered in healthbar band my=69..91 -> my=72) */}
               <div
-                style={{ left: '45px', top: '89px', width: '17px', height: '22px' }}
+                style={{ left: '45px', top: '69px', width: '17px', height: '22px' }}
                 className="pointer-events-none absolute flex items-center justify-center"
               >
                 <HudSvgMaskIcon
@@ -819,12 +789,12 @@ export function FocusedPlayerCard({
                 />
               </div>
 
-              {/* #healthbar (mx=67, my=89, w=246, h=22, sharp 0px corners) */}
+              {/* #healthbar (mx=67, my=69, w=246, h=22, sharp 0px corners) */}
               <div
                 data-testid="focused-player-hp-bg"
                 style={{
                   left: '67px',
-                  top: '89px',
+                  top: '69px',
                   width: '246px',
                   height: '22px',
                   backgroundColor: 'rgba(255, 255, 255, 0.16)',
@@ -869,13 +839,13 @@ export function FocusedPlayerCard({
                 />
               </div>
 
-              {/* Right Column: #equipmentrowboundary (mx=369, my=30, minW=73, h=20) */}
+              {/* Right Column: #equipmentrowboundary (mx=369, my=10, minW=73, h=20) */}
               {hasAnyEquipment && (
                 <div
                   data-testid="focused-player-equipment-row"
                   style={{
                     left: '369px',
-                    top: '30px',
+                    top: '10px',
                     minWidth: '73px',
                     maxWidth: '163px',
                     height: '20px',
@@ -926,13 +896,13 @@ export function FocusedPlayerCard({
                 </div>
               )}
 
-              {/* Right Column: #utilityrowboundary (mx=369, my=59, w=163, h=22) */}
+              {/* Right Column: #utilityrowboundary (mx=369, my=39, w=163, h=22) */}
               {carriedUtilities.length > 0 && (
                 <div
                   data-testid="focused-player-utility-row"
                   style={{
                     left: '369px',
-                    top: '59px',
+                    top: '39px',
                     width: '163px',
                     height: '22px',
                   }}
@@ -961,18 +931,18 @@ export function FocusedPlayerCard({
                 </div>
               )}
 
-              {/* Right Column: Ammo locked to healthbar band (mx=369, my=89..111, midline my=100) */}
+              {/* Right Column: Ammo locked to healthbar band (mx=369, my=69..91, midline my=80) */}
               {showAmmo && (
                 <div
                   data-testid="focused-player-ammo"
                   style={{
                     left: '369px',
-                    top: '89px',
+                    top: '69px',
                     height: '22px',
                   }}
                   className="pointer-events-none absolute flex items-center tabular-nums"
                 >
-                  {/* Exact #reservebullet SVG geometry from /public/Slide 16_9 - 1.svg */}
+                  {/* Exact #reservebullet SVG geometry (16x15 at mx=369, my=74) */}
                   <svg
                     aria-hidden="true"
                     width="16"

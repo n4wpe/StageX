@@ -2,23 +2,15 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BarChart3, MousePointerClick, Trophy } from 'lucide-react';
 import { useStageX } from '../../context/StageXContext';
 import { useHudTranslation } from '../../context/LanguageContext';
-import type { SponsorLogoItem } from '../../types/stagex';
 import { MAP_DISPLAY_NAMES } from '../../utils/defaultData';
-import { getLogoColorFilter, resolveTeamLogoBgColor } from '../../utils/logoColorMode';
+import { resolveTeamLogoBgColor } from '../../utils/logoColorMode';
 import {
-  computeDisplayRoundNumber,
   computeFlashOpacity,
-  computeSxRating2Breakdown,
   formatEquipValueUsd,
   formatLossBonusUsd,
-  FREEZETIME_IMPACT_DURATION_MS,
   FREEZETIME_SUBPANEL_EXIT_MS,
-  isScoreboardMatchPausedState,
   normalizeMapKey,
-  OVERTIME_PANEL_SLIDE_MS,
-  resolveFreezetimeSubPanelPhase,
   resolveMapScreenshot,
-  resolveScoreboardOvertimeInfo,
 } from '../../utils/stagexLogic';
 import { computeDualTeamTimeoutEconomy } from '../../utils/tacticalTimeoutLogic';
 import {
@@ -33,10 +25,8 @@ import { TacticalBladeWipe } from './TacticalBladeWipe';
 import { useHudWindowBackground } from '../../utils/hudBgLoader';
 import {
   DEFAULT_HUD_THEME_CONFIG,
-  hexToRgbTuple,
   hexWithOpacityPct,
   resolveHudTheme,
-  resolveThemedSideVerticalGradient,
 } from '../../utils/hudTheme';
 import {
   computeTimeoutHudTransition,
@@ -51,9 +41,10 @@ import { useHudComponentTrigger } from './useHudComponentTrigger';
 import { buildDemoHudRoster } from '../../utils/demoHudPlayers';
 import { useHudDemoPreview } from './HudModeContext';
 import { HudComponentAnchor } from './HudComponentAnchor';
+import { useFreezetimeSubPanelSchedule } from './useFreezetimeSubPanelSchedule';
 import { scheduleUnthrottledTimeout } from '../../utils/unthrottledTicker';
 
-// TODO: Insert Mockplus SVG/CSS layout here - Top-Left Minimap, Top-Right Freezetime Series Map Stack <-> Players Alive / Clutch, Freezetime 313x290 Impact Player Spotlight Card
+// TODO: Insert Mockplus SVG/CSS layout here - Top-Left Minimap, Top-Right Freezetime Series Map Stack <-> Players Alive / Clutch, Freezetime Economy Sub-Panel
 
 const ALIVE_ODOMETER_DURATION_MS = 520;
 
@@ -214,15 +205,13 @@ export interface BroadcastOverlaysProps {
 export const BroadcastOverlays: React.FC<BroadcastOverlaysProps> = ({
   replayMinimalOnly = false,
 }) => {
-  const { hud, format } = useHudTranslation();
+  const { hud } = useHudTranslation();
   const {
     live,
-    liveLedger,
     overlayFlags,
     normalizedHud,
     matchConfig,
     teams,
-    timeoutState,
     branding,
     players,
     screenshotGameVersion,
@@ -276,7 +265,6 @@ export const BroadcastOverlays: React.FC<BroadcastOverlaysProps> = ({
     !effectiveHudHidden && topRightTrigger.isConcealed
       ? HUD_COMPONENT_TRIGGER_EASE
       : choreoTransition.easing;
-  const [sponsorLogoFailed, setSponsorLogoFailed] = useState(false);
 
   const isDemoModeActive =
     !isObsMode && demoCardsEnabled && normalizedHud.players1To10.length === 0;
@@ -339,17 +327,6 @@ export const BroadcastOverlays: React.FC<BroadcastOverlaysProps> = ({
       live.map.phase !== 'warmup' &&
       live.map.phase !== 'gameover';
 
-  const displayRound = computeDisplayRoundNumber(live.map.round, live.round.phase);
-  const prevRoundNumber = Math.max(1, displayRound - 1);
-
-  const isTimeoutActive =
-    timeoutState.isActive ||
-    live.round.phaseCountdownType === 'timeout_ct' ||
-    live.round.phaseCountdownType === 'timeout_t' ||
-    live.round.phaseCountdownType === 'paused' ||
-    live.round.phaseCountdownType === 'admin_pause' ||
-    live.round.phaseCountdownType === 'admin_paused';
-
   const isLiveClutchWindow = isDemoModeActive
     ? demoPhasePreview === 'live'
     : live.map.phase !== 'warmup' && live.round.phase === 'live';
@@ -364,14 +341,6 @@ export const BroadcastOverlays: React.FC<BroadcastOverlaysProps> = ({
   const tSideAccent = hudTheme.tAccentColor;
   const ctSideBottom = hudTheme.ctBottomColor;
   const tSideBottom = hudTheme.tBottomColor;
-  const ctVerticalGradient = useMemo(
-    () => resolveThemedSideVerticalGradient('CT', hudTheme),
-    [hudTheme],
-  );
-  const tVerticalGradient = useMemo(
-    () => resolveThemedSideVerticalGradient('T', hudTheme),
-    [hudTheme],
-  );
   const overlaysOpacity = hudTheme.overlaysBgOpacity / 100;
 
   const teamById = useMemo(() => new Map(teams.map((t) => [t.id, t])), [teams]);
@@ -394,167 +363,19 @@ export const BroadcastOverlays: React.FC<BroadcastOverlaysProps> = ({
     (isFreezetime || (!isDemoModeActive && live.map.phase === 'warmup')) &&
     seriesMapSteps.length > 0;
 
-  // Highest-Impact Player for Freezetime Round 2+ Spotlight Card beneath Top Scoreboard
-  const { impactPlayer, hasPrevRoundHistory } = useMemo(() => {
-    const all = [...normalizedHud.teamA.players, ...normalizedHud.teamB.players];
-    if (all.length === 0) {
-      return { impactPlayer: null, hasPrevRoundHistory: false };
-    }
+  const freezetimeSubPanel = useFreezetimeSubPanelSchedule();
 
-    const roundsEstimate = Math.max(1, displayRound - 1);
-    const sxRatingById = new Map<string, number>();
-    for (const p of all) {
-      const led = liveLedger[p.steamId64];
-      if (led) {
-        sxRatingById.set(p.steamId64, computeSxRating2Breakdown(led).rating);
-      } else {
-        const estRounds = Math.max(1, roundsEstimate);
-        const syntheticDamage =
-          (p.damage ?? 0) > 0 ? (p.damage ?? 0) : Math.round((p.adr || 0) * estRounds);
-        const estHsKills =
-          p.kills > 0 ? Math.round(((p.hsPercent ?? 0) / 100) * p.kills) : 0;
-        sxRatingById.set(
-          p.steamId64,
-          computeSxRating2Breakdown({
-            steamId64: p.steamId64,
-            name: p.alias,
-            teamSide: p.teamSide,
-            kills: p.kills,
-            deaths: p.deaths,
-            assists: p.assists,
-            mvps: p.mvps ?? 0,
-            hsKills: estHsKills,
-            damage: syntheticDamage,
-            ecoKills: 0,
-            roundsPlayed: estRounds,
-            kastRounds: Math.min(estRounds, p.kills + p.assists + Math.max(0, estRounds - p.deaths)),
-            weaponKills: {},
-            k2: 0,
-            k3: 0,
-            k4: 0,
-            k5: 0,
-            openingKills: 0,
-            openingDeaths: 0,
-            clutchesWon: 0,
-            clutchAttempts: 0,
-          }).rating,
-        );
-      }
-    }
+  const hasForcedFreezetimePanel =
+    Boolean(overlayFlags.showRoundHistory) ||
+    Boolean(overlayFlags.testFreezetimePanel && overlayFlags.testFreezetimePanel !== 'AUTO');
 
-    const hasPrev = all.some((p) => p.prevRoundDamage > 0 || p.prevRoundKills > 0);
-    const sorted = [...all].sort((a, b) => {
-      if (hasPrev) {
-        if (b.prevRoundDamage !== a.prevRoundDamage) return b.prevRoundDamage - a.prevRoundDamage;
-        if (b.prevRoundKills !== a.prevRoundKills) return b.prevRoundKills - a.prevRoundKills;
-      }
-      const sxDiff = (sxRatingById.get(b.steamId64) ?? 1) - (sxRatingById.get(a.steamId64) ?? 1);
-      if (Math.abs(sxDiff) > 0.001) return sxDiff;
-      if ((b.adr || 0) !== (a.adr || 0)) return (b.adr || 0) - (a.adr || 0);
-      if (b.kills !== a.kills) return b.kills - a.kills;
-      return a.deaths - b.deaths;
-    });
-    const best = sorted[0];
-    if (!best) {
-      return { impactPlayer: null, hasPrevRoundHistory: hasPrev };
-    }
-    const hasStats =
-      best.prevRoundDamage > 0 ||
-      best.prevRoundKills > 0 ||
-      best.kills > 0 ||
-      (best.adr || 0) > 0;
-    return {
-      impactPlayer: hasStats ? best : null,
-      hasPrevRoundHistory: hasPrev,
-    };
-  }, [normalizedHud.teamA.players, normalizedHud.teamB.players, liveLedger, displayRound]);
-
-  const isRoundOverState =
-    live.round.phase === 'over' || Boolean(overlayFlags.testRoundWinPreview);
-  const isMatchPausedState = isScoreboardMatchPausedState(
-    live.round.phaseCountdownType,
-    Boolean(overlayFlags.testMatchPausedPreview),
-    {
-      pauseBugMode: overlayFlags.pauseBugMode,
-      timeoutActive: timeoutState.isActive,
-      timeoutCallingSide: timeoutState.callingSide,
-      roundPhase: live.round.phase,
-    },
-  );
-  const isMatchPausedOrRoundOver = isRoundOverState || isMatchPausedState;
-
-  const isFreezetimeOrWarmup = isDemoModeActive
-    ? demoPhasePreview === 'freezetime'
-    : (live.round.phase === 'freezetime' || live.map.phase === 'warmup') &&
-      live.map.phase !== 'gameover' &&
-      !isMatchPausedOrRoundOver;
-  const hasImpactPlayerData = isFreezetime && displayRound >= 2 && Boolean(impactPlayer);
-
-  const regulationMaxRounds = screenshotGameVersion === 'CSGO_LEGACY' ? 30 : 24;
-  const isOvertimePeriod = resolveScoreboardOvertimeInfo({
-    displayRound,
-    regulationMaxRounds,
-    leftScore: normalizedHud.teamA.roundScore,
-    rightScore: normalizedHud.teamB.roundScore,
-    roundPhase: live.round.phase,
-    mapPhase: live.map.phase,
-  }).isOvertime;
-
-  // During Overtime freezetime, wait until the OT badge fully slides out before revealing Impact Player or Economy
-  const [otExitCleared, setOtExitCleared] = useState<boolean>(!isOvertimePeriod);
-  useEffect(() => {
-    if (!isOvertimePeriod) {
-      setOtExitCleared(true);
-      return undefined;
-    }
-    if (!isFreezetimeOrWarmup || isTimeoutActive) {
-      setOtExitCleared(false);
-      return undefined;
-    }
-    setOtExitCleared(false);
-    return scheduleUnthrottledTimeout(() => {
-      setOtExitCleared(true);
-    }, OVERTIME_PANEL_SLIDE_MS);
-  }, [isOvertimePeriod, isFreezetimeOrWarmup, isTimeoutActive, displayRound]);
-
-  const isWaitingForOtExit =
-    isOvertimePeriod && isFreezetimeOrWarmup && !isTimeoutActive && !otExitCleared;
-
-  // Track 5.0-second Phase 1 (IMPACT PLAYER) -> Phase 2 (Equip. Value / Loss Bonus) handoff
-  const [freezetimePastFiveSec, setFreezetimePastFiveSec] = useState(false);
-
-  useEffect(() => {
-    if (!isFreezetimeOrWarmup || isTimeoutActive || isWaitingForOtExit) {
-      setFreezetimePastFiveSec(false);
-      return undefined;
-    }
-
-    if (!hasImpactPlayerData) {
-      setFreezetimePastFiveSec(true);
-      return undefined;
-    }
-
-    setFreezetimePastFiveSec(false);
-    return scheduleUnthrottledTimeout(() => {
-      setFreezetimePastFiveSec(true);
-    }, FREEZETIME_IMPACT_DURATION_MS);
-  }, [isFreezetimeOrWarmup, isTimeoutActive, isWaitingForOtExit, hasImpactPlayerData, displayRound]);
-
-  const freezetimeSubPanel = resolveFreezetimeSubPanelPhase({
-    isFreezetime: isFreezetimeOrWarmup,
-    isTimeoutActive,
-    hasImpactPlayer: hasImpactPlayerData,
-    freezetimeElapsedMs: freezetimePastFiveSec ? FREEZETIME_IMPACT_DURATION_MS : 0,
-    roundPhase: live.round.phase,
-    isMatchPausedOrRoundOver,
-  });
-
-  const showImpactPlayerCard =
-    !standardHudHidden && !isWaitingForOtExit && freezetimeSubPanel.activePanel === 'IMPACT_PLAYER';
   const showFreezetimeEconomyPanel =
-    !standardHudHidden && !isWaitingForOtExit && freezetimeSubPanel.activePanel === 'ECONOMY';
+    !standardHudHidden &&
+    !hasForcedFreezetimePanel &&
+    !freezetimeSubPanel.isWaitingForOtExit &&
+    freezetimeSubPanel.activePanel === 'ECONOMY';
   const subPanelTransitionDurationMs =
-    freezetimeSubPanel.isRoundStartFlyOut || isMatchPausedOrRoundOver
+    freezetimeSubPanel.isRoundStartFlyOut || freezetimeSubPanel.isMatchPausedOrRoundOver
       ? FREEZETIME_SUBPANEL_EXIT_MS
       : 750;
 
@@ -580,12 +401,6 @@ export const BroadcastOverlays: React.FC<BroadcastOverlaysProps> = ({
     watchDeps: [showFreezetimeSeriesStack, effectiveHudHidden],
     pauseMeasure: effectiveHudHidden || showFreezetimeSeriesStack,
   });
-  const impactPlayerBg = useHudWindowBackground({
-    fallbackColor: mapInfoPanelHex,
-    masterHudBgUrl,
-    watchDeps: [showImpactPlayerCard, standardHudHidden, Boolean(impactPlayer)],
-    pauseMeasure: standardHudHidden || !showImpactPlayerCard,
-  });
   const lowerThirdBg = useHudWindowBackground({
     fallbackColor: hexWithOpacityPct(hudTheme.panelSurfaceColor, hudTheme.overlaysBgOpacity, 1),
     masterHudBgUrl,
@@ -610,40 +425,6 @@ export const BroadcastOverlays: React.FC<BroadcastOverlaysProps> = ({
       live.map.tConsecutiveRoundLosses,
     ],
   );
-
-  const impactSideColor =
-    impactPlayer?.teamSide === 'CT' ? ctSideBottom : tSideBottom;
-  const impactSideGradient =
-    impactPlayer?.teamSide === 'CT' ? ctVerticalGradient : tVerticalGradient;
-
-  const activeSponsor = useMemo<SponsorLogoItem | null>(() => {
-    const list = Array.isArray(branding.sponsorLogos)
-      ? branding.sponsorLogos.filter((s) => s.logoUrl)
-      : [];
-    if (list.length > 0) return list[0];
-    if (branding.sponsorLogoUrl) {
-      return {
-        id: 'legacy-sponsor',
-        name: branding.sponsorName || '',
-        logoUrl: branding.sponsorLogoUrl,
-      };
-    }
-    return null;
-  }, [branding.sponsorLogos, branding.sponsorLogoUrl, branding.sponsorName]);
-
-  const sponsorLogoFilter = getLogoColorFilter(branding.sponsorLogoColorMode);
-
-  const impactKills = impactPlayer
-    ? hasPrevRoundHistory
-      ? impactPlayer.prevRoundKills
-      : impactPlayer.kills
-    : 0;
-  const impactDamage = impactPlayer
-    ? hasPrevRoundHistory
-      ? Math.round(impactPlayer.prevRoundDamage)
-      : Math.round((impactPlayer.damage ?? 0) > 0 ? impactPlayer.damage ?? 0 : impactPlayer.adr || 0)
-    : 0;
-  const impactAdr = impactPlayer ? Math.round(impactPlayer.adr || 0) : 0;
 
   return (
     <>
@@ -694,7 +475,7 @@ export const BroadcastOverlays: React.FC<BroadcastOverlaysProps> = ({
         data-flyout={String(freezetimeSubPanel.isRoundStartFlyOut)}
         className="pointer-events-none absolute top-[86px] left-1/2 z-10 flex min-h-[54px] w-[320px] -translate-x-1/2 flex-col items-center overflow-hidden select-none"
       >
-        {/* PHASE 2: EQUIP. VALUE / LOSS BONUS SUB-PANEL (Exact 314px x 50px, flush directly underneath 314px center scoreboard core) */}
+        {/* FREEZETIME EQUIP. VALUE / LOSS BONUS SUB-PANEL (Exact 314px x 50px, flush directly underneath 314px center scoreboard core) */}
         <div
           data-testid="hud-freezetime-economy-wrapper"
           data-visible={String(showFreezetimeEconomyPanel)}
@@ -835,172 +616,6 @@ export const BroadcastOverlays: React.FC<BroadcastOverlaysProps> = ({
             </div>
             </div>
           </div>
-        </div>
-
-        {/* PHASE 1: FREEZETIME "IMPACT PLAYER" SPOTLIGHT CARD (314px x 290px, flush with 314px scoreboard core) */}
-        <div
-          data-testid="hud-freezetime-impact-player-wrapper"
-          data-visible={String(showImpactPlayerCard)}
-          aria-hidden={!showImpactPlayerCard}
-          style={{
-            opacity: showImpactPlayerCard ? 1 : 0,
-            transform: showImpactPlayerCard
-              ? 'translate3d(0, 0px, 0)'
-              : 'translate3d(0, -100%, 0)',
-            transitionProperty: 'opacity, transform',
-            transitionDuration: `${subPanelTransitionDurationMs}ms`,
-            transitionTimingFunction: showImpactPlayerCard ? HUD_CUBIC_OUT : HUD_CUBIC_IN,
-          }}
-          className="pointer-events-none relative z-10 pt-[7px]"
-        >
-          {impactPlayer && (() => {
-            const impactSideRgb = hexToRgbTuple(impactSideColor);
-            return (
-          <div
-            data-testid="hud-freezetime-impact-player"
-            className="relative flex h-[290px] w-[314px] flex-col overflow-hidden rounded-none border-0 shadow-none"
-          >
-            <div
-              ref={impactPlayerBg.ref}
-              aria-hidden="true"
-              style={{
-                ...(impactPlayerBg.isMasterActive
-                  ? impactPlayerBg.style
-                  : {
-                      background: `linear-gradient(180deg, ${hexWithOpacityPct(mapInfoPanelHex, 100, 1)} 0%, ${hexWithOpacityPct(hudTheme.panelSurfaceColor, 100, 1)} 100%)`,
-                    }),
-                opacity: overlaysOpacity,
-              }}
-              className="pointer-events-none absolute inset-0 z-0"
-            />
-            {/* Top 3px CT/T Vertical Gradient Trim */}
-            <div style={{ background: impactSideGradient }} className="relative z-10 h-[3px] w-full shrink-0" />
-
-            {/* 1. TOP HEADER STRIP (~48px): Sponsor Logo Left + "IMPACT PLAYER" (23px cap-height ESL Legend) Right */}
-            <div
-              data-testid="impact-player-header"
-              className="relative z-10 flex h-[46px] w-full shrink-0 items-center justify-between gap-2 px-[9px]"
-            >
-              <div
-                data-testid="impact-player-sponsor-slot"
-                className="flex h-[30px] min-w-0 flex-1 items-center justify-start overflow-hidden"
-              >
-                {activeSponsor?.logoUrl && !sponsorLogoFailed ? (
-                  <img
-                    src={activeSponsor.logoUrl}
-                    alt={activeSponsor.name || 'Sponsor'}
-                    referrerPolicy="no-referrer"
-                    onError={() => setSponsorLogoFailed(true)}
-                    style={sponsorLogoFilter ? { filter: sponsorLogoFilter } : undefined}
-                    className="max-h-[26px] max-w-[96px] object-contain object-left"
-                  />
-                ) : activeSponsor?.name ? (
-                  <SquareWarpText
-                    text={activeSponsor.name}
-                    align="left"
-                    sidePaddingPx={5}
-                    containerClassName="min-w-0 flex-1"
-                    className="font-legend text-[16px] font-bold uppercase leading-none tracking-[0.05em] text-[#F4F6FA]/75"
-                    innerClassName="optical-legend"
-                  />
-                ) : null}
-              </div>
-
-              <SquareWarpText
-                text={hud.overlays.impactPlayer}
-                align="right"
-                availableWidthPx={195}
-                sidePaddingPx={2}
-                testId="impact-player-title"
-                containerClassName="shrink-0 max-w-[195px]"
-                className="font-legend legend-cap-23 font-bold uppercase tracking-[0.02em] text-[#F4F6FA]"
-                innerClassName="optical-legend"
-              />
-            </div>
-
-            {/* 2. CENTER STACKED STATS FRAME (296px x 189px, centered with symmetric 9px side margins inside 314px card) */}
-            <div
-              data-testid="impact-player-hero-frame"
-              style={{
-                background: `radial-gradient(circle at 50% 50%, rgba(${impactSideRgb.r}, ${impactSideRgb.g}, ${impactSideRgb.b}, ${0.32 * overlaysOpacity}) 0%, ${hexWithOpacityPct(mapInfoPanelHex, hudTheme.overlaysBgOpacity, 1)} 76%)`,
-              }}
-              className="relative z-10 mx-auto flex h-[189px] w-[296px] shrink-0 items-center justify-center overflow-hidden rounded-none border-0 px-[12px]"
-            >
-              {/* Dark Slate Stats Box (3 Equal Rows: KILLS / DAMAGE / ADR) */}
-              <div
-                data-testid="impact-player-stats-box"
-                style={{
-                  backgroundColor: hexWithOpacityPct(
-                    hudTheme.panelSurfaceColor,
-                    hudTheme.overlaysBgOpacity,
-                    1,
-                  ),
-                }}
-                className="relative z-10 grid h-[169px] w-full shrink-0 grid-rows-3 overflow-hidden rounded-none border-0 shadow-none"
-              >
-                {[
-                  { label: hud.overlays.kills, value: impactKills, testId: 'impact-player-stat-kills' },
-                  { label: hud.overlays.damage, value: impactDamage, testId: 'impact-player-stat-damage' },
-                  { label: hud.overlays.adr, value: impactAdr, testId: 'impact-player-stat-adr' },
-                ].map((row) => (
-                  <div
-                    key={row.label}
-                    className="flex items-center justify-between gap-2 px-4"
-                  >
-                    <span
-                      style={{ color: impactSideColor }}
-                      className="font-legend text-[16px] font-bold uppercase leading-none tracking-[0.04em]"
-                    >
-                      <span className="optical-legend">{row.label}</span>
-                    </span>
-                    <span
-                      data-testid={row.testId}
-                      className="font-legend text-[24px] font-bold leading-none text-[#F4F6FA] tabular-nums"
-                    >
-                      <span className="optical-legend">{row.value}</span>
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* 3. BOTTOM FOOTER (~53px): Alias Left + "ROUND [X-1]" Right (Both 27px cap-height ESL Legend) */}
-            <div
-              data-testid="impact-player-footer"
-              className="relative z-10 flex flex-1 w-full items-center justify-between gap-2 px-[9px]"
-            >
-              <div className="flex min-w-0 flex-1 items-center">
-                <SquareWarpText
-                  text={impactPlayer.alias}
-                  align="left"
-                  sidePaddingPx={5}
-                  testId="impact-player-alias"
-                  containerClassName="min-w-0 flex-1 overflow-visible"
-                  style={{
-                    fontSize: 'calc(27px / var(--legend-cap-ratio, 0.7))',
-                    lineHeight: 1.15,
-                    overflow: 'visible',
-                    textBoxTrim: 'none',
-                  }}
-                  className="font-legend font-bold uppercase tracking-[0.02em] text-[#F4F6FA]"
-                  innerClassName="block leading-[1.15] overflow-visible"
-                />
-              </div>
-              <SquareWarpText
-                text={format(hud.overlays.roundUpper, { round: prevRoundNumber })}
-                align="right"
-                availableWidthPx={140}
-                sidePaddingPx={2}
-                testId="impact-player-round-label"
-                containerClassName="shrink-0 max-w-[140px]"
-                style={{ color: impactSideColor }}
-                className="font-legend legend-cap-27 font-bold uppercase tracking-[0.02em] tabular-nums"
-                innerClassName="optical-legend"
-              />
-            </div>
-          </div>
-            );
-          })()}
         </div>
       </div>
       </HudComponentAnchor>

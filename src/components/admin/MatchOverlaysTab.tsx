@@ -677,6 +677,7 @@ pause`;
                 { key: 'showRadar' as const, triggerId: 'RADAR' as const, label: ui.match.hudElements.radar, defaultOn: true },
                 { key: 'showTopRightPanel' as const, triggerId: 'TOP_RIGHT' as const, label: ui.match.hudElements.topRight, defaultOn: true },
                 { key: 'showKillfeed' as const, triggerId: 'KILLFEED' as const, label: ui.match.hudElements.killfeed, defaultOn: true },
+                { key: 'showRoundHistory' as const, triggerId: 'SCOREBOARD' as const, label: 'Round History Bar', defaultOn: false },
                 { key: 'showLowerThird' as const, triggerId: 'LOWER_THIRD' as const, label: ui.match.hudElements.lowerThird, defaultOn: false },
               ].map((item) => {
                 const active = overlayFlags[item.key] ?? item.defaultOn;

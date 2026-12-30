@@ -141,7 +141,11 @@ export function LivePage() {
     gsiLastPacketMs !== null ? Math.max(0, Math.floor((nowMs - gsiLastPacketMs) / 1000)) : null;
   const lastPacketFormatted =
     gsiLastPacketMs !== null ? new Date(gsiLastPacketMs).toLocaleTimeString() : tr('Never', '从未');
-  const displayRound = computeDisplayRoundNumber(live.map.round, live.round.phase);
+  const displayRound = computeDisplayRoundNumber(live.map.round, live.round.phase, {
+    ctScore: live.map.ctScore,
+    tScore: live.map.tScore,
+    mapPhase: live.map.phase,
+  });
   const normalizedLiveMapKey = normalizeMapKey(live.map.name);
   const displayMapName =
     MAP_DISPLAY_NAMES[normalizedLiveMapKey] ??

@@ -50,11 +50,17 @@ import {
   type SidebarStatusVfxSpec,
 } from '../../utils/sidebarStatusVfx';
 import {
+  DEFAULT_HUD_THEME_CONFIG,
   hexWithOpacityPct,
   resolveHudTheme,
   resolveThemedSideVerticalGradient,
 } from '../../utils/hudTheme';
 import { computeProjectedBombDamage } from '../../utils/bombDamageCalc';
+import {
+  classifyTeamBuyTier,
+  computeTeamCurrentEquipValue,
+  type TeamBuyTier,
+} from '../../utils/freezetimePanelsLogic';
 import {
   CLUTCH_1V1_ANIM_MS,
   CLUTCH_1V1_CAM_HEIGHT_PX,
@@ -219,6 +225,91 @@ const TeamUtilityHeader: React.FC<TeamUtilityHeaderProps> = ({
   );
 };
 
+interface BuyConditionBarProps {
+  players: NormalizedPlayer[];
+  side: TeamSide;
+  align: 'left' | 'right';
+  visible: boolean;
+  hudTheme: HudThemeConfig;
+  widthPx?: number;
+}
+
+const BUY_CONDITION_ITEMS: ReadonlyArray<{ tier: TeamBuyTier; label: string }> = [
+  { tier: 'FULL', label: 'FULL BUY' },
+  { tier: 'SEMI', label: 'SEMI BUY' },
+  { tier: 'ECO', label: 'ECO' },
+];
+
+const BuyConditionBar: React.FC<BuyConditionBarProps> = ({
+  players,
+  side,
+  align,
+  visible,
+  hudTheme,
+  widthPx = SIDEBAR_CARD_BODY_WIDTH_PX,
+}) => {
+  const equipValue = useMemo(() => computeTeamCurrentEquipValue(players), [players]);
+  const activeTier = classifyTeamBuyTier(equipValue);
+  const activeBgColor =
+    side === 'CT'
+      ? hudTheme.ctBottomColor === DEFAULT_HUD_THEME_CONFIG.ctBottomColor
+        ? '#3175B4'
+        : hudTheme.ctBottomColor
+      : hudTheme.tBottomColor === DEFAULT_HUD_THEME_CONFIG.tBottomColor
+      ? '#9C7123'
+      : hudTheme.tBottomColor;
+
+  return (
+    <div
+      data-testid={`hud-buy-condition-${side.toLowerCase()}`}
+      data-align={align}
+      data-buy-tier={activeTier}
+      style={{
+        width: `${widthPx}px`,
+        height: '34px',
+        backgroundColor: '#FFFFFF',
+        opacity: visible ? 1 : 0,
+        transform: visible ? 'translate3d(0, 0px, 0)' : 'translate3d(0, 10px, 0)',
+        transitionProperty: 'opacity, transform',
+        transitionDuration: '480ms',
+        transitionTimingFunction: visible ? HUD_CUBIC_OUT : HUD_CUBIC_IN,
+      }}
+      className="pointer-events-none relative flex items-center justify-between overflow-hidden rounded-none border-0 px-[14px] shadow-none select-none"
+    >
+      {BUY_CONDITION_ITEMS.map((item) => {
+        const isActive = item.tier === activeTier;
+        return (
+          <div
+            key={item.tier}
+            data-testid={`hud-buy-condition-${side.toLowerCase()}-${item.tier.toLowerCase()}`}
+            data-active={String(isActive)}
+            style={{
+              width: '69px',
+              height: '22px',
+              backgroundColor: isActive ? activeBgColor : 'transparent',
+              color: isActive ? '#FFFFFF' : '#000000',
+              transition: 'background-color 220ms ease-out, color 220ms ease-out',
+            }}
+            className="flex shrink-0 items-center justify-center rounded-none"
+          >
+            <span
+              style={{
+                lineHeight: 1,
+                fontSize: 'calc(14px / var(--legend-cap-ratio, 0.7))',
+                textBoxTrim: 'trim-both',
+                textBoxEdge: 'cap alphabetic',
+              }}
+              className="font-legend font-bold uppercase tracking-[0.02em] whitespace-nowrap"
+            >
+              {item.label}
+            </span>
+          </div>
+        );
+      })}
+    </div>
+  );
+};
+
 export interface SidePlayerBarProps {
   player: NormalizedPlayer;
   side: TeamSide;
@@ -232,8 +323,6 @@ export interface SidePlayerBarProps {
   eliminationDurationMs?: number;
   replayMinimalMode?: boolean;
   bombSurvivalStatus?: 'none' | 'survive' | 'die';
-  bombShockwaveNonce?: number;
-  bombShockwaveDelayMs?: number;
   hostTimescale?: number;
   hudTheme: HudThemeConfig;
   teamMeta?: TeamMetadata | null;
@@ -443,8 +532,6 @@ export const SidePlayerBar = React.memo(function SidePlayerBar({
   eliminationDurationMs = DEFAULT_ELIMINATION_DURATION_MS,
   replayMinimalMode = false,
   bombSurvivalStatus = 'none',
-  bombShockwaveNonce = 0,
-  bombShockwaveDelayMs = 0,
   hostTimescale = 1,
   hudTheme,
   teamMeta,
@@ -749,34 +836,6 @@ export const SidePlayerBar = React.memo(function SidePlayerBar({
               className="pointer-events-none absolute inset-0 z-10"
             />
           )}
-          {/* Zeus x27 (Taser) Corner Badge inside player avatar frame */}
-          {player.isAlive && zeusState.hasZeus && (
-            <div
-              data-testid={`player-zeus-badge-${player.steamId64}`}
-              data-active={String(zeusState.isZeusActive)}
-              aria-label="Carrying Zeus x27"
-              style={{
-                opacity: zeusState.isZeusActive ? 1 : 0.62,
-                transition: `opacity ${eliminationCurve}`,
-                ...(isLeft ? { right: '4px' } : { left: '4px' }),
-              }}
-              className="stagex-overlay-no-drop-shadow pointer-events-none absolute bottom-[4px] z-20 flex h-[15px] w-[19px] items-center justify-center drop-shadow-[0_1px_2px_rgba(0,0,0,0.92)]"
-            >
-              <UploadedWeaponIcon
-                weaponKey="zeusx27"
-                isActive={zeusState.isZeusActive}
-                flipHorizontal={!isLeft}
-                style={{
-                  maxWidth: '19px',
-                  maxHeight: '15px',
-                  width: 'auto',
-                  height: 'auto',
-                  objectFit: 'contain',
-                  display: 'block',
-                }}
-              />
-            </div>
-          )}
         </div>
         )}
 
@@ -789,7 +848,7 @@ export const SidePlayerBar = React.memo(function SidePlayerBar({
           style={{ zIndex: 10 }}
           className="relative z-10 flex h-full min-w-0 flex-1 flex-col"
         >
-          {/* Dead Player Outer-Column Elimination Zone (65px x 86px, skull or /x.svg for China version, #B9B9BB @ 100% opacity) */}
+          {/* Dead Player Outer-Column Elimination Zone (65px x 86px, skull or /icons/solidx.png for China version, #B9B9BB @ 100% opacity) */}
           <div
             data-testid={`player-dead-skull-${player.steamId64}`}
             data-broadcast-edition={isChinaVersion ? 'CHINA' : 'WORLD'}
@@ -806,7 +865,7 @@ export const SidePlayerBar = React.memo(function SidePlayerBar({
             className="pointer-events-none z-20 flex items-center justify-center"
           >
             <HudSvgMaskIcon
-              src={isChinaVersion ? '/x.svg' : '/icons/elimination.svg'}
+              src={isChinaVersion ? '/icons/solidx.png' : '/icons/elimination.svg'}
               color="#B9B9BB"
               widthPx={isChinaVersion ? 30 : 36}
               heightPx={isChinaVersion ? 30 : 38}
@@ -862,32 +921,8 @@ export const SidePlayerBar = React.memo(function SidePlayerBar({
                       ? `transform 280ms ${HUD_CUBIC_OUT}`
                       : `transform 160ms ${HUD_CUBIC_OUT}`,
               }}
-              className="pointer-events-none z-[1]"
+            className="pointer-events-none z-[1]"
             />
-
-            {/* CS2 Bomb Explosion Red Shockwave Bar: wipes IN from inner edge outwards, then wipes OUT outwards */}
-            {bombShockwaveNonce > 0 && (
-              <div
-                data-testid={`player-bomb-shockwave-mask-${player.steamId64}`}
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 z-[3] overflow-hidden"
-              >
-                <div
-                  key={`bomb-wave-${player.steamId64}-${bombShockwaveNonce}`}
-                  data-testid={`player-bomb-shockwave-${player.steamId64}`}
-                  data-shockwave-delay-ms={bombShockwaveDelayMs}
-                  style={{
-                    background: isLeft
-                      ? 'linear-gradient(90deg, #FF7A7A 0%, #EF4444 16%, #DC2626 68%, #991B1B 100%)'
-                      : 'linear-gradient(270deg, #FF7A7A 0%, #EF4444 16%, #DC2626 68%, #991B1B 100%)',
-                    animationDelay: `${bombShockwaveDelayMs}ms`,
-                  }}
-                  className={`h-full w-full ${
-                    isLeft ? 'animate-bomb-shockwave-left' : 'animate-bomb-shockwave-right'
-                  }`}
-                />
-              </div>
-            )}
 
             <div className="relative z-10 flex h-full w-full items-center overflow-visible">
               {/* Outer-Edge HP (fixed 32px column) + Player Name (flush-left on Left Team, flush-right on Right Team across BOTH living and dead cards; unclipped descenders at line-height: 1.15).
@@ -1134,38 +1169,6 @@ export const SidePlayerBar = React.memo(function SidePlayerBar({
                 </span>
               </div>
 
-              {/* Compact (No-Avatar) Sidebar Zeus x27 Badge on Row 2 between K/D and Pistol slot so Zeus x27 is never lost */}
-              {hideAvatar && player.isAlive && zeusState.hasZeus && (
-                <div
-                  data-testid={`player-zeus-badge-${player.steamId64}`}
-                  data-active={String(zeusState.isZeusActive)}
-                  aria-label="Carrying Zeus x27"
-                  style={{
-                    position: 'absolute',
-                    top: '50%',
-                    transform: 'translateY(-50%)',
-                    opacity: zeusState.isZeusActive ? 1 : 0.62,
-                    transition: `opacity ${eliminationCurve}`,
-                    ...(isLeft ? { left: '158px' } : { right: '158px' }),
-                  }}
-                  className="stagex-overlay-no-drop-shadow pointer-events-none z-20 flex h-[15px] w-[19px] items-center justify-center drop-shadow-[0_1px_2px_rgba(0,0,0,0.92)]"
-                >
-                  <UploadedWeaponIcon
-                    weaponKey="zeusx27"
-                    isActive={zeusState.isZeusActive}
-                    flipHorizontal={!isLeft}
-                    style={{
-                      maxWidth: '19px',
-                      maxHeight: '15px',
-                      width: 'auto',
-                      height: 'auto',
-                      objectFit: 'contain',
-                      display: 'block',
-                    }}
-                  />
-                </div>
-              )}
-
               {/* [Fixed Pistol Box (28x18)] + 4px gap + [4 Fixed Utility Boxes (15x18 each)] starting at 185px from outer card edge, fades cleanly on death */}
               <div
                 aria-hidden={!player.isAlive}
@@ -1386,20 +1389,58 @@ export const SidePlayerBar = React.memo(function SidePlayerBar({
                 </span>
               )}
 
-              {isFreezetime && player.isAlive && roundSpent > 0 && (
-                <span
-                  data-testid={`player-round-spent-${player.steamId64}`}
+              {/* Row 3 Pistol-Aligned Slot (185px from outer edge): Zeus x27 aligned flush with Row 2 pistol + Freezetime -$RoundSpent */}
+              {player.isAlive && (zeusState.hasZeus || (isFreezetime && roundSpent > 0)) && (
+                <div
                   style={{
-                    ...ZERO_METRIC_TRIM_STYLE,
                     position: 'absolute',
                     top: '50%',
                     transform: 'translateY(-50%)',
                     ...(isLeft ? { left: '185px' } : { right: '185px' }),
                   }}
-                  className="pointer-events-none font-legend legend-cap-15 font-normal text-[#F87171]/90 tabular-nums whitespace-nowrap"
+                  className={`pointer-events-none z-20 flex items-center gap-[6px] ${
+                    isLeft ? 'flex-row justify-start' : 'flex-row-reverse justify-start'
+                  }`}
                 >
-                  -{formatMoneyUsd(roundSpent)}
-                </span>
+                  {zeusState.hasZeus && (
+                    <div
+                      data-testid={`player-zeus-badge-${player.steamId64}`}
+                      data-active={String(zeusState.isZeusActive)}
+                      aria-label="Carrying Zeus x27"
+                      style={{
+                        opacity: zeusState.isZeusActive ? 1 : 0.62,
+                        transition: `opacity ${eliminationCurve}`,
+                      }}
+                      className={`stagex-overlay-no-drop-shadow flex h-[18px] w-[22px] shrink-0 items-center ${
+                        isLeft ? 'justify-start' : 'justify-end'
+                      }`}
+                    >
+                      <UploadedWeaponIcon
+                        weaponKey="zeusx27"
+                        isActive={zeusState.isZeusActive}
+                        flipHorizontal={!isLeft}
+                        style={{
+                          maxWidth: '22px',
+                          maxHeight: '16px',
+                          width: 'auto',
+                          height: 'auto',
+                          objectFit: 'contain',
+                          display: 'block',
+                        }}
+                      />
+                    </div>
+                  )}
+
+                  {isFreezetime && roundSpent > 0 && (
+                    <span
+                      data-testid={`player-round-spent-${player.steamId64}`}
+                      style={ZERO_METRIC_TRIM_STYLE}
+                      className="font-legend legend-cap-15 font-normal text-[#F87171]/90 tabular-nums whitespace-nowrap"
+                    >
+                      -{formatMoneyUsd(roundSpent)}
+                    </span>
+                  )}
+                </div>
               )}
 
               {/* Round-Kills Crosshair Badge moved to bottom economy row (Row 3) inner edge to clear long player IDs */}
@@ -1756,7 +1797,6 @@ export function PlayerSidebars({ replayMinimalMode = false }: PlayerSidebarsProp
     demoCardsEnabled,
     demoPhasePreview,
     demoBombPreview,
-    demoExplosionNonce,
     demoFocusedSteamId,
     setDemoFocusedSteamId,
     demoFlashValue,
@@ -1954,127 +1994,6 @@ export function PlayerSidebars({ replayMinimalMode = false }: PlayerSidebarsProp
     rightTeamView.players,
   ]);
 
-  // Latch pre-explosion blast projections so when CS2 GSI flips bombState -> 'exploded'
-  // (often on the exact tick close players drop to 0 HP), we still trigger their red shockwave wipe.
-  const lastPlantedImpactRef = useRef<
-    Record<string, { projectedHpLoss: number; shockwaveDelayMs: number }>
-  >({});
-  useEffect(() => {
-    if (isBombPlantedOrDefusing) {
-      const nextLatched: Record<string, { projectedHpLoss: number; shockwaveDelayMs: number }> = {};
-      for (const [sid, proj] of Object.entries(projectedBombDamageBySteamId)) {
-        if (proj.projectedHpLoss > 0) {
-          nextLatched[sid] = {
-            projectedHpLoss: proj.projectedHpLoss,
-            shockwaveDelayMs: proj.shockwaveDelayMs,
-          };
-        }
-      }
-      lastPlantedImpactRef.current = nextLatched;
-    } else if (effectiveBombState !== 'exploded') {
-      lastPlantedImpactRef.current = {};
-    }
-  }, [isBombPlantedOrDefusing, effectiveBombState, projectedBombDamageBySteamId]);
-
-  const [activeShockwave, setActiveShockwave] = useState<{
-    nonce: number;
-    delaysBySteamId: Record<string, number>;
-  }>({ nonce: 0, delaysBySteamId: {} });
-  const prevBombStateRef = useRef<string | null>(effectiveBombState);
-  const prevDemoExplosionNonceRef = useRef<number>(demoExplosionNonce);
-  const cancelShockwaveClearRef = useRef<(() => void) | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (cancelShockwaveClearRef.current) {
-        cancelShockwaveClearRef.current();
-        cancelShockwaveClearRef.current = null;
-      }
-    };
-  }, []);
-
-  useEffect(() => {
-    const transitionedToExploded =
-      effectiveBombState === 'exploded' && prevBombStateRef.current !== 'exploded';
-    const retriggeredDemoExplosion =
-      isDemoModeActive &&
-      demoExplosionNonce > 0 &&
-      demoExplosionNonce !== prevDemoExplosionNonceRef.current;
-
-    prevBombStateRef.current = effectiveBombState;
-    prevDemoExplosionNonceRef.current = demoExplosionNonce;
-
-    if (!transitionedToExploded && !retriggeredDemoExplosion) {
-      if (effectiveBombState !== 'exploded') {
-        if (cancelShockwaveClearRef.current) {
-          cancelShockwaveClearRef.current();
-          cancelShockwaveClearRef.current = null;
-        }
-        setActiveShockwave((prev) =>
-          prev.nonce > 0 ? { nonce: 0, delaysBySteamId: {} } : prev,
-        );
-      }
-      return;
-    }
-
-    const allDisplayed = [...leftTeamView.players, ...rightTeamView.players];
-    const delaysBySteamId: Record<string, number> = {};
-    const latched = lastPlantedImpactRef.current;
-
-    if (Object.keys(latched).length > 0) {
-      for (const p of allDisplayed) {
-        const hit = latched[p.steamId64];
-        if (hit && hit.projectedHpLoss > 0) {
-          delaysBySteamId[p.steamId64] = hit.shockwaveDelayMs;
-        }
-      }
-    } else if (effectiveBombPosition) {
-      for (const p of allDisplayed) {
-        const proj = computeProjectedBombDamage({
-          playerHp: p.hp,
-          playerArmor: p.armor,
-          isAlive: p.isAlive,
-          playerPosition: p.position,
-          bombPosition: effectiveBombPosition,
-          mapName: effectiveMapName,
-        });
-        if (proj.projectedHpLoss > 0) {
-          delaysBySteamId[p.steamId64] = proj.shockwaveDelayMs;
-        }
-      }
-    }
-
-    // Fallback when Detonate is triggered manually without bomb/player world coordinates
-    if (Object.keys(delaysBySteamId).length === 0) {
-      allDisplayed.forEach((p, idx) => {
-        if (p.isAlive) {
-          delaysBySteamId[p.steamId64] = (idx % 5) * 45;
-        }
-      });
-    }
-
-    setActiveShockwave((prev) => ({
-      nonce: prev.nonce + 1,
-      delaysBySteamId,
-    }));
-
-    if (cancelShockwaveClearRef.current) {
-      cancelShockwaveClearRef.current();
-    }
-    cancelShockwaveClearRef.current = scheduleUnthrottledTimeout(() => {
-      cancelShockwaveClearRef.current = null;
-      setActiveShockwave({ nonce: 0, delaysBySteamId: {} });
-    }, 900);
-  }, [
-    effectiveBombState,
-    demoExplosionNonce,
-    isDemoModeActive,
-    effectiveBombPosition,
-    effectiveMapName,
-    leftTeamView.players,
-    rightTeamView.players,
-  ]);
-
   const rowHeightPx = replayMinimalMode
     ? SIDEBAR_REPLAY_ROW_HEIGHT_PX
     : SIDEBAR_ROW_HEIGHT_PX;
@@ -2120,8 +2039,6 @@ export function PlayerSidebars({ replayMinimalMode = false }: PlayerSidebarsProp
         ? 'die'
         : 'survive'
       : 'none';
-    const shockwaveDelay = activeShockwave.delaysBySteamId[player.steamId64];
-    const hasShockwave = activeShockwave.nonce > 0 && shockwaveDelay !== undefined;
     const latchedSteamId =
       align === 'left' ? clutch1v1Latch.leftSteamId64 : clutch1v1Latch.rightSteamId64;
     const is1v1Survivor = is1v1Active && player.steamId64 === latchedSteamId;
@@ -2176,8 +2093,6 @@ export function PlayerSidebars({ replayMinimalMode = false }: PlayerSidebarsProp
           eliminationDurationMs={use1v1Timing ? CLUTCH_1V1_ANIM_MS : DEFAULT_ELIMINATION_DURATION_MS}
           replayMinimalMode={replayMinimalMode}
           bombSurvivalStatus={bombSurvivalStatus}
-          bombShockwaveNonce={hasShockwave ? activeShockwave.nonce : 0}
-          bombShockwaveDelayMs={hasShockwave ? shockwaveDelay : 0}
           hostTimescale={effectiveHostTimescale}
           hudTheme={hudTheme}
           teamMeta={align === 'left' ? leftTeamView.meta : rightTeamView.meta}
@@ -2199,7 +2114,7 @@ export function PlayerSidebars({ replayMinimalMode = false }: PlayerSidebarsProp
 
   return (
     <>
-      {/* Freezetime Left (Team A) "TEAM UTILITY" Header directly above Left Player Rail */}
+      {/* Freezetime Left (Team A) Buy Condition Bar (289x34 at y=467) + "TEAM UTILITY" Header directly above Left Player Rail */}
       {!replayMinimalMode && (
       <HudComponentAnchor anchor="bottom-left" zIndex={20}>
       <div
@@ -2215,8 +2130,16 @@ export function PlayerSidebars({ replayMinimalMode = false }: PlayerSidebarsProp
           transitionTimingFunction: choreoTransition.easing,
           transitionDelay: `${choreoTransition.delayMs}ms`,
         }}
-        className="pointer-events-none absolute left-[20px] z-20"
+        className="pointer-events-none absolute left-[20px] z-20 flex flex-col gap-[8px]"
       >
+        <BuyConditionBar
+          players={leftTeamView.players}
+          side={leftTeamView.side}
+          align="left"
+          visible={isFreezetime && showPlayerCards}
+          hudTheme={hudTheme}
+          widthPx={effectiveSidebarWidthPx}
+        />
         <TeamUtilityHeader
           players={leftTeamView.players}
           side={leftTeamView.side}
@@ -2276,7 +2199,7 @@ export function PlayerSidebars({ replayMinimalMode = false }: PlayerSidebarsProp
       </div>
       </HudComponentAnchor>
 
-      {/* Freezetime Right (Team B) "TEAM UTILITY" Header directly above Right Player Rail */}
+      {/* Freezetime Right (Team B) Buy Condition Bar (289x34 at y=467) + "TEAM UTILITY" Header directly above Right Player Rail */}
       {!replayMinimalMode && (
       <HudComponentAnchor anchor="bottom-right" zIndex={20}>
       <div
@@ -2292,8 +2215,16 @@ export function PlayerSidebars({ replayMinimalMode = false }: PlayerSidebarsProp
           transitionTimingFunction: choreoTransition.easing,
           transitionDelay: `${choreoTransition.delayMs}ms`,
         }}
-        className="pointer-events-none absolute right-[20px] z-20"
+        className="pointer-events-none absolute right-[20px] z-20 flex flex-col gap-[8px]"
       >
+        <BuyConditionBar
+          players={rightTeamView.players}
+          side={rightTeamView.side}
+          align="right"
+          visible={isFreezetime && showPlayerCards}
+          hudTheme={hudTheme}
+          widthPx={effectiveSidebarWidthPx}
+        />
         <TeamUtilityHeader
           players={rightTeamView.players}
           side={rightTeamView.side}

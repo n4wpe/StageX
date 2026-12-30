@@ -29,7 +29,7 @@ import {
   type SmartObserverCandidate,
   type SmartObserverMode,
 } from '../utils/smartObserverEngine';
-import { normalizeMapKey } from '../utils/stagexLogic';
+import { computeDisplayRoundNumber, normalizeMapKey } from '../utils/stagexLogic';
 
 interface WakeLockSentinelLike {
   release: () => Promise<void>;
@@ -430,7 +430,13 @@ export const MobileCopilotPage: React.FC<{ onNavigateDesktop?: () => void }> = (
                 </span>
               </div>
               <span className="font-mono tabular-nums text-slate-400 shrink-0">
-                R{live.map.round + 1} · {live.round.phase}
+                R
+                {computeDisplayRoundNumber(live.map.round, live.round.phase, {
+                  ctScore: live.map.ctScore,
+                  tScore: live.map.tScore,
+                  mapPhase: live.map.phase,
+                })}{' '}
+                · {live.round.phase}
               </span>
             </div>
 

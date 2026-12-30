@@ -136,6 +136,7 @@ import {
   purgeLegacySeedEntries,
   resetGsiStatsTracker,
   resetPlayersGsiStats,
+  resolveCanonicalCompletedRounds,
   resolveCanonicalObserverSlot,
   resolveForfeitSeriesScores,
   resolveGsiRoundSyncPolicy,
@@ -6062,9 +6063,38 @@ function normalizeDualGameGsiPayload(
         }
       : payload.player;
 
+  const normalizedMap = payload.map
+    ? (() => {
+        const rawMapPhase = (payload.map.phase ?? '').trim().toLowerCase();
+        if (rawMapPhase === 'warmup') return payload.map;
+        const hasRawRound = payload.map.round !== undefined && payload.map.round !== null;
+        const hasScores =
+          payload.map.team_ct?.score !== undefined || payload.map.team_t?.score !== undefined;
+        if (!hasRawRound && !hasScores) return payload.map;
+        const ctScore = parseGsiNumber(payload.map.team_ct?.score, 0);
+        const tScore = parseGsiNumber(payload.map.team_t?.score, 0);
+        const canonicalRound = resolveCanonicalCompletedRounds(
+          parseGsiNumber(payload.map.round, 0),
+          ctScore,
+          tScore,
+        );
+        if (hasRawRound && canonicalRound === payload.map.round) {
+          return payload.map;
+        }
+        if (!hasRawRound && canonicalRound === 0) {
+          return payload.map;
+        }
+        return {
+          ...payload.map,
+          round: canonicalRound,
+        };
+      })()
+    : payload.map;
+
   return {
     ...payload,
     gameSource,
+    ...(normalizedMap ? { map: normalizedMap } : {}),
     ...(normalizedObservedPlayer ? { player: normalizedObservedPlayer } : {}),
     ...(resolvedBombState
       ? {
