@@ -6127,8 +6127,9 @@ function buildServerGsiPrioritySig(
       killSum += Math.round(parseGsiNumber(p?.match_stats?.kills, 0));
     }
   }
-  if (payload.allgrenades) {
-    grenadeCount = Object.keys(payload.allgrenades).length;
+  const rawGrenades = payload.grenades ?? payload.allgrenades;
+  if (rawGrenades) {
+    grenadeCount = Object.keys(rawGrenades).length;
   }
   return `${payload.map?.name ?? ''}|${payload.map?.phase ?? ''}|${payload.map?.round ?? ''}|${
     payload.map?.team_ct?.score ?? ''

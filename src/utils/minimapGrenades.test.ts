@@ -19,6 +19,7 @@ import {
   RADAR_PREVIEW_SHOWCASE_CYCLE_MS,
   SMOKE_BLOOM_DURATION_MS,
   SMOKE_EXIT_DURATION_MS,
+  STALE_AIRBORNE_FLASH_HE_NO_TICK_MS,
   STALE_AIRBORNE_GRENADE_MS,
   STALE_AIRBORNE_SMOKE_FIRE_MS,
   TRAIL_FADE_DURATION_MS,
@@ -256,30 +257,110 @@ test('HE frag grenade hides immediately on detonation/disappearance or 150ms sta
   assert.equal(purged.state.activeDetonations.length, 0);
 });
 
-test('purgeStaleMinimapGrenades expires un-updated airborne HE grenade within 150ms even without new GSI ticks', () => {
+test('purgeStaleMinimapGrenades keeps moving airborne HE alive across >150ms GSI gaps and auto-expires after 900ms with a velocity fading trail', () => {
+  assert.equal(STALE_AIRBORNE_FLASH_HE_NO_TICK_MS, 900);
   let state = createInitialMinimapGrenadeTracker();
   const heAirborne: LiveGrenadeState = {
     id: 'he-no-tick',
     type: 'he',
+    ownerSteamId64: 'ct1',
     position: { x: -420, y: 180, z: 32 },
-    velocity: { x: 120, y: 20, z: 0 },
+    velocity: { x: 180, y: 40, z: 0 },
     effectTimeSec: 0,
   };
 
   state = stepMinimapGrenadeTracker(state, [heAirborne], 'live', 8000);
   assert.equal(state.visibleAirborneFlashHe.length, 1);
+  assert.equal(state.airborneTrailsById.has('he-no-tick'), true);
 
-  // 100ms later: still airborne
-  const check100 = purgeStaleMinimapGrenades(state, 'live', 8100);
-  assert.equal(check100.changed, false);
-  assert.equal(check100.state.visibleAirborneFlashHe.length, 1);
+  // 240ms later (> 150ms stationary window): moving HE stays airborne and retains its trail
+  const check240 = purgeStaleMinimapGrenades(state, 'live', 8240);
+  assert.equal(check240.changed, false);
+  assert.equal(check240.state.visibleAirborneFlashHe.length, 1);
+  assert.equal(check240.state.expiredAirborneIds.has('he-no-tick'), false);
+  assert.equal(check240.state.airborneTrailsById.has('he-no-tick'), true);
 
-  // 160ms later with no update: auto-expired, icon removed, one-shot HE detonation spawned
-  const check160 = purgeStaleMinimapGrenades(check100.state, 'live', 8160);
-  assert.equal(check160.changed, true);
-  assert.equal(check160.state.visibleAirborneFlashHe.length, 0);
-  assert.equal(check160.state.activeDetonations.length, 1);
-  assert.equal(check160.state.activeDetonations[0].id, 'he-no-tick');
+  // Past STALE_AIRBORNE_FLASH_HE_NO_TICK_MS (900ms) with no ticks: auto-expired, HE detonation spawned, and velocity-derived fading trail archived
+  const check920 = purgeStaleMinimapGrenades(
+    check240.state,
+    'live',
+    8000 + STALE_AIRBORNE_FLASH_HE_NO_TICK_MS + 20,
+  );
+  assert.equal(check920.changed, true);
+  assert.equal(check920.state.visibleAirborneFlashHe.length, 0);
+  assert.equal(check920.state.activeDetonations.length, 1);
+  assert.equal(check920.state.activeDetonations[0].id, 'he-no-tick');
+  assert.equal(check920.state.fadingTrails.length, 1);
+  assert.equal(check920.state.fadingTrails[0].id, 'he-no-tick');
+  assert.ok(check920.state.fadingTrails[0].points.length >= 2);
+});
+
+test('HE grenade aliases parse cleanly and multi-tick HE trajectory survives >150ms GSI intervals and archives into fadingTrails on detonation', () => {
+  const rawHeAliases = {
+    '301': { type: 'frag', owner: 'ct1', position: '-500, 100, 30', velocity: '220, 60, 0' },
+    '302': { type: 'hegrenade_projectile', owner: 't1', position: '-400, 120, 35', velocity: '180, -40, 0' },
+    '303': { type: 'frag_grenade', owner: 'ct1', position: '-350, 140, 40', velocity: '160, 30, 0' },
+    '304': { type: 'he_grenade', owner: 't1', position: '-300, 160, 45', velocity: '140, 20, 0' },
+  };
+  const fromDict = parseGrenadesDictionary(rawHeAliases);
+  const fromRaw = parseRawGrenades(rawHeAliases);
+  assert.equal(fromDict.length, 4);
+  assert.equal(fromRaw.length, 4);
+  assert.ok(fromDict.every((g) => g.type === 'he'));
+  assert.ok(fromRaw.every((g) => g.type === 'he'));
+
+  let state = createInitialMinimapGrenadeTracker();
+  const heTick1: LiveGrenadeState = {
+    id: 'he-arc-1',
+    type: 'he',
+    ownerSteamId64: 't1',
+    position: { x: -700, y: 120, z: 40 },
+    velocity: { x: 260, y: 120, z: 90 },
+    effectTimeSec: 0,
+  };
+
+  state = stepMinimapGrenadeTracker(state, [heTick1], 'live', 1000);
+  // 240ms between GSI ticks must NOT prematurely expire the moving HE or drop its trail
+  const midPurge = purgeStaleMinimapGrenades(state, 'live', 1240);
+  assert.equal(midPurge.changed, false);
+  assert.equal(midPurge.state.visibleAirborneFlashHe.length, 1);
+
+  state = stepMinimapGrenadeTracker(
+    midPurge.state,
+    [
+      {
+        ...heTick1,
+        position: { x: -520, y: 210, z: 58 },
+        velocity: { x: 240, y: 110, z: 20 },
+      },
+    ],
+    'live',
+    1250,
+  );
+  state = stepMinimapGrenadeTracker(
+    state,
+    [
+      {
+        ...heTick1,
+        position: { x: -340, y: 295, z: 26 },
+        velocity: { x: 210, y: 95, z: -40 },
+      },
+    ],
+    'live',
+    1490,
+  );
+  assert.equal(state.visibleAirborneFlashHe.length, 1);
+  assert.equal(state.airborneTrailsById.get('he-arc-1')?.length, 3);
+
+  // HE detonates and disappears -> shockwave fires and full 3-point trajectory archives to fadingTrails
+  state = stepMinimapGrenadeTracker(state, [], 'live', 1600);
+  assert.equal(state.visibleAirborneFlashHe.length, 0);
+  assert.equal(state.activeDetonations.length, 1);
+  assert.equal(state.activeDetonations[0].type, 'he');
+  assert.equal(state.fadingTrails.length, 1);
+  assert.equal(state.fadingTrails[0].id, 'he-arc-1');
+  assert.equal(state.fadingTrails[0].points.length, 3);
+  assert.equal(state.fadingTrails[0].durationMs, TRAIL_FADE_DURATION_MS);
 });
 
 test('parseGrenadesDictionary and parseRawGrenades normalize weapon_ prefixes and preserve molotov vs incgrenade + decoy', () => {

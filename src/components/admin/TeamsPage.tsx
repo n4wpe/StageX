@@ -589,7 +589,13 @@ export function TeamsPage() {
                     aria-label="Accent color picker"
                     type="color"
                     value={previewPrimaryHex}
-                    onChange={(e) => setTeamColor(e.target.value.toUpperCase())}
+                    onChange={(e) => {
+                      const nextHex = e.target.value.toUpperCase();
+                      setTeamColor(nextHex);
+                      if (teamLogoBgColor.trim().toUpperCase() === teamColor.trim().toUpperCase()) {
+                        setTeamLogoBgColor(nextHex);
+                      }
+                    }}
                     className="w-11 h-9 px-1 py-1 bg-white border border-slate-300 rounded-lg cursor-pointer shrink-0"
                   />
                   <DraftInput
@@ -597,7 +603,12 @@ export function TeamsPage() {
                     type="text"
                     placeholder="#38BDF8"
                     value={teamColor}
-                    onValueChange={setTeamColor}
+                    onValueChange={(nextVal) => {
+                      setTeamColor(nextVal);
+                      if (teamLogoBgColor.trim().toUpperCase() === teamColor.trim().toUpperCase()) {
+                        setTeamLogoBgColor(nextVal);
+                      }
+                    }}
                     className="flex-1 px-3.5 py-2 bg-white border border-slate-300 rounded-lg text-sm font-mono-tabular uppercase text-[#0F172A] focus:outline-none focus:border-[#0284C7]"
                   />
                 </div>

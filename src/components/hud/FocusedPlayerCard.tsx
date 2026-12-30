@@ -116,6 +116,20 @@ const CALPS_OPTICAL_STYLE: React.CSSProperties = {
   textBoxTrim: 'none',
 };
 
+function resolveTileContrastTextColor(hexColor: string): string {
+  const clean = hexColor.trim().replace(/^#/, '');
+  const full =
+    clean.length === 3
+      ? `${clean[0]}${clean[0]}${clean[1]}${clean[1]}${clean[2]}${clean[2]}`
+      : clean;
+  if (!/^[0-9a-fA-F]{6}$/.test(full)) return '#FFFFFF';
+  const r = Number.parseInt(full.slice(0, 2), 16);
+  const g = Number.parseInt(full.slice(2, 4), 16);
+  const b = Number.parseInt(full.slice(4, 6), 16);
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return luminance > 0.58 ? '#0B0E14' : '#FFFFFF';
+}
+
 const NO_AMMO_KEYS = new Set([
   'knife',
   'knife_t',
@@ -141,7 +155,7 @@ export interface FocusedPlayerCardProps {
 export function FocusedPlayerCard({
   replayMinimalMode = false,
 }: FocusedPlayerCardProps = {}) {
-  const { live, normalizedHud, branding, players, matchConfig, overlayFlags } = useStageX();
+  const { live, normalizedHud, branding, teams, players, matchConfig, overlayFlags } = useStageX();
   const embedded = useHudEmbedded();
   const {
     demoCardsEnabled,
@@ -254,11 +268,17 @@ export function FocusedPlayerCard({
     }
   }, [displayPlayer?.avatarUrl]);
 
-  const focusedTeamMeta = displayPlayer
+  const sideTeamMeta = displayPlayer
     ? displayPlayer.teamSide === normalizedHud.teamA.side
       ? normalizedHud.teamA.meta
       : normalizedHud.teamB.meta
     : null;
+  const isNeutralSideMeta =
+    sideTeamMeta?.id === 'neutral-team-a' || sideTeamMeta?.id === 'neutral-team-b';
+  const focusedTeamMeta =
+    isNeutralSideMeta && displayPlayer?.teamId
+      ? teams.find((t) => t.id === displayPlayer.teamId) ?? sideTeamMeta
+      : sideTeamMeta;
 
   useEffect(() => {
     setTeamLogoFailed(false);
@@ -303,6 +323,7 @@ export function FocusedPlayerCard({
   const focusedSideColor = resolveThemedSideColors(displayPlayer.teamSide, hudTheme).bottom;
   const focusedAvatarAccentColor = isCt ? hudTheme.ctTopColor : hudTheme.tTopColor;
   const focusedLogoHeaderBg = resolveTeamLogoBgColor(focusedTeamMeta, focusedSideColor);
+  const focusedLogoTagTextColor = resolveTileContrastTextColor(focusedLogoHeaderBg);
   const focusedTeamLogoFilter = getLogoColorFilter(
     focusedTeamMeta?.logoColorMode ?? overlayFlags.mapsPanelLogoMode,
   );
@@ -524,7 +545,7 @@ export function FocusedPlayerCard({
                     <TeamLogoAccentPlaceholder
                       testId="focused-player-fallback-team-logo"
                       logoUrl={focusedTeamMeta?.logoUrl}
-                      accentColor={focusedAvatarAccentColor}
+                      accentColor={focusedLogoHeaderBg}
                       logoFilter={focusedTeamLogoFilter}
                       teamShortName={teamShortTag}
                       alt={focusedTeamMeta?.name || displayPlayer.alias}
@@ -594,6 +615,7 @@ export function FocusedPlayerCard({
               {/* #LOGOHEADER (60x60 team logo tile with primary-colored bg matching TopScoreboard, flush with #avatar) */}
               <div
                 data-testid="focused-player-team-logo"
+                data-logo-bg={focusedLogoHeaderBg}
                 style={{
                   left: '0px',
                   top: '14px',
@@ -620,13 +642,14 @@ export function FocusedPlayerCard({
                     availableWidthPx={60}
                     sidePaddingPx={5}
                     containerClassName="h-full w-full"
-                    className="font-legend text-[20px] font-bold uppercase leading-none tracking-normal text-[#0B0E14]"
+                    style={{ color: focusedLogoTagTextColor }}
+                    className="font-legend text-[20px] font-bold uppercase leading-none tracking-normal"
                     innerClassName="optical-legend"
                   />
                 ) : null}
               </div>
 
-              {/* #IGN (mx=69, baseline my≈31.8, ESL Legend 34px bold uppercase) */}
+              {/* #IGN (mx=69, baseline my≈31.8, ESL Legend 34px bold uppercase; overflow-visible so Q tails & descenders never crop) */}
               <div
                 style={{
                   left: '69px',
@@ -634,7 +657,7 @@ export function FocusedPlayerCard({
                   width: `${FOCUSED_NAME_MAX_WIDTH_PX}px`,
                   height: '26px',
                 }}
-                className="pointer-events-none absolute flex items-center overflow-hidden"
+                className="pointer-events-none absolute flex items-center overflow-visible"
               >
                 <SquareWarpText
                   text={displayPlayer.alias}
@@ -642,7 +665,7 @@ export function FocusedPlayerCard({
                   availableWidthPx={FOCUSED_NAME_MAX_WIDTH_PX}
                   sidePaddingPx={0}
                   testId="focused-player-alias"
-                  containerClassName="h-full w-full items-center overflow-hidden"
+                  containerClassName="h-full w-full items-center overflow-visible"
                   style={{
                     ...ZERO_METRIC_TRIM_STYLE,
                     color: '#FFFFFF',
@@ -656,27 +679,32 @@ export function FocusedPlayerCard({
                 />
               </div>
 
-              {/* #fullname (mx=69, baseline my≈52.4, Calps Sans 20px regular) */}
+              {/* #fullname (mx=69, baseline my≈52.4, Calps Sans 20px regular; overflow-visible so descenders never crop) */}
               {displayPlayer.realName && (
                 <div
                   data-testid="focused-player-fullname"
                   style={{
                     left: '69px',
-                    top: '37px',
+                    top: '35px',
                     width: `${FOCUSED_NAME_MAX_WIDTH_PX}px`,
-                    height: '16px',
+                    height: '20px',
                   }}
-                  className="pointer-events-none absolute flex items-center overflow-hidden"
+                  className="pointer-events-none absolute flex items-center overflow-visible"
                 >
-                  <span
+                  <SquareWarpText
+                    text={displayPlayer.realName}
+                    align="left"
+                    availableWidthPx={FOCUSED_NAME_MAX_WIDTH_PX}
+                    sidePaddingPx={0}
+                    containerClassName="h-full w-full items-center overflow-visible"
                     style={{
                       ...CALPS_OPTICAL_STYLE,
                       fontSize: '20px',
+                      textAlign: 'left',
                     }}
-                    className="w-full overflow-hidden text-ellipsis whitespace-nowrap font-calps text-[20px] font-normal text-[#FFFFFF]/90"
-                  >
-                    {displayPlayer.realName}
-                  </span>
+                    className="font-calps text-[20px] font-normal text-[#FFFFFF]/90"
+                    innerClassName=""
+                  />
                 </div>
               )}
 

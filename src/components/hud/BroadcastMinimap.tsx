@@ -1369,6 +1369,22 @@ export const BroadcastMinimap: React.FC<BroadcastMinimapProps> = ({
                     pushActiveTrail(g.id, g.position, g.velocity, tint.color);
                   }
 
+                  if (!previewShowcaseFrame) {
+                    for (const g of effectiveGrenades) {
+                      if ((g.type !== 'he' && g.type !== 'flash') || !g.position) continue;
+                      if ((g.effectTimeSec ?? 0) > 0) continue;
+                      if (
+                        activeTrailIds.has(g.id) ||
+                        trackerState.expiredAirborneIds.has(g.id) ||
+                        trackerState.triggeredDetonationIds.has(g.id)
+                      ) {
+                        continue;
+                      }
+                      const tint = resolveProjectileTeamTint(g.ownerSteamId64, playerSideBySteamId);
+                      pushActiveTrail(g.id, g.position, g.velocity, tint.color);
+                    }
+                  }
+
                   for (const tr of effectiveFadingTrails) {
                     if (activeTrailIds.has(tr.id)) continue;
                     const rawProgress = Math.min(

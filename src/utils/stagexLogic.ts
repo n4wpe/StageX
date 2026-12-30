@@ -2601,7 +2601,16 @@ export function parseRawGrenades(
         subType = 'molotov';
       }
     }
-    else if (rawType === 'frag' || rawType === 'he' || rawType === 'hegrenade') type = 'he';
+    else if (
+      rawType === 'frag' ||
+      rawType === 'he' ||
+      rawType === 'hegrenade' ||
+      rawType === 'hegrenade_projectile' ||
+      rawType === 'frag_grenade' ||
+      rawType === 'he_grenade'
+    ) {
+      type = 'he';
+    }
     else if (rawType === 'flashbang' || rawType === 'flash') type = 'flash';
     else if (rawType === 'decoy' || rawType === 'decoygrenade') type = 'decoy';
     if (!type) continue;

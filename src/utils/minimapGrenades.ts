@@ -11,6 +11,7 @@ export const FIRE_EXIT_DURATION_MS = 280;
 export const FLASH_DETONATION_DURATION_MS = 350;
 export const HE_DETONATION_DURATION_MS = 450;
 export const STALE_AIRBORNE_GRENADE_MS = 150;
+export const STALE_AIRBORNE_FLASH_HE_NO_TICK_MS = 900;
 export const STALE_AIRBORNE_SMOKE_FIRE_MS = 1500;
 export const TRAIL_FADE_DURATION_MS = 1100;
 export const DECOY_PULSE_PERIOD_MS = 1350;
@@ -246,12 +247,20 @@ function archiveFadingTrail(
   finalPosition?: WorldVec3,
   ownerSteamId64?: string,
   subType?: 'molotov' | 'incgrenade',
+  velocity?: WorldVec3,
 ) {
   if (roundPhase === 'freezetime') return;
   if (fadingTrails.some((t) => t.id === id)) return;
   const recorded = prevTrailsById.get(id);
   if (!recorded || recorded.length === 0) return;
-  const pts = finalPosition ? appendTrailPoint(recorded, finalPosition) : [...recorded];
+  let pts = finalPosition ? appendTrailPoint(recorded, finalPosition) : [...recorded];
+  if (pts.length < 2) {
+    const anchor = finalPosition ?? recorded[recorded.length - 1];
+    const fallbackPts = resolveGrenadeTrailPoints(id, anchor, velocity);
+    if (fallbackPts.length >= 2) {
+      pts = fallbackPts;
+    }
+  }
   if (pts.length < 2) return;
   fadingTrails.push({
     id,
@@ -466,6 +475,7 @@ export function stepMinimapGrenadeTracker(
       if (hasDetonationEffect || alreadyDetonatedOrExpired) {
         expiredAirborneIds.add(g.id);
         if (prev.airborneTrailsById.has(g.id)) {
+          const prevEntry = prev.airborneById.get(g.id);
           archiveFadingTrail(
             fadingTrails,
             prev.airborneTrailsById,
@@ -475,6 +485,8 @@ export function stepMinimapGrenadeTracker(
             roundPhase,
             pos,
             g.ownerSteamId64,
+            undefined,
+            prevEntry?.velocity ?? g.velocity,
           );
         }
         if (hasDetonationEffect) {
@@ -493,15 +505,23 @@ export function stepMinimapGrenadeTracker(
 
       const prior = prev.airborneById.get(g.id);
       const moved = !prior || hasPositionMoved(prior.position, pos);
+      const zeroVel = isZeroVelocity(g.velocity);
       const lastMovedAtMs = moved
-        ? isZeroVelocity(g.velocity) && prior
+        ? zeroVel && prior
           ? prior.lastMovedAtMs
           : nowMs
         : prior.lastMovedAtMs;
 
-      // If an airborne HE/flash remains stationary at its end coordinates for >= 150ms,
-      // immediately hide its icon and trigger its one-shot detonation burst.
-      if (prior && nowMs - lastMovedAtMs >= STALE_AIRBORNE_GRENADE_MS) {
+      // If an airborne HE/flash remains stationary at its end coordinates for >= 150ms
+      // (zero velocity or unmoved without flight velocity), immediately hide its icon
+      // and trigger its one-shot detonation burst.
+      const isStationaryTimedOut =
+        prior &&
+        (!moved || zeroVel) &&
+        (zeroVel || !g.velocity) &&
+        nowMs - lastMovedAtMs >= STALE_AIRBORNE_GRENADE_MS;
+
+      if (isStationaryTimedOut) {
         expiredAirborneIds.add(g.id);
         archiveFadingTrail(
           fadingTrails,
@@ -512,6 +532,8 @@ export function stepMinimapGrenadeTracker(
           roundPhase,
           pos,
           g.ownerSteamId64,
+          undefined,
+          prior.velocity ?? g.velocity,
         );
         pushOneShotDetonation(
           g.id,
@@ -584,6 +606,7 @@ export function stepMinimapGrenadeTracker(
           prevAirborne.position,
           prevAirborne.ownerSteamId64,
           prevAirborne.subType,
+          prevAirborne.velocity,
         );
       }
     }
@@ -707,12 +730,17 @@ export function purgeStaleMinimapGrenades(
 
   for (const [id, entry] of prev.airborneById.entries()) {
     const isFlashOrHe = entry.type === 'he' || entry.type === 'flash';
+    const isStationaryEntry = isZeroVelocity(entry.velocity);
     const staleTimeoutMs = isFlashOrHe
-      ? STALE_AIRBORNE_GRENADE_MS
+      ? isStationaryEntry
+        ? STALE_AIRBORNE_GRENADE_MS
+        : STALE_AIRBORNE_FLASH_HE_NO_TICK_MS
       : STALE_AIRBORNE_SMOKE_FIRE_MS;
     const staleNoTick = nowMs - entry.lastUpdatedAtMs >= staleTimeoutMs;
     const staleStationary =
-      isFlashOrHe && nowMs - entry.lastMovedAtMs >= STALE_AIRBORNE_GRENADE_MS;
+      isFlashOrHe &&
+      isStationaryEntry &&
+      nowMs - entry.lastMovedAtMs >= STALE_AIRBORNE_GRENADE_MS;
 
     if (staleNoTick || staleStationary) {
       changed = true;
@@ -726,6 +754,7 @@ export function purgeStaleMinimapGrenades(
         entry.position,
         entry.ownerSteamId64,
         entry.subType,
+        entry.velocity,
       );
       nextAirborneById.delete(id);
       nextAirborneFlashHe.delete(id);
