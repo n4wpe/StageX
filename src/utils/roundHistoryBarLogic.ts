@@ -267,15 +267,58 @@ export function buildRoundHistoryBarModel(params: {
   const halfLength = effectiveHalftimeFormat === 'CSGO_MR15' ? 15 : 12;
   const regMax = halfLength * 2;
   const totalScore = effectiveLeftScore + effectiveRightScore;
+  const normalizedRoundPhase = shouldUsePreviewData
+    ? 'freezetime'
+    : (params.roundPhase ?? '').trim().toLowerCase();
+  const isRoundOverCelebration = normalizedRoundPhase === 'over';
+
+  const maxRawHistoryRound =
+    effectiveEntries.length > 0 ? effectiveEntries[effectiveEntries.length - 1].round : 0;
+
+  // Defensive OT-relative normalization: if CS2 sent OT-relative keys ("1".."6" or "1".."N") directly
+  // without passing through mergeGsiRoundWins, remap them onto the active OT period so OT cells never render blank.
+  if (!shouldUsePreviewData && totalScore > regMax && maxRawHistoryRound > 0 && maxRawHistoryRound <= regMax) {
+    const otCompleted = totalScore - regMax;
+    const currentOtPeriodIndex = Math.floor((otCompleted - 1) / 6);
+    const currentOtPeriodStart = regMax + currentOtPeriodIndex * 6 + 1;
+    const otCompletedInPeriod = otCompleted - currentOtPeriodIndex * 6;
+
+    if (
+      maxRawHistoryRound <= 6 &&
+      effectiveEntries.length <= 6 &&
+      maxRawHistoryRound <= otCompletedInPeriod
+    ) {
+      effectiveEntries = effectiveEntries.map((entry) => ({
+        ...entry,
+        round: currentOtPeriodStart + (entry.round - 1),
+      }));
+    } else if (
+      currentOtPeriodIndex >= 1 &&
+      maxRawHistoryRound > 6 &&
+      maxRawHistoryRound <= otCompleted &&
+      maxRawHistoryRound < regMax
+    ) {
+      effectiveEntries = effectiveEntries.map((entry) => ({
+        ...entry,
+        round: regMax + entry.round,
+      }));
+    }
+  }
+
   const maxHistoryRound =
     effectiveEntries.length > 0 ? effectiveEntries[effectiveEntries.length - 1].round : 0;
   const totalCompletedRounds = Math.max(totalScore, maxHistoryRound);
 
+  // Stay on regulation view while celebrating the final tying regulation round (e.g. R24 12-12 'over');
+  // switch to OT1 once OT freezetime / live starts (or when roundPhase is omitted).
   const isOvertime =
     previewMode === 'OT' ||
     maxHistoryRound > regMax ||
     totalScore > regMax ||
-    (totalScore === regMax && effectiveLeftScore === effectiveRightScore && totalScore > 0);
+    (!isRoundOverCelebration &&
+      totalScore === regMax &&
+      effectiveLeftScore === effectiveRightScore &&
+      totalScore > 0);
 
   const mode: RoundHistoryBarMode = isOvertime
     ? 'OT'
@@ -327,7 +370,10 @@ export function buildRoundHistoryBarModel(params: {
   if (mode === 'OT') {
     const otCompleted = Math.max(0, totalCompletedRounds - regMax);
     const isStartingNextOt =
-      otCompleted > 0 && otCompleted % 6 === 0 && effectiveLeftScore === effectiveRightScore;
+      !isRoundOverCelebration &&
+      otCompleted > 0 &&
+      otCompleted % 6 === 0 &&
+      effectiveLeftScore === effectiveRightScore;
     const otPeriodIndex =
       otCompleted === 0
         ? 0

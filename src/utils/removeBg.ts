@@ -1,46 +1,33 @@
 /**
- * StageX `remove.bg` Background Removal Integration
+ * StageX Poof (`poof.bg`) Background Removal Integration
  * ----------------------------------------------------------------------------
- * Sends `POST multipart/form-data` (`image_file`, `size: 'auto'`) with header
- * `X-Api-Key` to `https://api.remove.bg/v1.0/removebg` (with backend proxy
- * fallback via `/api/remove-bg`) and converts the returned transparent PNG
- * into a persistent PNG Data URL (`data:image/png;base64,...`).
+ * Routes all background removal requests through the StageX backend proxy
+ * (`POST /api/remove-bg`), which authenticates server-side with `x-api-key`
+ * against `https://api.poof.bg/v1/remove` (`multipart/form-data` field `file`)
+ * and returns a transparent PNG.
  *
- * API Key resolution order:
- *  1. Explicit `options.apiKey`
- *  2. Saved Manager setting in `localStorage` (`stagex_remove_bg_api_key_v1`)
- *  3. Vite env `VITE_REMOVE_BG_API_KEY` (or legacy `VITE_REMOVEBG_API_KEY`)
- *  4. Node env `VITE_REMOVE_BG_API_KEY` / `REMOVE_BG_API_KEY` / `VITE_REMOVEBG_API_KEY` / `REMOVEBG_API_KEY`
+ * The Poof API key is stored exclusively on the server (Settings database or
+ * `POOF_API_KEY` environment variable) and is never saved in `localStorage`.
  */
 
 import { blobToDataUrl, proxyExternalImageUrlToServer } from './mediaUpload';
 
-export const REMOVE_BG_ENDPOINT = 'https://api.remove.bg/v1.0/removebg';
-export const REMOVE_BG_STORAGE_KEY = 'stagex_remove_bg_api_key_v1';
+export const POOF_API_ENDPOINT = 'https://api.poof.bg/v1/remove';
+export const POOF_WEBSITE_URL = 'https://poof.bg';
+export const POOF_DOCS_URL = 'https://docs.poof.bg';
 export const AUTO_REMOVE_BG_STORAGE_KEY = 'stagex_auto_remove_bg_v1';
 export const REMOVE_BG_CONFIG_EVENT = 'stagex:remove-bg-config-changed';
 
-export interface RemoveBgProviderStatus {
-  configured: boolean;
-  source?: 'env' | 'settings' | 'none';
-  maskedKey?: string;
-  endpoint?: string;
-}
+const LEGACY_REMOVE_BG_LOCAL_KEY = 'stagex_remove_bg_api_key_v1';
 
 export interface RemoveBgServerStatus {
   configured: boolean;
   source?: 'env' | 'settings' | 'none';
   maskedKey?: string;
-  provider?: 'clearbackdrop' | 'remove.bg' | 'none';
-  removeBg?: RemoveBgProviderStatus;
-  clearbackdrop?: RemoveBgProviderStatus;
+  provider?: 'poof' | 'none';
 }
 
 export function emitRemoveBgConfigChanged(): void {
-  notifyRemoveBgConfigChanged();
-}
-
-function notifyRemoveBgConfigChanged(): void {
   if (typeof window === 'undefined') return;
   try {
     window.dispatchEvent(new CustomEvent(REMOVE_BG_CONFIG_EVENT));
@@ -49,30 +36,17 @@ function notifyRemoveBgConfigChanged(): void {
   }
 }
 
-export function getSavedRemoveBgApiKey(): string {
-  if (typeof window === 'undefined') return '';
+/**
+ * Purges any legacy client-side remove.bg API key left over in browser storage
+ * from previous versions.
+ */
+export function clearLegacyRemoveBgLocalStorage(): void {
+  if (typeof window === 'undefined') return;
   try {
-    return (window.localStorage.getItem(REMOVE_BG_STORAGE_KEY) || '').trim();
+    window.localStorage.removeItem(LEGACY_REMOVE_BG_LOCAL_KEY);
   } catch {
-    return '';
+    // Ignore storage restrictions
   }
-}
-
-export function saveRemoveBgApiKey(rawKey: string): string {
-  const clean = rawKey.trim();
-  if (typeof window !== 'undefined') {
-    try {
-      if (clean) {
-        window.localStorage.setItem(REMOVE_BG_STORAGE_KEY, clean);
-      } else {
-        window.localStorage.removeItem(REMOVE_BG_STORAGE_KEY);
-      }
-    } catch {
-      // Ignore storage restrictions
-    }
-    notifyRemoveBgConfigChanged();
-  }
-  return clean;
 }
 
 export function getAutoRemoveBgPreference(): boolean {
@@ -91,66 +65,73 @@ export function setAutoRemoveBgPreference(enabled: boolean): boolean {
     } catch {
       // Ignore storage restrictions
     }
-    notifyRemoveBgConfigChanged();
+    emitRemoveBgConfigChanged();
   }
   return Boolean(enabled);
 }
 
-export function getRemoveBgApiKey(): string {
-  const saved = getSavedRemoveBgApiKey();
-  if (saved) return saved;
-
-  try {
-    const viteEnv = (import.meta as unknown as { env?: Record<string, unknown> })?.env;
-    const rawVite = viteEnv?.VITE_REMOVE_BG_API_KEY ?? viteEnv?.VITE_REMOVEBG_API_KEY;
-    if (typeof rawVite === 'string' && rawVite.trim().length > 0) {
-      return rawVite.trim();
-    }
-  } catch {
-    // Ignore when import.meta.env is unavailable
-  }
-
-  if (typeof process !== 'undefined' && process.env) {
-    const rawNode =
-      process.env.VITE_REMOVE_BG_API_KEY ??
-      process.env.REMOVE_BG_API_KEY ??
-      process.env.VITE_REMOVEBG_API_KEY ??
-      process.env.REMOVEBG_API_KEY ??
-      '';
-    if (typeof rawNode === 'string' && rawNode.trim().length > 0) {
-      return rawNode.trim();
-    }
-  }
-
-  return '';
-}
-
 export function isRemoveBgConfigured(serverConfigured = false): boolean {
-  return getRemoveBgApiKey().length > 0 || Boolean(serverConfigured);
+  return Boolean(serverConfigured);
 }
 
 export async function fetchRemoveBgServerStatus(): Promise<RemoveBgServerStatus> {
+  clearLegacyRemoveBgLocalStorage();
   try {
     const res = await fetch('/api/remove-bg/status');
     if (!res.ok) return { configured: false, source: 'none', provider: 'none' };
     const data = (await res.json()) as Partial<RemoveBgServerStatus>;
     return {
       configured: Boolean(data.configured),
-      source: data.source ?? (data.configured ? 'env' : 'none'),
+      source: data.source ?? (data.configured ? 'settings' : 'none'),
       maskedKey: typeof data.maskedKey === 'string' ? data.maskedKey : undefined,
-      provider:
-        data.provider === 'clearbackdrop' || data.provider === 'remove.bg'
-          ? data.provider
-          : 'none',
-      removeBg: data.removeBg,
-      clearbackdrop: data.clearbackdrop,
+      provider: data.provider === 'poof' ? 'poof' : 'none',
     };
   } catch {
     return { configured: false, source: 'none', provider: 'none' };
   }
 }
 
-export async function parseRemoveBgResponseToDataUrl(res: Response): Promise<string> {
+export async function savePoofApiKeyOnServer(rawKey: string): Promise<{
+  ok: boolean;
+  status?: RemoveBgServerStatus;
+  error?: string;
+}> {
+  clearLegacyRemoveBgLocalStorage();
+  const trimmed = rawKey.trim();
+  try {
+    const res = await fetch('/api/remove-bg/config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ apiKey: trimmed }),
+    });
+    const data = (await res.json().catch(() => null)) as
+      | (Partial<RemoveBgServerStatus> & { ok?: boolean; error?: string })
+      | null;
+
+    if (!res.ok || !data?.ok) {
+      return {
+        ok: false,
+        error: data?.error || `Failed to save Poof API key (status ${res.status}).`,
+      };
+    }
+
+    const status: RemoveBgServerStatus = {
+      configured: Boolean(data.configured),
+      source: data.source ?? (data.configured ? 'settings' : 'none'),
+      maskedKey: typeof data.maskedKey === 'string' ? data.maskedKey : '',
+      provider: data.provider === 'poof' ? 'poof' : 'none',
+    };
+    emitRemoveBgConfigChanged();
+    return { ok: true, status };
+  } catch {
+    return {
+      ok: false,
+      error: 'Could not reach the StageX server to save the Poof API key.',
+    };
+  }
+}
+
+export async function parsePoofResponseToDataUrl(res: Response): Promise<string> {
   const contentType = (res.headers.get('content-type') || '').toLowerCase();
 
   if (!res.ok) {
@@ -158,16 +139,11 @@ export async function parseRemoveBgResponseToDataUrl(res: Response): Promise<str
     let parsedMsg = '';
     try {
       const parsed = JSON.parse(errText) as {
+        code?: string;
         error?: string;
         message?: string;
-        errors?: Array<{ title?: string; detail?: string; code?: string }>;
       };
-      parsedMsg =
-        parsed.error ||
-        parsed.message ||
-        parsed.errors?.[0]?.detail ||
-        parsed.errors?.[0]?.title ||
-        '';
+      parsedMsg = parsed.error || parsed.message || '';
     } catch {
       parsedMsg = errText.trim();
     }
@@ -175,70 +151,35 @@ export async function parseRemoveBgResponseToDataUrl(res: Response): Promise<str
     if (res.status === 401 || res.status === 403) {
       throw new Error(
         parsedMsg ||
-          'Invalid or unauthorized remove.bg API key. Check History & System -> GSI & Connections or VITE_REMOVE_BG_API_KEY.',
+          'Invalid or unauthorized Poof API key. Check Settings -> GSI & API Keys or POOF_API_KEY in .env.',
       );
     }
-    if (res.status === 402 || res.status === 429) {
+    if (res.status === 402) {
       throw new Error(
-        parsedMsg || 'remove.bg credit quota or rate limit exceeded. Kept original avatar.',
+        parsedMsg || 'Poof credit quota exceeded. Kept original image.',
       );
     }
-    throw new Error(parsedMsg || `remove.bg failed with status ${res.status}.`);
+    if (res.status === 429) {
+      throw new Error(
+        parsedMsg || 'Poof API rate limit exceeded. Wait a moment and try again.',
+      );
+    }
+    throw new Error(parsedMsg || `Poof API failed with status ${res.status}.`);
   }
 
   if (contentType.includes('application/json') || contentType.includes('text/')) {
     const payload = (await res.json().catch(() => ({}))) as {
-      data?: { result_b64?: string; result_url?: string; image?: string; image_base64?: string; url?: string };
-      result_b64?: string;
-      result_url?: string;
-      image_base64?: string;
-      base64?: string;
-      image?: string;
-      result?: string;
-      url?: string;
       error?: string;
+      message?: string;
     };
-
-    if (payload.error) {
-      throw new Error(payload.error);
-    }
-
-    const candidate =
-      payload.data?.result_b64 ||
-      payload.result_b64 ||
-      payload.data?.image_base64 ||
-      payload.image_base64 ||
-      payload.base64 ||
-      payload.data?.image ||
-      payload.image ||
-      payload.result ||
-      payload.data?.result_url ||
-      payload.result_url ||
-      payload.data?.url ||
-      payload.url ||
-      '';
-
-    if (!candidate) {
-      throw new Error('remove.bg returned an empty response payload.');
-    }
-
-    if (candidate.startsWith('data:image/')) {
-      return candidate;
-    }
-
-    if (/^https?:\/\//i.test(candidate)) {
-      const proxied = await proxyExternalImageUrlToServer(candidate);
-      if (proxied.ok) return proxied.url;
-      throw new Error(proxied.error);
-    }
-
-    const cleanedB64 = candidate.replace(/^data:[^;]+;base64,/, '').replace(/\s+/g, '');
-    return `data:image/png;base64,${cleanedB64}`;
+    throw new Error(
+      payload.error || payload.message || 'Poof API returned an unexpected non-image response.',
+    );
   }
 
   const blob = await res.blob();
   if (!blob || blob.size === 0) {
-    throw new Error('remove.bg returned an empty image.');
+    throw new Error('Poof API returned an empty image.');
   }
   const pngBlob =
     blob.type && blob.type.startsWith('image/')
@@ -247,13 +188,13 @@ export async function parseRemoveBgResponseToDataUrl(res: Response): Promise<str
   return blobToDataUrl(pngBlob);
 }
 
-async function resolveAvatarSourceToBlob(source: File | Blob | string): Promise<Blob> {
+async function resolveImageSourceToBlob(source: File | Blob | string): Promise<Blob> {
   if (typeof source !== 'string') {
     return source;
   }
   const trimmed = source.trim();
   if (!trimmed) {
-    throw new Error('Select or upload an avatar image first.');
+    throw new Error('Select or upload an image first.');
   }
 
   let fetchableUrl = trimmed;
@@ -267,11 +208,11 @@ async function resolveAvatarSourceToBlob(source: File | Blob | string): Promise<
 
   const res = await fetch(fetchableUrl);
   if (!res.ok) {
-    throw new Error(`Could not load avatar image (${res.status}).`);
+    throw new Error(`Could not load image (${res.status}).`);
   }
   const blob = await res.blob();
   if (!blob || blob.size === 0) {
-    throw new Error('Avatar image is empty.');
+    throw new Error('Image is empty.');
   }
   return blob;
 }
@@ -279,83 +220,29 @@ async function resolveAvatarSourceToBlob(source: File | Blob | string): Promise<
 export async function removeBackgroundFromImage(
   source: File | Blob | string,
   options?: {
-    apiUrl?: string;
-    apiKey?: string;
     serverConfigured?: boolean;
+    proxyUrl?: string;
   },
 ): Promise<string> {
-  const apiKey = (options?.apiKey ?? getRemoveBgApiKey()).trim();
-  const hasServerFallback = Boolean(options?.serverConfigured);
-
-  if (!apiKey && !hasServerFallback) {
+  if (options?.serverConfigured === false) {
     throw new Error(
-      'Missing background removal API key. Set CLEARBACKDROP_API_KEY or VITE_REMOVE_BG_API_KEY in .env, or configure it in History & System -> GSI & Connections.',
+      'Missing Poof API key. Get a free key at poof.bg and enter it in Settings -> GSI & API Keys (or set POOF_API_KEY in .env).',
     );
   }
 
-  const blob = await resolveAvatarSourceToBlob(source);
+  const blob = await resolveImageSourceToBlob(source);
   const uploadFile =
     blob instanceof File
       ? blob
-      : new File([blob], 'avatar.png', { type: blob.type || 'image/png' });
+      : new File([blob], 'image.png', { type: blob.type || 'image/png' });
 
-  // Prefer the StageX backend proxy when server-side keys (ClearBackdrop or remove.bg)
-  // are configured so secrets remain strictly server-side.
-  if (hasServerFallback && !options?.apiUrl) {
-    const proxyForm = new FormData();
-    proxyForm.append('image_file', uploadFile);
-    proxyForm.append('size', 'auto');
-    const proxyHeaders: Record<string, string> = {};
-    if (apiKey) {
-      proxyHeaders['X-Remove-Bg-Key'] = apiKey;
-    }
-    const proxyRes = await fetch('/api/remove-bg', {
-      method: 'POST',
-      headers: proxyHeaders,
-      body: proxyForm,
-    });
-    return parseRemoveBgResponseToDataUrl(proxyRes);
-  }
+  const formData = new FormData();
+  formData.append('file', uploadFile);
+  formData.append('format', 'png');
 
-  if (apiKey) {
-    const formData = new FormData();
-    formData.append('image_file', uploadFile);
-    formData.append('size', 'auto');
-    try {
-      const directRes = await fetch(options?.apiUrl ?? REMOVE_BG_ENDPOINT, {
-        method: 'POST',
-        headers: {
-          'X-Api-Key': apiKey,
-        },
-        body: formData,
-      });
-      return await parseRemoveBgResponseToDataUrl(directRes);
-    } catch (directErr) {
-      const msg = directErr instanceof Error ? directErr.message : '';
-      const isHttpRejection =
-        msg.includes('API key') ||
-        msg.includes('VITE_REMOVE_BG_API_KEY') ||
-        msg.includes('credit') ||
-        msg.includes('quota') ||
-        msg.includes('rate limit') ||
-        msg.includes('status ');
-      if (isHttpRejection || options?.apiUrl) {
-        throw directErr;
-      }
-    }
-  }
-
-  const proxyForm = new FormData();
-  proxyForm.append('image_file', uploadFile);
-  proxyForm.append('size', 'auto');
-  const proxyHeaders: Record<string, string> = {};
-  if (apiKey) {
-    proxyHeaders['X-Remove-Bg-Key'] = apiKey;
-  }
-  const proxyRes = await fetch('/api/remove-bg', {
+  const proxyRes = await fetch(options?.proxyUrl ?? '/api/remove-bg', {
     method: 'POST',
-    headers: proxyHeaders,
-    body: proxyForm,
+    body: formData,
   });
-  return parseRemoveBgResponseToDataUrl(proxyRes);
+  return parsePoofResponseToDataUrl(proxyRes);
 }

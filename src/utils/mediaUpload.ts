@@ -497,7 +497,7 @@ export async function persistSvgMarkupOrFallback(
 }
 
 /**
- * Uploads a generated `data:image/...` payload (such as a remove.bg cutout PNG)
+ * Uploads a generated `data:image/...` payload (such as a Poof cutout PNG)
  * into `uploads/images/` and falls back to the data URL when offline.
  */
 export async function persistDataUrlIfNeeded(

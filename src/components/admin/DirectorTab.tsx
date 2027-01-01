@@ -18,6 +18,7 @@ import {
   Loader2,
   Map,
   Megaphone,
+  Mic,
   Music,
   Newspaper,
   Pause,
@@ -38,6 +39,7 @@ import {
   Upload,
   UserCheck,
   Users,
+  Video,
   Volume2,
   VolumeX,
   Youtube,
@@ -311,6 +313,24 @@ const SCENE_OPTIONS: Array<{
     icon: Megaphone,
   },
   {
+    id: 'CASTER_CAM',
+    label: 'Caster Cam',
+    description: 'Live VDO.Ninja caster cameras with broadcast audio & lower-thirds',
+    icon: Mic,
+  },
+  {
+    id: 'TEAM_CAM',
+    label: 'Team Cam',
+    description: '5-player 3+2 pyramid webcam grid for team reactions & timeouts',
+    icon: Users,
+  },
+  {
+    id: 'PLAYER_CAM',
+    label: 'Player Cam',
+    description: 'Individual player spotlight or interview webcam with live stats',
+    icon: Video,
+  },
+  {
     id: 'DYNAMIC_SCENE',
     label: 'Scene Composer',
     description: 'Freeform scratch-built dynamic graphic from Title & Context',
@@ -443,6 +463,9 @@ const SCENE_LABEL_ZH: Record<BroadcastScene, string> = {
   MAP_COMPARISON: '地图对比',
   FIXTURES: '赛程与对阵',
   THANKS_FOR_WATCHING: '感谢收看',
+  CASTER_CAM: '解说席镜头',
+  TEAM_CAM: '战队五人镜头',
+  PLAYER_CAM: '单人选手镜头',
 };
 
 export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDeckId }) {

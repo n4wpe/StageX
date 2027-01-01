@@ -575,7 +575,7 @@ export function mergeDuplicatePlayerProfiles(
   };
 }
 
-function playersShareSteamIdOrAlias(a: PlayerMetadata, b: PlayerMetadata): boolean {
+export function playersShareSteamIdOrAlias(a: PlayerMetadata, b: PlayerMetadata): boolean {
   const aIds = new Set(getAllPlayerSteamId64s(a));
   for (const bId of getAllPlayerSteamId64s(b)) {
     if (aIds.has(bId)) return true;

@@ -106,7 +106,7 @@ import {
 import { resolveTeamLogoBgColor } from './logoColorMode';
 import { resolveBombsiteFromPosition } from './radarCalibration';
 import {
-  formatRoundWinOutcomeString,
+  mergeGsiRoundWins,
   parseRoundHistory,
   resolveTeamASideForHistoricalRound,
 } from './tacticalTimeoutLogic';
@@ -136,6 +136,9 @@ export const VALID_BROADCAST_SCENES: ReadonlySet<BroadcastScene> = new Set<Broad
   'CHAMPIONS',
   'TOURNAMENT_MVP',
   'THANKS_FOR_WATCHING',
+  'CASTER_CAM',
+  'TEAM_CAM',
+  'PLAYER_CAM',
   'DYNAMIC_SCENE',
 ]);
 
@@ -148,6 +151,15 @@ export function sanitizeBroadcastScene(raw: unknown): BroadcastScene {
   if (trimmed === 'TEAM_H2H') return 'MATCHUP_VS';
   if (trimmed === 'PLAYER_SPOTLIGHT') return 'PLAYER_STATS';
   if (trimmed === 'TEAM_COMPARISON' || trimmed === 'MAP_OVERVIEW') return 'MAP_COMPARISON';
+  if (trimmed === 'CASTER_DESK' || trimmed === 'CASTERS' || trimmed === 'CASTER_CAMS') {
+    return 'CASTER_CAM';
+  }
+  if (trimmed === 'TEAM_CAMS' || trimmed === 'TEAM_REACTION' || trimmed === 'SQUAD_CAM') {
+    return 'TEAM_CAM';
+  }
+  if (trimmed === 'PLAYER_CAMS' || trimmed === 'SOLO_CAM' || trimmed === 'INDIVIDUAL_PLAYER_CAM') {
+    return 'PLAYER_CAM';
+  }
   if (trimmed === 'SCENE_COMPOSER' || trimmed === 'DYNAMIC_COMPOSER') return 'DYNAMIC_SCENE';
   return VALID_BROADCAST_SCENES.has(trimmed as BroadcastScene)
     ? (trimmed as BroadcastScene)
@@ -2270,41 +2282,27 @@ export function parseRawGsiPayload(
     !isFreshMatchReset &&
     nextTotalCompleted - prevTotalCompleted > 1;
 
-  let nextRoundWins: Record<string, string> | undefined =
-    isMapChanged || isFreshMatchReset || (isSameMapForwardJump && !raw.map?.round_wins)
-      ? {}
-      : prevTelemetry.map.roundWins
-      ? { ...prevTelemetry.map.roundWins }
-      : {};
-
-  if (isSameMapBackwardSeek && nextRoundWins) {
-    const pruned: Record<string, string> = {};
-    for (const [k, v] of Object.entries(nextRoundWins)) {
-      const rNum = Number.parseInt(k, 10);
-      if (Number.isFinite(rNum) && rNum >= 1 && rNum <= nextTotalCompleted) {
-        pruned[k] = v;
-      }
-    }
-    nextRoundWins = pruned;
-  }
-
-  if (raw.map?.round_wins && typeof raw.map.round_wins === 'object') {
-    const incomingEntries = Object.entries(raw.map.round_wins).filter(
-      ([k, v]) => Number.isFinite(Number.parseInt(k, 10)) && typeof v === 'string' && v.trim() !== '',
-    );
-    if (incomingEntries.length > 0) {
-      nextRoundWins = Object.fromEntries(incomingEntries);
-    }
-  } else if (roundPhase === 'over' && (nextWinTeam === 'CT' || nextWinTeam === 'T')) {
-    const completedRoundNum = nextCtScore + nextTScore;
-    if (completedRoundNum >= 1 && !nextRoundWins[String(completedRoundNum)]) {
-      nextRoundWins[String(completedRoundNum)] = formatRoundWinOutcomeString(
-        nextWinTeam,
-        undefined,
-        bombState,
-      );
-    }
-  }
+  const hasAliveTerrorist =
+    parsedPlayers.length > 0
+      ? parsedPlayers.some((p) => p.teamSide === 'T' && p.isAlive)
+      : undefined;
+  const nextRoundWins = mergeGsiRoundWins({
+    previousRoundWins: prevTelemetry.map.roundWins,
+    incomingRoundWins: raw.map?.round_wins,
+    ctScore: nextCtScore,
+    tScore: nextTScore,
+    prevCtScore: prevTelemetry.map.ctScore,
+    prevTScore: prevTelemetry.map.tScore,
+    roundPhase,
+    winTeam: nextWinTeam === 'CT' || nextWinTeam === 'T' ? nextWinTeam : null,
+    bombState,
+    hasAliveTerrorist,
+    halftimeFormat: gameSource === 'CSGO_LEGACY' ? 'CSGO_MR15' : 'CS2_MR12',
+    isMapChanged,
+    isFreshMatchReset,
+    isBackwardSeek: isSameMapBackwardSeek,
+    isForwardSeek: isSameMapForwardJump,
+  });
 
   const nextCtTeamName = raw.map?.team_ct?.name?.trim() || prevTelemetry.map.ctTeamName;
   const nextTTeamName = raw.map?.team_t?.name?.trim() || prevTelemetry.map.tTeamName;

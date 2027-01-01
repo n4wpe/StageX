@@ -214,6 +214,11 @@ import {
   upsertPlayersBatchWithNameMerge,
 } from '../utils/playerMatcher';
 import {
+  DEFAULT_VDO_NINJA_ROOM,
+  ensureNewPlayerVdoNinjaUrl,
+  ensureNewPlayersBatchVdoNinjaUrls,
+} from '../utils/vdoNinja';
+import {
   advanceTimeoutCarouselTick,
   applyTimeoutCommand,
   computeTimeoutRemainingSec,
@@ -661,6 +666,7 @@ interface StageXContextValue extends StageXState {
   updateBreakTimer: (patch: Partial<BreakTimerState>) => void;
   setFocusedPlayer: (steamId64: string) => void;
   updateLiveTelemetry: (updater: React.SetStateAction<LiveGsiTelemetry>) => void;
+  subscribeLiveTelemetry: (listener: (next: LiveGsiTelemetry) => void) => () => void;
   clearGsiDebugLogs: () => void;
   liveLedger: Record<string, LiveMatchPlayerLedger>;
   latestGsiPlayerStats: Record<string, ComputedGsiPlayerStats>;
@@ -782,7 +788,8 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
   const isHudReceiverRoute =
     typeof window !== 'undefined' &&
     (window.location.pathname.startsWith('/hud') ||
-      window.location.pathname.startsWith('/caster') ||
+      window.location.pathname === '/caster' ||
+      window.location.pathname.startsWith('/caster/') ||
       window.location.pathname.startsWith('/minimap'));
   const isObsMode =
     typeof window !== 'undefined' &&
@@ -1048,6 +1055,23 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
   gsiLastPacketMsRef.current = gsiLastPacketMs;
   const liveRef = useRef<LiveGsiTelemetry>(live);
   liveRef.current = live;
+  const liveTelemetrySubscribersRef = useRef<Set<(next: LiveGsiTelemetry) => void>>(new Set());
+  const subscribeLiveTelemetry = useCallback((listener: (next: LiveGsiTelemetry) => void) => {
+    liveTelemetrySubscribersRef.current.add(listener);
+    return () => {
+      liveTelemetrySubscribersRef.current.delete(listener);
+    };
+  }, []);
+  const notifyLiveTelemetrySubscribers = useCallback((next: LiveGsiTelemetry) => {
+    if (liveTelemetrySubscribersRef.current.size === 0) return;
+    liveTelemetrySubscribersRef.current.forEach((listener) => {
+      try {
+        listener(next);
+      } catch {
+        // Isolate subscriber errors so telemetry ingest never interrupts
+      }
+    });
+  }, []);
   const stopTacticalTimeoutRef = useRef<(() => Promise<void>) | null>(null);
 
   const effectivePlayers = useMemo(
@@ -2393,6 +2417,7 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
     ) => {
       // Advance refs synchronously on every single packet so no damage, kill, or shot is ever lost
       liveRef.current = next;
+      notifyLiveTelemetrySubscribers(next);
       gsiLastPacketMsRef.current = packetMs;
       roundDamageTrackerRef.current = advanceRoundDamageTracker(
         roundDamageTrackerRef.current,
@@ -2473,8 +2498,18 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
         let aliveCount = 0;
         let hpSum = 0;
         let moneySum = 0;
+        // Fast spatial/aim checksum so movement, rotation, and grenade packets arriving within
+        // 40ms are NEVER falsely dropped as "rapid duplicates" by isRapidDuplicate.
+        let motionHash = 2166136261 >>> 0;
+        const mixStr = (s: string | undefined) => {
+          if (!s) return;
+          for (let j = 0; j < s.length; j += 1) {
+            motionHash = Math.imul(motionHash ^ s.charCodeAt(j), 16777619) >>> 0;
+          }
+        };
         for (let i = 0; i < entries.length; i += 1) {
-          const st = entries[i]?.state;
+          const entry = entries[i];
+          const st = entry?.state;
           const hp = typeof st?.health === 'number' ? st.health : Number(st?.health ?? 0);
           const money = typeof st?.money === 'number' ? st.money : Number(st?.money ?? 0);
           if (Number.isFinite(hp) && hp > 0) {
@@ -2484,10 +2519,25 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
           if (Number.isFinite(money)) {
             moneySum += Math.round(money);
           }
+          if (typeof entry?.position === 'string') mixStr(entry.position);
+          if (typeof entry?.forward === 'string') mixStr(entry.forward);
         }
-        playerDigest = `${entries.length}:${aliveCount}:${hpSum}:${moneySum}`;
+        const rawGrenades = raw.grenades ?? raw.allgrenades;
+        let grenadeCount = 0;
+        if (rawGrenades) {
+          const gVals = Object.values(rawGrenades);
+          grenadeCount = gVals.length;
+          for (let i = 0; i < gVals.length; i += 1) {
+            const g = gVals[i];
+            if (typeof g?.position === 'string') mixStr(g.position);
+            if (typeof g?.effecttime === 'string' || typeof g?.effecttime === 'number') {
+              mixStr(String(g.effecttime));
+            }
+          }
+        }
+        playerDigest = `${entries.length}:${aliveCount}:${hpSum}:${moneySum}:${grenadeCount}:${motionHash.toString(36)}`;
       }
-      return `${raw.map?.name ?? ''}|${raw.map?.phase ?? ''}|${raw.map?.round ?? ''}|${raw.map?.team_ct?.score ?? ''}:${raw.map?.team_t?.score ?? ''}|${raw.round?.phase ?? ''}|${raw.bomb?.state ?? raw.round?.bomb ?? ''}:${raw.bomb?.countdown ?? ''}|${raw.phase_countdowns?.phase ?? ''}:${raw.phase_countdowns?.phase_ends_in ?? ''}|${raw.player?.steamid ?? ''}:${raw.player?.state?.health ?? ''}|${playerDigest}`;
+      return `${raw.map?.name ?? ''}|${raw.map?.phase ?? ''}|${raw.map?.round ?? ''}|${raw.map?.team_ct?.score ?? ''}:${raw.map?.team_t?.score ?? ''}|${raw.round?.phase ?? ''}|${raw.bomb?.state ?? raw.round?.bomb ?? ''}:${raw.bomb?.countdown ?? ''}|${raw.phase_countdowns?.phase ?? ''}:${raw.phase_countdowns?.phase_ends_in ?? ''}|${raw.player?.steamid ?? ''}:${raw.player?.state?.health ?? ''}:${typeof raw.player?.position === 'string' ? raw.player.position : ''}|${playerDigest}`;
     };
 
     const passesClientRoundGuard = (raw: RawCs2GsiPayload, nowMs: number): boolean => {
@@ -3275,9 +3325,13 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
   const upsertPlayer = useCallback(
     (player: PlayerMetadata, previousSteamId64?: string) => {
       const currentPlayers = snapshotStateRef.current.players;
+      const { player: enrichedPlayer } = ensureNewPlayerVdoNinjaUrl(player, currentPlayers, {
+        previousSteamId64,
+        roomName: DEFAULT_VDO_NINJA_ROOM,
+      });
       const { nextPlayers, mergedPlayer } = upsertPlayerWithNameMerge(
         currentPlayers,
-        player,
+        enrichedPlayer,
         previousSteamId64,
       );
       snapshotStateRef.current = {
@@ -3291,7 +3345,7 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
       broadcastSync('PLAYERS', nextPlayers);
       void syncSnapshotNow({ players: nextPlayers });
 
-      const matchId = previousSteamId64 ?? player.steamId64;
+      const matchId = previousSteamId64 ?? enrichedPlayer.steamId64;
       setLive((prev) => ({
         ...prev,
         players: prev.players.map((lp) =>
@@ -3315,9 +3369,13 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
   const upsertPlayersBatch = useCallback(
     (incomingPlayers: PlayerMetadata[]) => {
       if (incomingPlayers.length === 0) return;
+      const currentPlayers = snapshotStateRef.current.players;
+      const enrichedIncoming = ensureNewPlayersBatchVdoNinjaUrls(incomingPlayers, currentPlayers, {
+        roomName: DEFAULT_VDO_NINJA_ROOM,
+      });
       const next = upsertPlayersBatchWithNameMerge(
-        snapshotStateRef.current.players,
-        incomingPlayers,
+        currentPlayers,
+        enrichedIncoming,
       );
       const nextSnapshotState = {
         ...snapshotStateRef.current,
@@ -3352,7 +3410,11 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
       const updateTeams = result.importedTeamsCount > 0;
       const updatePlayers = result.importedPlayersCount > 0;
       const nextTeams = updateTeams ? result.nextTeams : currentSnap.teams;
-      const nextPlayers = updatePlayers ? result.nextPlayers : currentSnap.players;
+      const nextPlayers = updatePlayers
+        ? ensureNewPlayersBatchVdoNinjaUrls(result.nextPlayers, currentSnap.players, {
+            roomName: DEFAULT_VDO_NINJA_ROOM,
+          })
+        : currentSnap.players;
 
       snapshotStateRef.current = {
         ...currentSnap,
@@ -7564,6 +7626,7 @@ export function StageXProvider({ children }: { children: React.ReactNode }) {
     updateBreakTimer,
     setFocusedPlayer,
     updateLiveTelemetry,
+    subscribeLiveTelemetry,
     clearGsiDebugLogs,
     liveLedger,
     latestGsiPlayerStats,

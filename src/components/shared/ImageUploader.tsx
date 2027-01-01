@@ -161,13 +161,13 @@ export function ImageUploader({
           }
           setStatusMessage({
             type: 'error',
-            text: 'Missing remove.bg API key — kept original image. Set it in History & System -> GSI & Connections or .env.',
+            text: 'Missing Poof API key — kept original image. Get a free key at poof.bg and set it in Settings -> GSI & API Keys.',
           });
           return;
         }
 
         setIsRemovingBg(true);
-        setStatusMessage({ type: 'info', text: `Removing background for ${sourceName} via remove.bg...` });
+        setStatusMessage({ type: 'info', text: `Removing background for ${sourceName} via Poof...` });
         try {
           const cutoutDataUrl = await removeBackgroundFromImage(normalizedBlob, {
             serverConfigured: serverRemoveBgConfigured,
@@ -181,7 +181,7 @@ export function ImageUploader({
           handleNewRawImage(
             savedCutoutUrl,
             sourceName,
-            `Saved ${sourceName} & removed background cleanly via remove.bg.`,
+            `Saved ${sourceName} & removed background cleanly via Poof.`,
           );
         } catch (err) {
           try {
@@ -194,7 +194,7 @@ export function ImageUploader({
           const rawErr =
             err instanceof Error && err.message
               ? err.message
-              : 'remove.bg background removal failed.';
+              : 'Poof background removal failed.';
           setStatusMessage({
             type: 'error',
             text: rawErr.toLowerCase().includes('kept original')
@@ -234,13 +234,13 @@ export function ImageUploader({
     if (!removeBgReady) {
       setStatusMessage({
         type: 'error',
-        text: 'Missing background removal API key. Set CLEARBACKDROP_API_KEY or VITE_REMOVE_BG_API_KEY in .env, or configure it in History & System -> GSI & Connections.',
+        text: 'Missing Poof API key. Get a free key at poof.bg and configure it in Settings -> GSI & API Keys (or set POOF_API_KEY in .env).',
       });
       return;
     }
 
     setIsRemovingBg(true);
-    setStatusMessage({ type: 'info', text: 'Removing background...' });
+    setStatusMessage({ type: 'info', text: 'Removing background via Poof...' });
     try {
       const cutoutDataUrl = await removeBackgroundFromImage(value.trim(), {
         serverConfigured: serverRemoveBgConfigured,
@@ -255,12 +255,12 @@ export function ImageUploader({
       onClearExternalWarning?.();
       setStatusMessage({
         type: 'info',
-        text: 'Background removed cleanly via remove.bg — transparent PNG saved to uploads/images/.',
+        text: 'Background removed cleanly via Poof — transparent PNG saved to uploads/images/.',
       });
     } catch (err) {
       setStatusMessage({
         type: 'error',
-        text: err instanceof Error ? err.message : 'remove.bg background removal failed.',
+        text: err instanceof Error ? err.message : 'Poof background removal failed.',
       });
     } finally {
       setIsRemovingBg(false);
@@ -556,10 +556,10 @@ export function ImageUploader({
               }}
               className="rounded border-slate-300 text-[#0284C7] focus:ring-[#0284C7]"
             />
-            <span>Auto-Remove Background (ClearBackdrop / remove.bg)</span>
+            <span>Auto-Remove Background (Poof)</span>
           </label>
           <span className="text-[10px] font-mono-tabular text-slate-500">
-            {removeBgReady ? 'Background removal ready' : 'Set key in GSI & Connections'}
+            {removeBgReady ? 'Poof ready' : 'Set Poof key in Settings'}
           </span>
         </div>
       )}

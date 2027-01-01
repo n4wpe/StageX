@@ -246,3 +246,200 @@ test('resolveLeftTeamSideForRound preserves pre-swap side during halftime round 
     'CT',
   );
 });
+
+test('mergeGsiRoundWins handles CS2 regulation-frozen round_wins (1..24) during overtime without wiping OT rounds', async () => {
+  const { mergeGsiRoundWins } = await import('./tacticalTimeoutLogic');
+  const reg24: Record<string, string> = {};
+  for (let r = 1; r <= 24; r += 1) {
+    reg24[String(r)] = r % 2 === 0 ? 't_win_elimination' : 'ct_win_elimination';
+  }
+
+  // R25 finishes (13-12) while CS2 keeps sending frozen 1..24 round_wins
+  const afterR25Over = mergeGsiRoundWins({
+    previousRoundWins: reg24,
+    incomingRoundWins: reg24,
+    ctScore: 13,
+    tScore: 12,
+    prevCtScore: 12,
+    prevTScore: 12,
+    roundPhase: 'over',
+    winTeam: 'CT',
+    bombState: 'defused',
+    halftimeFormat: 'CS2_MR12',
+  });
+  assert.equal(afterR25Over['25'], 'ct_win_defuse');
+
+  // Next freezetime tick (R26): CS2 STILL sends frozen 1..24 -> R25 must NOT be wiped!
+  const onR26Freeze = mergeGsiRoundWins({
+    previousRoundWins: afterR25Over,
+    incomingRoundWins: reg24,
+    ctScore: 13,
+    tScore: 12,
+    prevCtScore: 13,
+    prevTScore: 12,
+    roundPhase: 'freezetime',
+    winTeam: null,
+    halftimeFormat: 'CS2_MR12',
+  });
+  assert.equal(onR26Freeze['25'], 'ct_win_defuse');
+
+  // R26 finishes by CT time-out (alive T + no defuse)
+  const afterR26Over = mergeGsiRoundWins({
+    previousRoundWins: onR26Freeze,
+    incomingRoundWins: reg24,
+    ctScore: 14,
+    tScore: 12,
+    prevCtScore: 13,
+    prevTScore: 12,
+    roundPhase: 'over',
+    winTeam: 'CT',
+    bombState: null,
+    hasAliveTerrorist: true,
+    halftimeFormat: 'CS2_MR12',
+  });
+  assert.equal(afterR26Over['25'], 'ct_win_defuse');
+  assert.equal(afterR26Over['26'], 'ct_win_time');
+
+  // R27 'over' tick missed -> jumps straight to R28 freezetime AFTER OT half swap (14-12 -> swapped 12-15 -> CT won R27)
+  const afterMissedR27Swap = mergeGsiRoundWins({
+    previousRoundWins: afterR26Over,
+    incomingRoundWins: reg24,
+    ctScore: 12,
+    tScore: 15,
+    prevCtScore: 14,
+    prevTScore: 12,
+    roundPhase: 'freezetime',
+    winTeam: null,
+    halftimeFormat: 'CS2_MR12',
+  });
+  assert.equal(afterMissedR27Swap['27'], 'ct_win_elimination');
+
+  const barModel = buildRoundHistoryBarModel({
+    roundWins: afterMissedR27Swap,
+    leftTeamSide: 'T', // Left team was CT in R25..R27, now T in R28
+    leftScore: 15,
+    rightScore: 12,
+    halftimeFormat: 'CS2_MR12',
+    roundPhase: 'freezetime',
+    ctTimeoutsRemaining: 1,
+    tTimeoutsRemaining: 1,
+    maxTimeouts: 4,
+  });
+  assert.equal(barModel.mode, 'OT');
+  assert.equal(barModel.overtimeNumber, 1);
+  assert.equal(barModel.firstHalfCells[0].winnerTeam, 'left');
+  assert.equal(barModel.firstHalfCells[0].reason, 'DEFUSE');
+  assert.equal(barModel.firstHalfCells[1].winnerTeam, 'left');
+  assert.equal(barModel.firstHalfCells[1].reason, 'TIME');
+  assert.equal(barModel.firstHalfCells[2].winnerTeam, 'left');
+  assert.equal(barModel.firstHalfCells[2].reason, 'ELIMINATION');
+  assert.equal(barModel.secondHalfCells[0].isPlayed, false);
+});
+
+test('mergeGsiRoundWins and buildRoundHistoryBarModel remap CS2 per-OT relative round_wins ("1".."6") in OT1 & OT2', async () => {
+  const { mergeGsiRoundWins } = await import('./tacticalTimeoutLogic');
+
+  // OT1 (14-13, 3 OT rounds completed): CS2 sends {"1", "2", "3"} instead of {"25", "26", "27"}
+  const mergedOt1 = mergeGsiRoundWins({
+    previousRoundWins: {},
+    incomingRoundWins: {
+      '1': 'ct_win_elimination',
+      '2': 't_win_bomb',
+      '3': 'ct_win_defuse',
+    },
+    ctScore: 14,
+    tScore: 13,
+    roundPhase: 'freezetime',
+    halftimeFormat: 'CS2_MR12',
+  });
+  assert.equal(mergedOt1['25'], 'ct_win_elimination');
+  assert.equal(mergedOt1['26'], 't_win_bomb');
+  assert.equal(mergedOt1['27'], 'ct_win_defuse');
+
+  // Defensive path: passing raw OT-relative {"1", "2"} directly to buildRoundHistoryBarModel in OT2 (16-16 -> R31..R32)
+  const directOt2 = buildRoundHistoryBarModel({
+    roundWins: {
+      '1': 't_win_bomb',
+      '2': 'ct_win_defuse',
+    },
+    leftTeamSide: 'T',
+    leftScore: 16,
+    rightScore: 16,
+    halftimeFormat: 'CS2_MR12',
+    roundPhase: 'freezetime',
+    ctTimeoutsRemaining: 1,
+    tTimeoutsRemaining: 1,
+    maxTimeouts: 4,
+  });
+  assert.equal(directOt2.mode, 'OT');
+  assert.equal(directOt2.overtimeNumber, 2);
+  assert.equal(directOt2.firstHalfCells[0].roundNumber, 31);
+  assert.equal(directOt2.firstHalfCells[0].isPlayed, true);
+  assert.equal(directOt2.firstHalfCells[0].winnerTeam, 'left');
+  assert.equal(directOt2.firstHalfCells[0].reason, 'BOMB');
+  assert.equal(directOt2.firstHalfCells[1].roundNumber, 32);
+  assert.equal(directOt2.firstHalfCells[1].isPlayed, true);
+  assert.equal(directOt2.firstHalfCells[1].winnerTeam, 'right');
+  assert.equal(directOt2.firstHalfCells[1].reason, 'DEFUSE');
+  assert.equal(directOt2.firstHalfCells[2].isPlayed, false);
+
+  // Stale OT1 {"1".."6"} lingering when OT2 R1 finishes (16-15, otCompletedInPeriod=1) must NOT overwrite R31..R36
+  const staleOt1Guard = mergeGsiRoundWins({
+    previousRoundWins: { '25': 'ct_win_elimination', '30': 't_win_bomb' },
+    incomingRoundWins: {
+      '1': 'ct_win_elimination',
+      '2': 'ct_win_elimination',
+      '3': 'ct_win_elimination',
+      '4': 't_win_elimination',
+      '5': 't_win_elimination',
+      '6': 't_win_bomb',
+    },
+    ctScore: 16,
+    tScore: 15,
+    prevCtScore: 15,
+    prevTScore: 15,
+    roundPhase: 'over',
+    winTeam: 'CT',
+    bombState: 'defused',
+    halftimeFormat: 'CS2_MR12',
+  });
+  assert.equal(staleOt1Guard['31'], 'ct_win_defuse');
+  assert.equal(staleOt1Guard['32'], undefined);
+  assert.equal(staleOt1Guard['36'], undefined);
+});
+
+test('buildRoundHistoryBarModel holds regulation/OT1 during tying round-over celebration before advancing on next freezetime', () => {
+  // R24 just ended 12-12 (roundPhase === 'over'): stay on MR12 to show R24 icon
+  const r24Over = buildRoundHistoryBarModel({
+    roundWins: { '24': 't_win_bomb' },
+    leftTeamSide: 'T',
+    leftScore: 12,
+    rightScore: 12,
+    halftimeFormat: 'CS2_MR12',
+    roundPhase: 'over',
+    ctTimeoutsRemaining: 1,
+    tTimeoutsRemaining: 1,
+    maxTimeouts: 4,
+  });
+  assert.equal(r24Over.mode, 'MR12');
+  assert.equal(r24Over.secondHalfCells[11].roundNumber, 24);
+  assert.equal(r24Over.secondHalfCells[11].isPlayed, true);
+
+  // R30 just ended 15-15 (roundPhase === 'over'): stay on OT1 (25..30) to show R30 icon
+  const r30Over = buildRoundHistoryBarModel({
+    roundWins: { '25': 'ct_win_elimination', '30': 't_win_bomb' },
+    leftTeamSide: 'T',
+    leftScore: 15,
+    rightScore: 15,
+    halftimeFormat: 'CS2_MR12',
+    roundPhase: 'over',
+    ctTimeoutsRemaining: 1,
+    tTimeoutsRemaining: 1,
+    maxTimeouts: 4,
+  });
+  assert.equal(r30Over.mode, 'OT');
+  assert.equal(r30Over.overtimeNumber, 1);
+  assert.equal(r30Over.secondHalfCells[2].roundNumber, 30);
+  assert.equal(r30Over.secondHalfCells[2].isPlayed, true);
+});
+

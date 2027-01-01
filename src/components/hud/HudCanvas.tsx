@@ -49,6 +49,7 @@ import { PlayerSidebars } from './PlayerSidebars';
 import { TimeoutOverlay } from './TimeoutOverlay';
 import { TopScoreboard } from './TopScoreboard';
 import { AnnouncementScene } from './scenes/AnnouncementScene';
+import { CasterCamScene, CasterOffSceneAudioBridge } from './scenes/CasterCamScene';
 import { ChampionsScene } from './scenes/ChampionsScene';
 import { DynamicComposedScene } from './scenes/DynamicComposedScene';
 import { FixturesScene } from './scenes/FixturesScene';
@@ -57,6 +58,7 @@ import { MapScoreMonumentScene } from './scenes/MapScoreMonumentScene';
 import { MapVetoScene } from './scenes/MapVetoScene';
 import { MatchupScene } from './scenes/MatchupScene';
 import { MatchSummaryScene } from './scenes/MatchSummaryScene';
+import { PlayerCamScene } from './scenes/PlayerCamScene';
 import { PlayerComparisonScene } from './scenes/PlayerComparisonScene';
 import { PlayerStatsScene } from './scenes/PlayerStatsScene';
 import { PostMapScene } from './scenes/PostMapScene';
@@ -64,6 +66,7 @@ import { PostMatchScene } from './scenes/PostMatchScene';
 import { SeriesWinnerScene } from './scenes/SeriesWinnerScene';
 import { StandingsBracketScene } from './scenes/StandingsBracketScene';
 import { StartingSoonScene } from './scenes/StartingSoonScene';
+import { TeamCamScene } from './scenes/TeamCamScene';
 import { TeamStatsScene } from './scenes/TeamStatsScene';
 import { ThanksForWatchingScene } from './scenes/ThanksForWatchingScene';
 import { TournamentInfoScene } from './scenes/TournamentInfoScene';
@@ -75,6 +78,7 @@ interface HudCanvasProps {
   backdrop?: HudPreviewBackdrop;
   embedded?: boolean;
   sceneOverride?: BroadcastScene;
+  casterLivePreviewMuted?: boolean;
 }
 
 const PASS_THROUGH_WIPE_MS = 1050;
@@ -115,6 +119,7 @@ export function HudCanvas({
   backdrop = 'MAP_STAGE',
   embedded = false,
   sceneOverride,
+  casterLivePreviewMuted = false,
 }: HudCanvasProps) {
   const { activeScene, hudMode, branding, tournament, overlayFlags, live, normalizedHud, players, matchConfig } =
     useStageX();
@@ -549,6 +554,27 @@ export function HudCanvas({
         return <TournamentMvpScene />;
       case 'THANKS_FOR_WATCHING':
         return <ThanksForWatchingScene />;
+      case 'CASTER_CAM':
+        return (
+          <CasterCamScene
+            isActiveLayer={isActiveLayer}
+            livePreviewMuted={casterLivePreviewMuted}
+          />
+        );
+      case 'TEAM_CAM':
+        return (
+          <TeamCamScene
+            isActiveLayer={isActiveLayer}
+            livePreviewMuted={casterLivePreviewMuted}
+          />
+        );
+      case 'PLAYER_CAM':
+        return (
+          <PlayerCamScene
+            isActiveLayer={isActiveLayer}
+            livePreviewMuted={casterLivePreviewMuted}
+          />
+        );
       case 'DYNAMIC_SCENE':
         return <DynamicComposedScene />;
       case 'IN_GAME_HUD':
@@ -822,6 +848,10 @@ export function HudCanvas({
             isObsMode={keyPrefix === 'obs'}
           />
         )}
+        <CasterOffSceneAudioBridge
+          isCasterCamOnAir={activeLayerScene === 'CASTER_CAM' || outgoingScene === 'CASTER_CAM'}
+          embedded={embedded}
+        />
       </HudLayoutScaleProvider>
     );
   };

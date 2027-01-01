@@ -1,8 +1,8 @@
-import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useStageX } from '../../context/StageXContext';
 import { useHudTranslation } from '../../context/LanguageContext';
 import { SquareWarpText } from '../shared/SquareWarpText';
-import type { TeamSide, WorldVec3 } from '../../types/stagex';
+import type { LiveGsiTelemetry, TeamSide, WorldVec3 } from '../../types/stagex';
 import { MAP_DISPLAY_NAMES } from '../../utils/defaultData';
 import { resolveVetoMapPickTeam } from '../../utils/mapVetoLogic';
 import {
@@ -45,8 +45,14 @@ import {
   resolveMinimapPlayerCircleGeometry,
 } from '../../utils/minimapAutoZoom';
 import {
-  stepMinimapPlayerMotion,
-  type MinimapPlayerMotionEntry,
+  advanceMinimapSmoothPlayers,
+  advanceMinimapSmoothPoints,
+  syncMinimapSmoothPlayers,
+  syncMinimapSmoothPoints,
+  type MinimapPlayerMotionInput,
+  type MinimapSmoothPlayerState,
+  type MinimapSmoothPointInput,
+  type MinimapSmoothPointState,
 } from '../../utils/minimapPlayerMotion';
 import { HUD_EASE_OUT } from '../../utils/hudEasingPresets';
 import {
@@ -135,6 +141,7 @@ export const BroadcastMinimap: React.FC<BroadcastMinimapProps> = ({
     overlayFlags,
     normalizedHud,
     branding,
+    subscribeLiveTelemetry,
   } = useStageX();
   const hudTheme = useMemo(() => resolveHudTheme(branding), [branding]);
   const hudFonts = useMemo(() => resolveHudFonts(branding), [branding]);
@@ -503,7 +510,7 @@ export const BroadcastMinimap: React.FC<BroadcastMinimapProps> = ({
     };
 
     tick();
-    return subscribeUnthrottledInterval(tick, isLowOverheadBroadcast ? 50 : 33);
+    return subscribeUnthrottledInterval(tick, isLowOverheadBroadcast ? 25 : 16);
   }, [hasActiveAnimation, usingPreviewUtilitySamples, normalizedHud.round.phase, hostTimescale, isLowOverheadBroadcast]);
 
   const previewShowcaseFrame = useMemo(
@@ -665,7 +672,7 @@ export const BroadcastMinimap: React.FC<BroadcastMinimapProps> = ({
     [rawMapName, sizePx, maxCanvasHeightPx, levelOverride],
   );
 
-  const autoZoom = useMemo(() => {
+  const rawAutoZoom = useMemo(() => {
     const aliveSvgPoints = alivePlayers
       .map((p) => {
         const pt = toSvgCoords(p.position);
@@ -708,6 +715,27 @@ export const BroadcastMinimap: React.FC<BroadcastMinimapProps> = ({
     calibration,
   ]);
 
+  // Deadband hysteresis prevents 1px player steps from constantly restarting the 650ms
+  // auto-zoom CSS transition and thrashing marker radii when radarAutoZoom is enabled.
+  const stableAutoZoomRef = useRef<{
+    viewportKey: string;
+    result: typeof rawAutoZoom;
+  } | null>(null);
+  const autoZoomViewportKey = `${Boolean(overlayFlags.radarAutoZoom)}:${isCutout}:${viewportFit.widthPx}:${viewportFit.heightPx}:${viewportFit.scale.toFixed(4)}:${viewportFit.translateXPx.toFixed(1)}:${viewportFit.translateYPx.toFixed(1)}`;
+  const prevStableZoom = stableAutoZoomRef.current;
+  const shouldAdoptRawZoom =
+    !prevStableZoom ||
+    prevStableZoom.viewportKey !== autoZoomViewportKey ||
+    !overlayFlags.radarAutoZoom ||
+    prevStableZoom.result.isHotZoneActive !== rawAutoZoom.isHotZoneActive ||
+    Math.abs(prevStableZoom.result.totalScale - rawAutoZoom.totalScale) >= 0.015 ||
+    Math.abs(prevStableZoom.result.finalTranslateXPx - rawAutoZoom.finalTranslateXPx) >= 3 ||
+    Math.abs(prevStableZoom.result.finalTranslateYPx - rawAutoZoom.finalTranslateYPx) >= 3;
+  const autoZoom = shouldAdoptRawZoom ? rawAutoZoom : prevStableZoom.result;
+  if (shouldAdoptRawZoom) {
+    stableAutoZoomRef.current = { viewportKey: autoZoomViewportKey, result: rawAutoZoom };
+  }
+
   const invViewportScale = (1 / viewportFit.scale) * autoZoom.markerScale;
 
   const containerWidthPx = isCutout ? sizePx : viewportFit.widthPx;
@@ -735,42 +763,291 @@ export const BroadcastMinimap: React.FC<BroadcastMinimapProps> = ({
       ? MINIMAP_GRENADE_ICON_SVG_SIZE_STANDALONE
       : MINIMAP_GRENADE_ICON_SVG_SIZE_HUD) * invViewportScale;
 
-  // Smooth 60+ FPS interpolation for player markers, aim pointers, and spectated glow
-  // matching `.minimap-grenade-glide` (110ms linear), while snapping on spawns/teleports/resets.
-  const playerMotionRef = useRef<{
-    entries: Map<string, MinimapPlayerMotionEntry>;
-    roundContextKey: string;
-  }>({ entries: new Map(), roundContextKey: '' });
-  const playerRoundContextKey = `${normalizedMap}:${normalizedHud.map.round}:${normalizedHud.round.phase ?? ''}`;
-  const playerMotionInputs = alivePlayers
-    .map((player) => {
-      const pos = toSvgCoords(player.position);
-      if (!pos) return null;
-      const hasForward =
-        player.forward && (player.forward.x !== 0 || player.forward.y !== 0);
-      return {
-        steamId64: player.steamId64,
-        x: pos.x,
-        y: pos.y,
-        headingDeg: hasForward ? computeLookAngleDeg(player.forward) : 0,
-      };
-    })
-    .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
-  const playerMotionState = stepMinimapPlayerMotion(
-    playerMotionRef.current.entries,
-    playerMotionRef.current.roundContextKey,
+  // True 60+ FPS frame-rate-independent imperative rAF interpolation engine for player markers,
+  // directional pointers, spectated glow, and airborne grenades (zero CSS-transition restart jitter,
+  // zero React re-renders per frame, fed directly by unthrottled 30-50Hz GSI telemetry).
+  const smoothPlayersRef = useRef<Map<string, MinimapSmoothPlayerState>>(new Map());
+  const smoothPlayerRoundKeyRef = useRef<string>('');
+  const smoothGrenadesRef = useRef<Map<string, MinimapSmoothPointState>>(new Map());
+  const smoothGrenadeRoundKeyRef = useRef<string>('');
+  const playerGroupElsRef = useRef<Map<string, SVGGElement>>(new Map());
+  const playerPointerElsRef = useRef<Map<string, SVGPolygonElement>>(new Map());
+  const spectatedGlowElsRef = useRef<Map<string, HTMLDivElement>>(new Map());
+  const grenadeBadgeElsRef = useRef<Map<string, { el: HTMLDivElement; iconSizePx: number }>>(
+    new Map(),
+  );
+  const motionRafIdRef = useRef<number | null>(null);
+  const motionLastFrameMsRef = useRef<number>(0);
+  const lastSyncedUpdatedAtRef = useRef<number>(0);
+
+  const layoutMetricsRef = useRef({
+    widthPx: viewportFit.widthPx,
+    invViewportScale,
+    hostTimescale,
+  });
+  layoutMetricsRef.current = {
+    widthPx: viewportFit.widthPx,
+    invViewportScale,
+    hostTimescale,
+  };
+
+  const toSvgCoordsRef = useRef(toSvgCoords);
+  toSvgCoordsRef.current = toSvgCoords;
+  const matchesLevelFilterRef = useRef(matchesLevelFilter);
+  matchesLevelFilterRef.current = matchesLevelFilter;
+  const smoothContextMetaRef = useRef({
+    normalizedMap,
+    forceSnap: Boolean(previewShowcaseFrame),
+    hasPlayersOverride: Boolean(playersOverride),
+  });
+  smoothContextMetaRef.current = {
+    normalizedMap,
+    forceSnap: Boolean(previewShowcaseFrame),
+    hasPlayersOverride: Boolean(playersOverride),
+  };
+
+  const applySmoothTransformsToDom = useCallback(() => {
+    const { widthPx, invViewportScale: curInvScale } = layoutMetricsRef.current;
+    const svgToStage = widthPx / SVG_VIEWBOX_SIZE;
+
+    smoothPlayersRef.current.forEach((st, steamId64) => {
+      const groupEl = playerGroupElsRef.current.get(steamId64);
+      if (groupEl) {
+        groupEl.setAttribute('transform', `translate(${st.x.toFixed(2)}, ${st.y.toFixed(2)})`);
+      }
+      const pointerEl = playerPointerElsRef.current.get(steamId64);
+      if (pointerEl) {
+        pointerEl.setAttribute('transform', `rotate(${st.headingDeg.toFixed(2)})`);
+      }
+      const glowEl = spectatedGlowElsRef.current.get(steamId64);
+      if (glowEl) {
+        const stageX = st.x * svgToStage;
+        const stageY = st.y * svgToStage;
+        glowEl.style.transform = `translate3d(${stageX.toFixed(2)}px, ${stageY.toFixed(2)}px, 0) translate(-50%, -50%) scale(${curInvScale.toFixed(4)})`;
+      }
+    });
+
+    grenadeBadgeElsRef.current.forEach((meta, grenadeId) => {
+      const pt = smoothGrenadesRef.current.get(grenadeId);
+      if (!pt) return;
+      const gx = pt.x * svgToStage - meta.iconSizePx / 2;
+      const gy = pt.y * svgToStage - meta.iconSizePx / 2;
+      meta.el.style.transform = `translate3d(${gx.toFixed(2)}px, ${gy.toFixed(2)}px, 0)`;
+    });
+  }, []);
+
+  const ensureMotionLoopRunning = useCallback(() => {
+    if (typeof window === 'undefined' || typeof requestAnimationFrame !== 'function') {
+      return;
+    }
+    if (motionRafIdRef.current !== null) return;
+    motionLastFrameMsRef.current =
+      typeof performance !== 'undefined' ? performance.now() : Date.now();
+
+    const stepFrame = (frameNowMs: number) => {
+      motionRafIdRef.current = null;
+      const prevMs = motionLastFrameMsRef.current || frameNowMs;
+      const dtMs = Math.max(0, frameNowMs - prevMs);
+      motionLastFrameMsRef.current = frameNowMs;
+
+      const scale = layoutMetricsRef.current.hostTimescale;
+      const playersMoving = advanceMinimapSmoothPlayers(smoothPlayersRef.current, dtMs, scale);
+      const grenadesMoving = advanceMinimapSmoothPoints(smoothGrenadesRef.current, dtMs, scale);
+      applySmoothTransformsToDom();
+
+      if (playersMoving || grenadesMoving) {
+        motionRafIdRef.current = requestAnimationFrame(stepFrame);
+      }
+    };
+
+    motionRafIdRef.current = requestAnimationFrame(stepFrame);
+  }, [applySmoothTransformsToDom]);
+
+  useEffect(() => {
+    return () => {
+      if (motionRafIdRef.current !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(motionRafIdRef.current);
+        motionRafIdRef.current = null;
+      }
+    };
+  }, []);
+
+  // Unthrottled 30-50Hz live telemetry feed straight into the 60fps imperative motion loop
+  // so OBS (?obs=true) and Overlay (?overlay=true) glide smoothly with zero extra React renders.
+  useEffect(() => {
+    if (!subscribeLiveTelemetry) return;
+    return subscribeLiveTelemetry((nextLive: LiveGsiTelemetry) => {
+      const meta = smoothContextMetaRef.current;
+      if (meta.forceSnap || meta.hasPlayersOverride) return;
+
+      const incomingTs = nextLive.updatedAt ?? 0;
+      if (incomingTs > 0) {
+        lastSyncedUpdatedAtRef.current = Math.max(lastSyncedUpdatedAtRef.current, incomingTs);
+      }
+
+      const mapKey = (nextLive.map.name || meta.normalizedMap || 'de_mirage').toLowerCase();
+      const roundKey = `${mapKey}:${nextLive.map.round}:${nextLive.map.phase === 'warmup' ? 'w' : 'm'}`;
+      const toSvg = toSvgCoordsRef.current;
+      const levelOk = matchesLevelFilterRef.current;
+
+      const playerInputs: MinimapPlayerMotionInput[] = [];
+      for (let i = 0; i < nextLive.players.length; i += 1) {
+        const p = nextLive.players[i];
+        if (p.hp <= 0 || !p.position || !levelOk(p.position)) continue;
+        const pos = toSvg(p.position);
+        if (!pos) continue;
+        const hasForward = Boolean(p.forward && (p.forward.x !== 0 || p.forward.y !== 0));
+        playerInputs.push({
+          steamId64: p.steamId64,
+          x: pos.x,
+          y: pos.y,
+          headingDeg: hasForward ? computeLookAngleDeg(p.forward) : 0,
+        });
+      }
+
+      const pSync = syncMinimapSmoothPlayers(
+        smoothPlayersRef.current,
+        smoothPlayerRoundKeyRef.current,
+        roundKey,
+        playerInputs,
+        false,
+      );
+      smoothPlayerRoundKeyRef.current = pSync.roundContextKey;
+
+      const grenadeInputs: MinimapSmoothPointInput[] = [];
+      const rawGrenades = nextLive.grenades ?? [];
+      for (let i = 0; i < rawGrenades.length; i += 1) {
+        const g = rawGrenades[i];
+        const refPt = g.position ?? g.flames?.[0];
+        if (!refPt || !levelOk(refPt)) continue;
+        const pos = toSvg(refPt);
+        if (!pos) continue;
+        grenadeInputs.push({ id: g.id, x: pos.x, y: pos.y });
+      }
+      const gSync = syncMinimapSmoothPoints(
+        smoothGrenadesRef.current,
+        smoothGrenadeRoundKeyRef.current,
+        roundKey,
+        grenadeInputs,
+        false,
+      );
+      smoothGrenadeRoundKeyRef.current = gSync.roundContextKey;
+
+      if (pSync.hasMotion || gSync.hasMotion) {
+        ensureMotionLoopRunning();
+      } else {
+        applySmoothTransformsToDom();
+      }
+    });
+  }, [subscribeLiveTelemetry, ensureMotionLoopRunning, applySmoothTransformsToDom]);
+
+  const playerRoundContextKey = `${normalizedMap}:${normalizedHud.map.round}:${normalizedHud.map.phase === 'warmup' ? 'w' : 'm'}`;
+  const playerMotionInputs = useMemo<MinimapPlayerMotionInput[]>(
+    () =>
+      alivePlayers
+        .map((player) => {
+          const pos = toSvgCoords(player.position);
+          if (!pos) return null;
+          const hasForward = Boolean(
+            player.forward && (player.forward.x !== 0 || player.forward.y !== 0),
+          );
+          return {
+            steamId64: player.steamId64,
+            x: pos.x,
+            y: pos.y,
+            headingDeg: hasForward ? computeLookAngleDeg(player.forward) : 0,
+          };
+        })
+        .filter((entry): entry is MinimapPlayerMotionInput => entry !== null),
+    [alivePlayers, calibration],
+  );
+
+  const airborneGrenadeMotionInputs = useMemo<MinimapSmoothPointInput[]>(() => {
+    const pts: MinimapSmoothPointInput[] = [];
+    const seen = new Set<string>();
+    const pushPoint = (id: string, worldPos: WorldVec3 | undefined) => {
+      if (!worldPos || seen.has(id)) return;
+      const svgPos = toSvgCoords(worldPos);
+      if (!svgPos) return;
+      seen.add(id);
+      pts.push({ id, x: svgPos.x, y: svgPos.y });
+    };
+    for (const g of effectiveGrenades) {
+      if (g.type === 'inferno' || g.type === 'firebomb') {
+        if (g.flames && g.flames.length > 0) continue;
+        pushPoint(g.id, g.position);
+      } else if (g.type === 'smoke') {
+        if ((g.effectTimeSec ?? 0) > 0) continue;
+        pushPoint(g.id, g.position ?? g.flames?.[0]);
+      }
+    }
+    for (const g of effectiveAirborneFlashHe) {
+      pushPoint(g.id, g.position);
+    }
+    for (const d of effectiveDecoys) {
+      pushPoint(d.id, d.position);
+    }
+    return pts;
+  }, [effectiveGrenades, effectiveAirborneFlashHe, effectiveDecoys, calibration]);
+
+  // Synchronize React state changes (initial mount, preview showcase, overrides, layout/zoom resize)
+  // while never overwriting fresher targets already delivered by subscribeLiveTelemetry.
+  const liveUpdatedAtMs = live.updatedAt ?? 0;
+  useLayoutEffect(() => {
+    const forceSnap = Boolean(previewShowcaseFrame);
+    const contextChanged =
+      smoothPlayerRoundKeyRef.current !== '' &&
+      smoothPlayerRoundKeyRef.current !== playerRoundContextKey;
+    const isFreshEnough =
+      forceSnap ||
+      Boolean(playersOverride) ||
+      contextChanged ||
+      smoothPlayersRef.current.size === 0 ||
+      liveUpdatedAtMs === 0 ||
+      liveUpdatedAtMs >= lastSyncedUpdatedAtRef.current;
+
+    if (isFreshEnough) {
+      if (liveUpdatedAtMs > 0 && !forceSnap && !playersOverride) {
+        lastSyncedUpdatedAtRef.current = liveUpdatedAtMs;
+      }
+      const pSync = syncMinimapSmoothPlayers(
+        smoothPlayersRef.current,
+        smoothPlayerRoundKeyRef.current,
+        playerRoundContextKey,
+        playerMotionInputs,
+        forceSnap,
+      );
+      smoothPlayerRoundKeyRef.current = pSync.roundContextKey;
+
+      const gSync = syncMinimapSmoothPoints(
+        smoothGrenadesRef.current,
+        smoothGrenadeRoundKeyRef.current,
+        playerRoundContextKey,
+        airborneGrenadeMotionInputs,
+        forceSnap,
+      );
+      smoothGrenadeRoundKeyRef.current = gSync.roundContextKey;
+
+      applySmoothTransformsToDom();
+
+      if (!forceSnap && (pSync.hasMotion || gSync.hasMotion)) {
+        ensureMotionLoopRunning();
+      }
+    } else {
+      applySmoothTransformsToDom();
+    }
+  }, [
+    previewShowcaseFrame,
+    playersOverride,
+    liveUpdatedAtMs,
     playerRoundContextKey,
     playerMotionInputs,
-    Boolean(previewShowcaseFrame) ||
-      normalizedHud.map.phase === 'warmup' ||
-      normalizedHud.round.phase === 'freezetime',
-  );
-  useEffect(() => {
-    playerMotionRef.current = {
-      entries: playerMotionState.entries,
-      roundContextKey: playerMotionState.roundContextKey,
-    };
-  });
+    airborneGrenadeMotionInputs,
+    viewportFit.widthPx,
+    invViewportScale,
+    applySmoothTransformsToDom,
+    ensureMotionLoopRunning,
+  ]);
 
   return (
     <div
@@ -1248,8 +1525,6 @@ export const BroadcastMinimap: React.FC<BroadcastMinimapProps> = ({
               if (!player.isSpectated) return null;
               const pos = toSvgCoords(player.position);
               if (!pos) return null;
-              const stageX = (pos.x / SVG_VIEWBOX_SIZE) * viewportFit.widthPx;
-              const stageY = (pos.y / SVG_VIEWBOX_SIZE) * viewportFit.widthPx;
               const screenDiameterPx =
                 ((circleRadius * 2) / SVG_VIEWBOX_SIZE) * viewportFit.widthPx;
               const teamGlowRgba =
@@ -1257,23 +1532,29 @@ export const BroadcastMinimap: React.FC<BroadcastMinimapProps> = ({
                   ? 'rgba(42, 118, 176, 0.7)'
                   : 'rgba(167, 119, 21, 0.7)';
 
-              const motion = playerMotionState.entries.get(player.steamId64);
-              const shouldGlide = Boolean(motion?.shouldGlide);
-
               return (
                 <div
                   key={`spectated-glow-${player.steamId64}`}
                   data-testid={`minimap-spectated-glow-${player.canonicalSlot}`}
                   aria-hidden="true"
-                  className={shouldGlide ? 'minimap-player-glide' : undefined}
+                  ref={(el) => {
+                    if (el) {
+                      spectatedGlowElsRef.current.set(player.steamId64, el);
+                      const cur = smoothPlayersRef.current.get(player.steamId64);
+                      const sx = ((cur?.x ?? pos.x) / SVG_VIEWBOX_SIZE) * viewportFit.widthPx;
+                      const sy = ((cur?.y ?? pos.y) / SVG_VIEWBOX_SIZE) * viewportFit.widthPx;
+                      el.style.transform = `translate3d(${sx.toFixed(2)}px, ${sy.toFixed(2)}px, 0) translate(-50%, -50%) scale(${invViewportScale.toFixed(4)})`;
+                    } else {
+                      spectatedGlowElsRef.current.delete(player.steamId64);
+                    }
+                  }}
                   style={{
                     position: 'absolute',
                     left: 0,
                     top: 0,
                     width: `${screenDiameterPx}px`,
                     height: `${screenDiameterPx}px`,
-                    transform: `translate3d(${stageX}px, ${stageY}px, 0) translate(-50%, -50%) scale(${invViewportScale})`,
-                    transition: shouldGlide ? undefined : 'none',
+                    willChange: 'transform',
                     borderRadius: '9999px',
                     boxShadow: `0 0 10px 3px rgba(255, 255, 255, 0.85), 0 0 18px 5px ${teamGlowRgba}`,
                     pointerEvents: 'none',
@@ -1534,8 +1815,6 @@ export const BroadcastMinimap: React.FC<BroadcastMinimapProps> = ({
                 );
                 const svgToStage = viewportFit.widthPx / SVG_VIEWBOX_SIZE;
                 const iconSizePx = grenadeIconBaseSvg * 1.06 * svgToStage;
-                const x = posSvg.x * svgToStage - iconSizePx / 2;
-                const y = posSvg.y * svgToStage - iconSizePx / 2;
 
                 return (
                   <div
@@ -1544,14 +1823,24 @@ export const BroadcastMinimap: React.FC<BroadcastMinimapProps> = ({
                     data-fire-variant={fireMeta.variant}
                     data-fire-side={fireMeta.accentSide}
                     data-projectile-tint={tint.color}
-                    className={previewShowcaseFrame ? '' : 'minimap-grenade-glide'}
+                    ref={(el) => {
+                      if (el) {
+                        grenadeBadgeElsRef.current.set(g.id, { el, iconSizePx });
+                        const cur = smoothGrenadesRef.current.get(g.id);
+                        const gx = (cur?.x ?? posSvg.x) * svgToStage - iconSizePx / 2;
+                        const gy = (cur?.y ?? posSvg.y) * svgToStage - iconSizePx / 2;
+                        el.style.transform = `translate3d(${gx.toFixed(2)}px, ${gy.toFixed(2)}px, 0)`;
+                      } else {
+                        grenadeBadgeElsRef.current.delete(g.id);
+                      }
+                    }}
                     style={{
                       position: 'absolute',
                       left: 0,
                       top: 0,
                       width: `${iconSizePx}px`,
                       height: `${iconSizePx}px`,
-                      transform: `translate3d(${x}px, ${y}px, 0)`,
+                      willChange: 'transform',
                       border: 'none',
                       outline: 'none',
                       boxShadow: 'none',
@@ -1598,22 +1887,30 @@ export const BroadcastMinimap: React.FC<BroadcastMinimapProps> = ({
                 const tint = resolveProjectileTeamTint(g.ownerSteamId64, playerSideBySteamId);
                 const svgToStage = viewportFit.widthPx / SVG_VIEWBOX_SIZE;
                 const iconSizePx = grenadeIconBaseSvg * svgToStage;
-                const x = smokePos.x * svgToStage - iconSizePx / 2;
-                const y = smokePos.y * svgToStage - iconSizePx / 2;
 
                 return (
                   <div
                     key={`smoke-badge-${g.id}`}
                     data-testid={`minimap-grenade-${g.id}`}
                     data-projectile-tint={tint.color}
-                    className={previewShowcaseFrame ? '' : 'minimap-grenade-glide'}
+                    ref={(el) => {
+                      if (el) {
+                        grenadeBadgeElsRef.current.set(g.id, { el, iconSizePx });
+                        const cur = smoothGrenadesRef.current.get(g.id);
+                        const gx = (cur?.x ?? smokePos.x) * svgToStage - iconSizePx / 2;
+                        const gy = (cur?.y ?? smokePos.y) * svgToStage - iconSizePx / 2;
+                        el.style.transform = `translate3d(${gx.toFixed(2)}px, ${gy.toFixed(2)}px, 0)`;
+                      } else {
+                        grenadeBadgeElsRef.current.delete(g.id);
+                      }
+                    }}
                     style={{
                       position: 'absolute',
                       left: 0,
                       top: 0,
                       width: `${iconSizePx}px`,
                       height: `${iconSizePx}px`,
-                      transform: `translate3d(${x}px, ${y}px, 0)`,
+                      willChange: 'transform',
                       border: 'none',
                       outline: 'none',
                       boxShadow: 'none',
@@ -1655,8 +1952,6 @@ export const BroadcastMinimap: React.FC<BroadcastMinimapProps> = ({
                 const tint = resolveProjectileTeamTint(g.ownerSteamId64, playerSideBySteamId);
                 const svgToStage = viewportFit.widthPx / SVG_VIEWBOX_SIZE;
                 const iconSizePx = grenadeIconBaseSvg * (isFlash ? 1.0 : 1.06) * svgToStage;
-                const x = gPos.x * svgToStage - iconSizePx / 2;
-                const y = gPos.y * svgToStage - iconSizePx / 2;
                 const iconUrl = isFlash ? '/icons/flashbang.svg' : '/icons/hegrenade.svg';
 
                 return (
@@ -1664,14 +1959,24 @@ export const BroadcastMinimap: React.FC<BroadcastMinimapProps> = ({
                     key={`airborne-badge-${g.id}`}
                     data-testid={`minimap-airborne-${g.type}-${g.id}`}
                     data-projectile-tint={tint.color}
-                    className={previewShowcaseFrame ? '' : 'minimap-grenade-glide'}
+                    ref={(el) => {
+                      if (el) {
+                        grenadeBadgeElsRef.current.set(g.id, { el, iconSizePx });
+                        const cur = smoothGrenadesRef.current.get(g.id);
+                        const gx = (cur?.x ?? gPos.x) * svgToStage - iconSizePx / 2;
+                        const gy = (cur?.y ?? gPos.y) * svgToStage - iconSizePx / 2;
+                        el.style.transform = `translate3d(${gx.toFixed(2)}px, ${gy.toFixed(2)}px, 0)`;
+                      } else {
+                        grenadeBadgeElsRef.current.delete(g.id);
+                      }
+                    }}
                     style={{
                       position: 'absolute',
                       left: 0,
                       top: 0,
                       width: `${iconSizePx}px`,
                       height: `${iconSizePx}px`,
-                      transform: `translate3d(${x}px, ${y}px, 0)`,
+                      willChange: 'transform',
                       border: 'none',
                       outline: 'none',
                       boxShadow: 'none',
@@ -1716,8 +2021,6 @@ export const BroadcastMinimap: React.FC<BroadcastMinimapProps> = ({
                 );
                 const svgToStage = viewportFit.widthPx / SVG_VIEWBOX_SIZE;
                 const iconSizePx = grenadeIconBaseSvg * svgToStage;
-                const x = dPos.x * svgToStage - iconSizePx / 2;
-                const y = dPos.y * svgToStage - iconSizePx / 2;
 
                 return (
                   <div
@@ -1725,14 +2028,24 @@ export const BroadcastMinimap: React.FC<BroadcastMinimapProps> = ({
                     data-testid={`minimap-decoy-${decoy.id}`}
                     data-decoy-side={decoyMeta.side ?? 'NEUTRAL'}
                     data-projectile-tint={tint.color}
-                    className={previewShowcaseFrame ? '' : 'minimap-grenade-glide'}
+                    ref={(el) => {
+                      if (el) {
+                        grenadeBadgeElsRef.current.set(decoy.id, { el, iconSizePx });
+                        const cur = smoothGrenadesRef.current.get(decoy.id);
+                        const gx = (cur?.x ?? dPos.x) * svgToStage - iconSizePx / 2;
+                        const gy = (cur?.y ?? dPos.y) * svgToStage - iconSizePx / 2;
+                        el.style.transform = `translate3d(${gx.toFixed(2)}px, ${gy.toFixed(2)}px, 0)`;
+                      } else {
+                        grenadeBadgeElsRef.current.delete(decoy.id);
+                      }
+                    }}
                     style={{
                       position: 'absolute',
                       left: 0,
                       top: 0,
                       width: `${iconSizePx}px`,
                       height: `${iconSizePx}px`,
-                      transform: `translate3d(${x}px, ${y}px, 0)`,
+                      willChange: 'transform',
                       border: 'none',
                       outline: 'none',
                       boxShadow: 'none',
@@ -1950,12 +2263,10 @@ export const BroadcastMinimap: React.FC<BroadcastMinimapProps> = ({
                   ? hudTheme.ctBottomColor
                   : hudTheme.tBottomColor;
                 const slotTextColor = '#FFFFFF';
-                const hasForward =
-                  player.forward && (player.forward.x !== 0 || player.forward.y !== 0);
+                const hasForward = Boolean(
+                  player.forward && (player.forward.x !== 0 || player.forward.y !== 0),
+                );
                 const headingDeg = hasForward ? computeLookAngleDeg(player.forward) : 0;
-                const motion = playerMotionState.entries.get(player.steamId64);
-                const shouldGlide = Boolean(motion?.shouldGlide);
-                const smoothedHeadingDeg = motion?.headingDeg ?? headingDeg;
 
                 return (
                   <g
@@ -1963,16 +2274,18 @@ export const BroadcastMinimap: React.FC<BroadcastMinimapProps> = ({
                     data-testid={`minimap-player-${player.canonicalSlot}`}
                     data-bomb-carrier={String(isCarrier)}
                     data-spectated={String(Boolean(player.isSpectated))}
-                    style={{
-                      transform: `translate(${pos.x}px, ${pos.y}px)`,
-                      transition: shouldGlide ? undefined : 'none',
+                    ref={(el) => {
+                      if (el) {
+                        playerGroupElsRef.current.set(player.steamId64, el);
+                        const cur = smoothPlayersRef.current.get(player.steamId64);
+                        const x = cur?.x ?? pos.x;
+                        const y = cur?.y ?? pos.y;
+                        el.setAttribute('transform', `translate(${x.toFixed(2)}, ${y.toFixed(2)})`);
+                      } else {
+                        playerGroupElsRef.current.delete(player.steamId64);
+                      }
                     }}
-                    className={[
-                      shouldGlide ? 'minimap-player-glide' : '',
-                      onSelectPlayer ? 'pointer-events-auto cursor-pointer' : '',
-                    ]
-                      .filter(Boolean)
-                      .join(' ') || undefined}
+                    className={onSelectPlayer ? 'pointer-events-auto cursor-pointer' : undefined}
                     onClick={
                       onSelectPlayer
                         ? (event) => {
@@ -1992,12 +2305,15 @@ export const BroadcastMinimap: React.FC<BroadcastMinimapProps> = ({
                     {hasForward && (
                       <polygon
                         points={`0,${effectiveTriTipY} -${effectiveTriHalfW},${effectiveTriBaseY} ${effectiveTriHalfW},${effectiveTriBaseY}`}
-                        className={shouldGlide ? 'minimap-player-glide' : undefined}
-                        style={{
-                          transform: `rotate(${smoothedHeadingDeg}deg)`,
-                          transformBox: 'view-box',
-                          transformOrigin: '0 0',
-                          transition: shouldGlide ? undefined : 'none',
+                        ref={(el) => {
+                          if (el) {
+                            playerPointerElsRef.current.set(player.steamId64, el);
+                            const cur = smoothPlayersRef.current.get(player.steamId64);
+                            const deg = cur?.headingDeg ?? headingDeg;
+                            el.setAttribute('transform', `rotate(${deg.toFixed(2)})`);
+                          } else {
+                            playerPointerElsRef.current.delete(player.steamId64);
+                          }
                         }}
                         fill={pointerFill}
                         stroke="#0B0E14"

@@ -4,6 +4,7 @@
  */
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { CastersPage } from './components/admin/CastersPage';
 import { DemoPage } from './components/admin/DemoPage';
 import { DirectorPage } from './components/admin/DirectorPage';
 import { FixturesPage } from './components/admin/FixturesPage';
@@ -46,7 +47,8 @@ import { resolveDisplayedHudScene } from './utils/stagexLogic';
 
 function resolveRoute(pathname: string): StageXRoute {
   if (pathname.startsWith('/copilot')) return '/copilot';
-  if (pathname.startsWith('/caster')) return '/caster';
+  if (pathname.startsWith('/casters')) return '/casters';
+  if (pathname === '/caster' || pathname.startsWith('/caster/')) return '/caster';
   if (pathname.startsWith('/minimap')) return '/minimap';
   if (pathname.startsWith('/live')) return '/live';
   if (pathname.startsWith('/demo')) return '/demo';
@@ -358,6 +360,7 @@ function StageXShell() {
         {route === '/match' && <MatchOverlaysTab onNavigate={navigate} />}
         {route === '/teams' && <TeamsPage />}
         {route === '/players' && <PlayersPage />}
+        {route === '/casters' && <CastersPage />}
         {route === '/workspace' && <WorkspacePage />}
         {route === '/settings' && (
           <SettingsPage
@@ -491,7 +494,7 @@ export default function App() {
   const isObsPureHudRoute =
     typeof window !== 'undefined' &&
     new URLSearchParams(window.location.search).get('obs') === 'true' &&
-    !window.location.pathname.startsWith('/caster');
+    !(window.location.pathname === '/caster' || window.location.pathname.startsWith('/caster/'));
 
   return (
     <StageXErrorBoundary>

@@ -12,6 +12,7 @@ import {
   HelpCircle,
   Layers,
   Map,
+  Mic,
   Monitor,
   Palette,
   PanelLeftClose,
@@ -55,6 +56,7 @@ export type StageXRoute =
   | '/match'
   | '/teams'
   | '/players'
+  | '/casters'
   | '/minimap'
   | '/copilot'
   | '/workspace'
@@ -85,6 +87,7 @@ const SIDEBAR_NAV_TABS: Array<{
     | 'event'
     | 'teams'
     | 'players'
+    | 'casters'
     | 'theme'
     | 'hlae'
     | 'workspace'
@@ -101,6 +104,7 @@ const SIDEBAR_NAV_TABS: Array<{
   { route: '/tournament', group: 'match', navKey: 'event', icon: Trophy },
   { route: '/teams', group: 'match', navKey: 'teams', icon: Shield },
   { route: '/players', group: 'match', navKey: 'players', icon: Users },
+  { route: '/casters', group: 'match', navKey: 'casters', fallbackLabel: 'Casters', icon: Mic },
   { route: '/theme', group: 'system', navKey: 'theme', icon: Palette },
   { route: '/hlae', group: 'system', navKey: 'hlae', icon: Video },
   { route: '/workspace', group: 'system', navKey: 'workspace', fallbackLabel: 'Workspace', icon: Cloud },

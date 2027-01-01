@@ -5,6 +5,9 @@ import type {
   BreakTimerState,
   BroadcastScene,
   BuiltInMusicCategoryId,
+  CasterCamConfig,
+  CasterCamLayout,
+  CasterSlot,
   ChampionRosterSlot,
   ChampionsSceneConfig,
   FixtureItem,
@@ -20,10 +23,15 @@ import type {
   MusicCategoryId,
   MusicTrack,
   OverlayFlags,
+  PlayerCamConfig,
+  PlayerCamTargetMode,
   PlayerMetadata,
   PlayerStatMetricKey,
   SceneSettings,
   SeriesFormat,
+  TeamCamConfig,
+  TeamCamLayoutMode,
+  TeamCamTargetMode,
   TeamMetadata,
   TeamStatMetricKey,
   TournamentBranding,
@@ -40,6 +48,11 @@ import {
   DEFAULT_DYNAMIC_SCENE_COMPOSITION,
   sanitizeDynamicSceneComposition,
 } from './sceneComposerEngine';
+import {
+  DEFAULT_VDO_NINJA_CASTER_ROOM,
+  normalizeVdoNinjaCasterEmbedUrl,
+  sanitizeVdoNinjaRoomName,
+} from './vdoNinja';
 
 export interface MapPoolEntry {
   id: string;
@@ -178,6 +191,9 @@ const VALID_SCENE_SET: ReadonlySet<string> = new Set<BroadcastScene>([
   'CHAMPIONS',
   'TOURNAMENT_MVP',
   'THANKS_FOR_WATCHING',
+  'CASTER_CAM',
+  'TEAM_CAM',
+  'PLAYER_CAM',
 ]);
 
 export const DEFAULT_MUSIC_CATEGORY_DEFINITIONS: MusicCategoryDefinition[] = MUSIC_CATEGORIES.map(
@@ -830,6 +846,209 @@ export function sanitizeTournamentMvpConfig(
   };
 }
 
+export function createDefaultCasterSlots(): CasterSlot[] {
+  return [
+    {
+      id: 'caster-1',
+      name: 'CASTER 1',
+      role: 'Play-by-Play',
+      handle: '',
+      countryCode: '',
+      vdoNinjaUrl: '',
+      audioEnabled: true,
+      volume: 100,
+      enabled: true,
+    },
+    {
+      id: 'caster-2',
+      name: 'CASTER 2',
+      role: 'Color Caster',
+      handle: '',
+      countryCode: '',
+      vdoNinjaUrl: '',
+      audioEnabled: true,
+      volume: 100,
+      enabled: true,
+    },
+  ];
+}
+
+export const DEFAULT_CASTER_CAM_CONFIG: CasterCamConfig = {
+  roomName: DEFAULT_VDO_NINJA_CASTER_ROOM,
+  layout: 'DUO',
+  deskTitle: '',
+  deskSubtitle: '',
+  showMatchBar: true,
+  showLowerThirds: true,
+  keepAudioAliveOffScene: true,
+  casters: createDefaultCasterSlots(),
+  updatedAtMs: 0,
+};
+
+export function sanitizeCasterCamConfig(
+  raw?: Partial<CasterCamConfig> | null,
+): CasterCamConfig {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const roomName = sanitizeVdoNinjaRoomName(src.roomName || DEFAULT_VDO_NINJA_CASTER_ROOM);
+  const layout: CasterCamLayout =
+    src.layout === 'SOLO' || src.layout === 'TRIO' || src.layout === 'DUO'
+      ? src.layout
+      : DEFAULT_CASTER_CAM_CONFIG.layout;
+
+  const rawCasters = Array.isArray(src.casters) ? src.casters : null;
+  const seenIds = new Set<string>();
+  const sanitizedCasters: CasterSlot[] = [];
+
+  if (rawCasters && rawCasters.length > 0) {
+    for (let i = 0; i < Math.min(4, rawCasters.length); i += 1) {
+      const entry = rawCasters[i];
+      if (!entry || typeof entry !== 'object') continue;
+      const rawId = typeof entry.id === 'string' && entry.id.trim() ? entry.id.trim().slice(0, 40) : `caster-${i + 1}`;
+      const id = seenIds.has(rawId) ? `caster-${i + 1}-${sanitizedCasters.length + 1}` : rawId;
+      seenIds.add(id);
+
+      const rawName = typeof entry.name === 'string' ? entry.name.trim().slice(0, 40) : '';
+      const rawRole = typeof entry.role === 'string' ? entry.role.trim().slice(0, 36) : '';
+      const rawHandle = typeof entry.handle === 'string' ? entry.handle.trim().slice(0, 36) : '';
+      const rawCountry =
+        typeof entry.countryCode === 'string'
+          ? entry.countryCode.trim().replace(/[^a-zA-Z]/g, '').toUpperCase().slice(0, 2)
+          : '';
+      const audioEnabled = entry.audioEnabled !== false;
+      const volume =
+        typeof entry.volume === 'number' && Number.isFinite(entry.volume)
+          ? Math.max(0, Math.min(100, Math.round(entry.volume)))
+          : 100;
+      const rawUrl = typeof entry.vdoNinjaUrl === 'string' ? entry.vdoNinjaUrl.trim() : '';
+      const vdoNinjaUrl = rawUrl
+        ? normalizeVdoNinjaCasterEmbedUrl(rawUrl, {
+            defaultRoom: roomName,
+            audioEnabled,
+            volume,
+          })
+        : '';
+
+      sanitizedCasters.push({
+        id,
+        name: rawName || `CASTER ${sanitizedCasters.length + 1}`,
+        role: rawRole,
+        handle: rawHandle,
+        countryCode: rawCountry,
+        vdoNinjaUrl,
+        audioEnabled,
+        volume,
+        enabled: entry.enabled !== false,
+      });
+    }
+  }
+
+  return {
+    roomName,
+    layout,
+    deskTitle: typeof src.deskTitle === 'string' ? src.deskTitle.trim().slice(0, 48) : '',
+    deskSubtitle: typeof src.deskSubtitle === 'string' ? src.deskSubtitle.trim().slice(0, 40) : '',
+    showMatchBar: src.showMatchBar !== false,
+    showLowerThirds: src.showLowerThirds !== false,
+    keepAudioAliveOffScene: src.keepAudioAliveOffScene !== false,
+    casters: sanitizedCasters.length > 0 ? sanitizedCasters : createDefaultCasterSlots(),
+    updatedAtMs:
+      typeof src.updatedAtMs === 'number' && Number.isFinite(src.updatedAtMs)
+        ? src.updatedAtMs
+        : 0,
+  };
+}
+
+export const DEFAULT_TEAM_CAM_CONFIG: TeamCamConfig = {
+  targetMode: 'TEAM_A',
+  customTeamId: '',
+  layout: 'PYRAMID_3_2',
+  titleOverride: '',
+  subtitleOverride: '',
+  showNames: true,
+  showStats: true,
+  showTeamHeader: true,
+  showMatchBar: true,
+  transparentBackground: false,
+  updatedAtMs: 0,
+};
+
+export function sanitizeTeamCamConfig(
+  raw?: Partial<TeamCamConfig> | null,
+): TeamCamConfig {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const targetMode: TeamCamTargetMode =
+    src.targetMode === 'TEAM_A' ||
+    src.targetMode === 'TEAM_B' ||
+    src.targetMode === 'AUTO_WINNER' ||
+    src.targetMode === 'CUSTOM'
+      ? src.targetMode
+      : DEFAULT_TEAM_CAM_CONFIG.targetMode;
+  const layout: TeamCamLayoutMode =
+    src.layout === 'ROW_5' || src.layout === 'PYRAMID_3_2'
+      ? src.layout
+      : DEFAULT_TEAM_CAM_CONFIG.layout;
+  return {
+    targetMode,
+    customTeamId: typeof src.customTeamId === 'string' ? src.customTeamId.trim().slice(0, 64) : '',
+    layout,
+    titleOverride: typeof src.titleOverride === 'string' ? src.titleOverride.trim().slice(0, 48) : '',
+    subtitleOverride:
+      typeof src.subtitleOverride === 'string' ? src.subtitleOverride.trim().slice(0, 40) : '',
+    showNames: src.showNames !== false,
+    showStats: src.showStats !== false,
+    showTeamHeader: src.showTeamHeader !== false,
+    showMatchBar: src.showMatchBar !== false,
+    transparentBackground: Boolean(src.transparentBackground),
+    updatedAtMs:
+      typeof src.updatedAtMs === 'number' && Number.isFinite(src.updatedAtMs)
+        ? src.updatedAtMs
+        : 0,
+  };
+}
+
+export const DEFAULT_PLAYER_CAM_CONFIG: PlayerCamConfig = {
+  targetMode: 'FOLLOW_OBSERVED',
+  steamId64: '',
+  titleOverride: '',
+  subtitleOverride: '',
+  showStats: true,
+  showMatchBar: true,
+  enableAudio: false,
+  volume: 100,
+  transparentBackground: false,
+  updatedAtMs: 0,
+};
+
+export function sanitizePlayerCamConfig(
+  raw?: Partial<PlayerCamConfig> | null,
+): PlayerCamConfig {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const targetMode: PlayerCamTargetMode =
+    src.targetMode === 'SELECTED' || src.targetMode === 'FOLLOW_OBSERVED'
+      ? src.targetMode
+      : DEFAULT_PLAYER_CAM_CONFIG.targetMode;
+  const volume =
+    typeof src.volume === 'number' && Number.isFinite(src.volume)
+      ? Math.max(0, Math.min(100, Math.round(src.volume)))
+      : 100;
+  return {
+    targetMode,
+    steamId64: typeof src.steamId64 === 'string' ? src.steamId64.trim().slice(0, 64) : '',
+    titleOverride: typeof src.titleOverride === 'string' ? src.titleOverride.trim().slice(0, 48) : '',
+    subtitleOverride:
+      typeof src.subtitleOverride === 'string' ? src.subtitleOverride.trim().slice(0, 40) : '',
+    showStats: src.showStats !== false,
+    showMatchBar: src.showMatchBar !== false,
+    enableAudio: Boolean(src.enableAudio),
+    volume,
+    transparentBackground: Boolean(src.transparentBackground),
+    updatedAtMs:
+      typeof src.updatedAtMs === 'number' && Number.isFinite(src.updatedAtMs)
+        ? src.updatedAtMs
+        : 0,
+  };
+}
+
 export function sanitizeCoachSteamIds(raw?: unknown): string[] {
   if (!Array.isArray(raw)) return [];
   const seen = new Set<string>();
@@ -1331,6 +1550,9 @@ export const DEFAULT_SCENE_SETTINGS: SceneSettings = {
   announcement: { ...DEFAULT_ANNOUNCEMENT_CONFIG },
   champions: { ...DEFAULT_CHAMPIONS_CONFIG, roster: createEmptyChampionRoster() },
   tournamentMvp: { ...DEFAULT_TOURNAMENT_MVP_CONFIG },
+  casterCam: { ...DEFAULT_CASTER_CAM_CONFIG, casters: createDefaultCasterSlots() },
+  teamCam: { ...DEFAULT_TEAM_CAM_CONFIG },
+  playerCam: { ...DEFAULT_PLAYER_CAM_CONFIG },
   dynamicScene: sanitizeDynamicSceneComposition(DEFAULT_DYNAMIC_SCENE_COMPOSITION),
 };
 
@@ -1494,6 +1716,9 @@ export function sanitizeSceneSettings(
     announcement: sanitizeAnnouncementConfig(source.announcement),
     champions: sanitizeChampionsConfig(source.champions),
     tournamentMvp: sanitizeTournamentMvpConfig(source.tournamentMvp),
+    casterCam: sanitizeCasterCamConfig(source.casterCam),
+    teamCam: sanitizeTeamCamConfig(source.teamCam),
+    playerCam: sanitizePlayerCamConfig(source.playerCam),
     dynamicScene: sanitizeDynamicSceneComposition(source.dynamicScene),
   };
 }

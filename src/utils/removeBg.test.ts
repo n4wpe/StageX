@@ -1,101 +1,75 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  REMOVE_BG_ENDPOINT,
-  getRemoveBgApiKey,
+  POOF_API_ENDPOINT,
+  POOF_DOCS_URL,
+  POOF_WEBSITE_URL,
   isRemoveBgConfigured,
-  parseRemoveBgResponseToDataUrl,
+  parsePoofResponseToDataUrl,
   removeBackgroundFromImage,
+  savePoofApiKeyOnServer,
 } from './removeBg';
 
-test('Batch #57: REMOVE_BG_ENDPOINT targets official https://api.remove.bg/v1.0/removebg', () => {
-  assert.equal(REMOVE_BG_ENDPOINT, 'https://api.remove.bg/v1.0/removebg');
+test('Poof constants target official poof.bg API and documentation endpoints', () => {
+  assert.equal(POOF_API_ENDPOINT, 'https://api.poof.bg/v1/remove');
+  assert.equal(POOF_WEBSITE_URL, 'https://poof.bg');
+  assert.equal(POOF_DOCS_URL, 'https://docs.poof.bg');
 });
 
-test('Batch #57: parseRemoveBgResponseToDataUrl decodes binary PNG bytes and JSON base64 payloads cleanly', async () => {
+test('parsePoofResponseToDataUrl decodes binary PNG bytes cleanly', async () => {
   const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
   const binaryRes = new Response(pngBytes, {
     status: 200,
     headers: { 'content-type': 'image/png' },
   });
-  const binaryDataUrl = await parseRemoveBgResponseToDataUrl(binaryRes);
+  const binaryDataUrl = await parsePoofResponseToDataUrl(binaryRes);
   assert.ok(binaryDataUrl.startsWith('data:image/png;base64,'));
-
-  const jsonRes = new Response(
-    JSON.stringify({ data: { result_b64: 'iVBORw0KGgo=' } }),
-    {
-      status: 200,
-      headers: { 'content-type': 'application/json' },
-    },
-  );
-  const jsonDataUrl = await parseRemoveBgResponseToDataUrl(jsonRes);
-  assert.equal(jsonDataUrl, 'data:image/png;base64,iVBORw0KGgo=');
 });
 
-test('Batch #57: parseRemoveBgResponseToDataUrl maps 401/402/403/429 responses into clear errors without leaking keys', async () => {
+test('parsePoofResponseToDataUrl maps 401/402/403/429 Poof error responses cleanly without leaking keys', async () => {
   const unauthRes = new Response(JSON.stringify({}), {
     status: 401,
     headers: { 'content-type': 'application/json' },
   });
-  await assert.rejects(() => parseRemoveBgResponseToDataUrl(unauthRes), /VITE_REMOVE_BG_API_KEY|API key/i);
+  await assert.rejects(() => parsePoofResponseToDataUrl(unauthRes), /Poof API key|POOF_API_KEY/i);
 
   const insufficientCreditsRes = new Response(
-    JSON.stringify({ errors: [{ title: 'Insufficient credits' }] }),
+    JSON.stringify({ code: 'insufficient_credits', message: 'Your account has run out of available credits.' }),
     {
       status: 402,
       headers: { 'content-type': 'application/json' },
     },
   );
-  await assert.rejects(() => parseRemoveBgResponseToDataUrl(insufficientCreditsRes), /Insufficient credits/i);
+  await assert.rejects(
+    () => parsePoofResponseToDataUrl(insufficientCreditsRes),
+    /run out of available credits/i,
+  );
 
-  const quotaRes = new Response(JSON.stringify({}), {
+  const rateLimitRes = new Response(JSON.stringify({}), {
     status: 429,
     headers: { 'content-type': 'application/json' },
   });
-  await assert.rejects(() => parseRemoveBgResponseToDataUrl(quotaRes), /credit|quota|rate limit/i);
+  await assert.rejects(() => parsePoofResponseToDataUrl(rateLimitRes), /rate limit/i);
 });
 
-test('Batch #57: isRemoveBgConfigured honors VITE_REMOVE_BG_API_KEY and server fallback safely', () => {
-  const prevNew = process.env.VITE_REMOVE_BG_API_KEY;
-  const prevLegacy = process.env.VITE_REMOVEBG_API_KEY;
-  try {
-    process.env.VITE_REMOVE_BG_API_KEY = '';
-    process.env.VITE_REMOVEBG_API_KEY = '';
-    assert.equal(getRemoveBgApiKey(), '');
-    assert.equal(isRemoveBgConfigured(false), false);
-    assert.equal(isRemoveBgConfigured(true), true);
-
-    process.env.VITE_REMOVE_BG_API_KEY = 'rmbg_official_key';
-    assert.equal(getRemoveBgApiKey(), 'rmbg_official_key');
-    assert.equal(isRemoveBgConfigured(false), true);
-  } finally {
-    if (prevNew === undefined) {
-      delete process.env.VITE_REMOVE_BG_API_KEY;
-    } else {
-      process.env.VITE_REMOVE_BG_API_KEY = prevNew;
-    }
-    if (prevLegacy === undefined) {
-      delete process.env.VITE_REMOVEBG_API_KEY;
-    } else {
-      process.env.VITE_REMOVEBG_API_KEY = prevLegacy;
-    }
-  }
+test('isRemoveBgConfigured relies exclusively on server-side Poof configuration', () => {
+  assert.equal(isRemoveBgConfigured(false), false);
+  assert.equal(isRemoveBgConfigured(true), true);
 });
 
-test('Batch #57: removeBackgroundFromImage posts multipart image_file + size=auto with X-Api-Key header', async () => {
+test('removeBackgroundFromImage posts multipart file + format=png to server proxy /api/remove-bg without browser secrets', async () => {
   const originalFetch = globalThis.fetch;
   let capturedUrl = '';
-  let capturedApiKey = '';
-  let capturedSize = '';
-  let hasImageFile = false;
+  let capturedHeaders: Record<string, string> | undefined;
+  let capturedFormat = '';
+  let hasFileField = false;
 
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     capturedUrl = String(input);
-    const headers = init?.headers as Record<string, string> | undefined;
-    capturedApiKey = headers?.['X-Api-Key'] ?? '';
+    capturedHeaders = init?.headers as Record<string, string> | undefined;
     const body = init?.body as FormData;
-    capturedSize = String(body.get('size') ?? '');
-    hasImageFile = body.get('image_file') instanceof Blob;
+    capturedFormat = String(body.get('format') ?? '');
+    hasFileField = body.get('file') instanceof Blob;
     return new Response(new Uint8Array([0x89, 0x50, 0x4e, 0x47]), {
       status: 200,
       headers: { 'content-type': 'image/png' },
@@ -104,14 +78,56 @@ test('Batch #57: removeBackgroundFromImage posts multipart image_file + size=aut
 
   try {
     const sampleBlob = new Blob([new Uint8Array([1, 2, 3, 4])], { type: 'image/png' });
-    const result = await removeBackgroundFromImage(sampleBlob, {
-      apiKey: 'test_removebg_secret',
-    });
-    assert.equal(capturedUrl, 'https://api.remove.bg/v1.0/removebg');
-    assert.equal(capturedApiKey, 'test_removebg_secret');
-    assert.equal(capturedSize, 'auto');
-    assert.equal(hasImageFile, true);
+    const result = await removeBackgroundFromImage(sampleBlob, { serverConfigured: true });
+    assert.equal(capturedUrl, '/api/remove-bg');
+    assert.equal(capturedHeaders, undefined);
+    assert.equal(capturedFormat, 'png');
+    assert.equal(hasFileField, true);
     assert.ok(result.startsWith('data:image/png;base64,'));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('removeBackgroundFromImage rejects cleanly when Poof API key is not configured on server', async () => {
+  const sampleBlob = new Blob([new Uint8Array([1, 2, 3, 4])], { type: 'image/png' });
+  await assert.rejects(
+    () => removeBackgroundFromImage(sampleBlob, { serverConfigured: false }),
+    /poof\.bg|POOF_API_KEY/i,
+  );
+});
+
+test('savePoofApiKeyOnServer sends key to /api/remove-bg/config and parses masked status', async () => {
+  const originalFetch = globalThis.fetch;
+  let capturedUrl = '';
+  let capturedBody = '';
+
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    capturedUrl = String(input);
+    capturedBody = String(init?.body ?? '');
+    return new Response(
+      JSON.stringify({
+        ok: true,
+        configured: true,
+        source: 'settings',
+        maskedKey: 'poof••••9999',
+        provider: 'poof',
+      }),
+      {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      },
+    );
+  }) as typeof fetch;
+
+  try {
+    const res = await savePoofApiKeyOnServer('  poof_test_key_9999  ');
+    assert.equal(capturedUrl, '/api/remove-bg/config');
+    assert.equal(capturedBody, JSON.stringify({ apiKey: 'poof_test_key_9999' }));
+    assert.equal(res.ok, true);
+    assert.equal(res.status?.configured, true);
+    assert.equal(res.status?.provider, 'poof');
+    assert.equal(res.status?.maskedKey, 'poof••••9999');
   } finally {
     globalThis.fetch = originalFetch;
   }

@@ -189,7 +189,7 @@ import {
   applyTimeoutCommand,
   computeTimeoutRemainingSec,
   createInitialTacticalTimeoutState,
-  formatRoundWinOutcomeString,
+  mergeGsiRoundWins,
   stepTimeoutFromGsi,
   type TacticalTimeoutCommand,
 } from '../src/utils/tacticalTimeoutLogic';
@@ -1164,6 +1164,8 @@ interface BridgeCache {
   lastMapName: string;
   lastMapRound: number;
   lastTotalScore: number;
+  lastCtScore: number;
+  lastTScore: number;
   accumulatedRoundWins: Record<string, string>;
 }
 
@@ -1177,6 +1179,8 @@ const cache: BridgeCache = {
   lastMapName: '',
   lastMapRound: 0,
   lastTotalScore: 0,
+  lastCtScore: 0,
+  lastTScore: 0,
   accumulatedRoundWins: {},
 };
 
@@ -3843,6 +3847,10 @@ app.post('/api/reset', (_req: Request, res: Response) => {
     cache.previousRoundKills.clear();
     cache.previousAliveState.clear();
     cache.lastMapName = '';
+    cache.lastMapRound = 0;
+    cache.lastTotalScore = 0;
+    cache.lastCtScore = 0;
+    cache.lastTScore = 0;
     cache.accumulatedRoundWins = {};
     authoritativeManualLive = null;
     freezetimeClockAnchor = null;
@@ -4628,10 +4636,8 @@ const removeBgMemoryUpload = multer({
   },
 });
 
-const REMOVE_BG_META_KEY = 'remove_bg_api_key';
-const CLEARBACKDROP_META_KEY = 'clearbackdrop_api_key';
-const CLEARBACKDROP_URL_META_KEY = 'clearbackdrop_api_url';
-const DEFAULT_CLEARBACKDROP_ENDPOINT = 'https://clearbackdrop.com/api/v1/remove-background';
+const POOF_API_ENDPOINT = 'https://api.poof.bg/v1/remove';
+const POOF_META_KEY = 'poof_api_key';
 
 function maskSecretKey(raw: string): string {
   const clean = raw.trim();
@@ -4640,56 +4646,16 @@ function maskSecretKey(raw: string): string {
   return `${clean.slice(0, 4)}••••${clean.slice(-4)}`;
 }
 
-function validateClearBackdropEndpoint(rawUrl: string): { valid: boolean; url: string; reason?: string } {
-  const clean = rawUrl.trim();
-  if (!clean) {
-    return { valid: true, url: DEFAULT_CLEARBACKDROP_ENDPOINT };
-  }
-  if (clean.length > 512) {
-    return { valid: false, url: '', reason: 'ClearBackdrop endpoint URL is too long.' };
-  }
-  try {
-    const parsed = new URL(clean);
-    const isLocalHttp =
-      parsed.protocol === 'http:' &&
-      (parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost');
-    if (parsed.protocol !== 'https:' && !isLocalHttp) {
-      return {
-        valid: false,
-        url: '',
-        reason: 'ClearBackdrop endpoint URL must use HTTPS (or http://localhost for local testing).',
-      };
-    }
-    if (parsed.username || parsed.password) {
-      return { valid: false, url: '', reason: 'ClearBackdrop endpoint URL must not contain credentials.' };
-    }
-    return { valid: true, url: parsed.toString() };
-  } catch {
-    return { valid: false, url: '', reason: 'ClearBackdrop endpoint URL is not a valid URL.' };
-  }
-}
-
-function resolveServerRemoveBgKeyInfo(headerOverride?: string | null): {
+function resolveServerPoofKeyInfo(): {
   key: string;
-  source: 'header' | 'settings' | 'env' | 'none';
+  source: 'settings' | 'env' | 'none';
 } {
-  const fromHeader = (headerOverride || '').trim();
-  if (fromHeader) {
-    return { key: fromHeader, source: 'header' };
-  }
-
-  const fromSettings = (db.getAppMetaValue(REMOVE_BG_META_KEY) || '').trim();
+  const fromSettings = (db.getAppMetaValue(POOF_META_KEY) || '').trim();
   if (fromSettings) {
     return { key: fromSettings, source: 'settings' };
   }
 
-  const fromEnv = (
-    process.env.VITE_REMOVE_BG_API_KEY ||
-    process.env.REMOVE_BG_API_KEY ||
-    process.env.VITE_REMOVEBG_API_KEY ||
-    process.env.REMOVEBG_API_KEY ||
-    ''
-  ).trim();
+  const fromEnv = (process.env.POOF_API_KEY || '').trim();
   if (fromEnv) {
     return { key: fromEnv, source: 'env' };
   }
@@ -4697,77 +4663,14 @@ function resolveServerRemoveBgKeyInfo(headerOverride?: string | null): {
   return { key: '', source: 'none' };
 }
 
-function resolveServerClearBackdropInfo(headerOverride?: string | null): {
-  key: string;
-  source: 'header' | 'settings' | 'env' | 'none';
-  endpoint: string;
-} {
-  const rawStoredUrl = (db.getAppMetaValue(CLEARBACKDROP_URL_META_KEY) || '').trim();
-  const rawEnvUrl = (process.env.CLEARBACKDROP_API_URL || '').trim();
-  const checkedUrl = validateClearBackdropEndpoint(rawStoredUrl || rawEnvUrl);
-  const endpoint = checkedUrl.valid ? checkedUrl.url : DEFAULT_CLEARBACKDROP_ENDPOINT;
-
-  const fromHeader = (headerOverride || '').trim();
-  if (fromHeader) {
-    return { key: fromHeader, source: 'header', endpoint };
-  }
-
-  const fromSettings = (db.getAppMetaValue(CLEARBACKDROP_META_KEY) || '').trim();
-  if (fromSettings) {
-    return { key: fromSettings, source: 'settings', endpoint };
-  }
-
-  const fromEnv = (
-    process.env.CLEARBACKDROP_API_KEY ||
-    process.env.VITE_CLEARBACKDROP_API_KEY ||
-    ''
-  ).trim();
-  if (fromEnv) {
-    return { key: fromEnv, source: 'env', endpoint };
-  }
-
-  return { key: '', source: 'none', endpoint };
-}
-
 function buildBackgroundRemovalStatusPayload() {
-  const removeBgInfo = resolveServerRemoveBgKeyInfo();
-  const clearBackdropInfo = resolveServerClearBackdropInfo();
-  const removeBgConfigured = removeBgInfo.key.length > 0;
-  const clearBackdropConfigured = clearBackdropInfo.key.length > 0;
-  const activeProvider: 'clearbackdrop' | 'remove.bg' | 'none' = clearBackdropConfigured
-    ? 'clearbackdrop'
-    : removeBgConfigured
-    ? 'remove.bg'
-    : 'none';
-
+  const poofInfo = resolveServerPoofKeyInfo();
+  const configured = poofInfo.key.length > 0;
   return {
-    configured: removeBgConfigured || clearBackdropConfigured,
-    source:
-      activeProvider === 'clearbackdrop'
-        ? clearBackdropInfo.source === 'header'
-          ? 'settings'
-          : clearBackdropInfo.source
-        : removeBgInfo.source === 'header'
-        ? 'settings'
-        : removeBgInfo.source,
-    maskedKey:
-      activeProvider === 'clearbackdrop'
-        ? maskSecretKey(clearBackdropInfo.key)
-        : removeBgInfo.key
-        ? maskSecretKey(removeBgInfo.key)
-        : '',
-    provider: activeProvider,
-    removeBg: {
-      configured: removeBgConfigured,
-      source: removeBgInfo.source === 'header' ? 'settings' : removeBgInfo.source,
-      maskedKey: removeBgInfo.key ? maskSecretKey(removeBgInfo.key) : '',
-    },
-    clearbackdrop: {
-      configured: clearBackdropConfigured,
-      source: clearBackdropInfo.source === 'header' ? 'settings' : clearBackdropInfo.source,
-      maskedKey: clearBackdropInfo.key ? maskSecretKey(clearBackdropInfo.key) : '',
-      endpoint: clearBackdropInfo.endpoint,
-    },
+    configured,
+    source: poofInfo.source,
+    maskedKey: configured ? maskSecretKey(poofInfo.key) : '',
+    provider: configured ? ('poof' as const) : ('none' as const),
   };
 }
 
@@ -4778,66 +4681,22 @@ app.get('/api/remove-bg/status', (_req: Request, res: Response) => {
 app.post('/api/remove-bg/config', (req: Request, res: Response) => {
   const rawKey = typeof req.body?.apiKey === 'string' ? req.body.apiKey.trim() : '';
   if (rawKey.length > 256) {
-    res.status(400).json({ ok: false, error: 'remove.bg API key is too long.' });
+    res.status(400).json({ ok: false, error: 'Poof API key is too long.' });
+    return;
+  }
+  if (/[\r\n\0]/.test(rawKey)) {
+    res.status(400).json({ ok: false, error: 'Poof API key contains invalid characters.' });
     return;
   }
 
   try {
-    db.setAppMetaValue(REMOVE_BG_META_KEY, rawKey.length > 0 ? rawKey : null);
+    db.setAppMetaValue(POOF_META_KEY, rawKey.length > 0 ? rawKey : null);
     res.json({
       ok: true,
       ...buildBackgroundRemovalStatusPayload(),
     });
   } catch {
-    res.status(500).json({ ok: false, error: 'Failed to save remove.bg API key.' });
-  }
-});
-
-app.get('/api/clearbackdrop/status', (_req: Request, res: Response) => {
-  const info = resolveServerClearBackdropInfo();
-  res.json({
-    configured: info.key.length > 0,
-    source: info.source === 'header' ? 'settings' : info.source,
-    maskedKey: info.key ? maskSecretKey(info.key) : '',
-    endpoint: info.endpoint,
-  });
-});
-
-app.post('/api/clearbackdrop/config', (req: Request, res: Response) => {
-  const rawKey = typeof req.body?.apiKey === 'string' ? req.body.apiKey.trim() : '';
-  const hasEndpointField = typeof req.body?.endpoint === 'string';
-  const rawEndpoint = hasEndpointField ? req.body.endpoint.trim() : '';
-
-  if (rawKey.length > 256) {
-    res.status(400).json({ ok: false, error: 'ClearBackdrop API key is too long.' });
-    return;
-  }
-
-  if (hasEndpointField) {
-    const check = validateClearBackdropEndpoint(rawEndpoint);
-    if (!check.valid) {
-      res.status(400).json({ ok: false, error: check.reason || 'Invalid ClearBackdrop endpoint URL.' });
-      return;
-    }
-  }
-
-  try {
-    if (typeof req.body?.apiKey === 'string') {
-      db.setAppMetaValue(CLEARBACKDROP_META_KEY, rawKey.length > 0 ? rawKey : null);
-    }
-    if (hasEndpointField) {
-      db.setAppMetaValue(CLEARBACKDROP_URL_META_KEY, rawEndpoint.length > 0 ? rawEndpoint : null);
-    }
-    const info = resolveServerClearBackdropInfo();
-    res.json({
-      ok: true,
-      configured: info.key.length > 0,
-      source: info.source === 'header' ? 'settings' : info.source,
-      maskedKey: info.key ? maskSecretKey(info.key) : '',
-      endpoint: info.endpoint,
-    });
-  } catch {
-    res.status(500).json({ ok: false, error: 'Failed to save ClearBackdrop configuration.' });
+    res.status(500).json({ ok: false, error: 'Failed to save Poof API key.' });
   }
 });
 
@@ -5670,32 +5529,29 @@ async function ensureDefaultOnFireVideoCached(isCloudRuntime: boolean): Promise<
 
 app.post('/api/remove-bg', (req: Request, res: Response) => {
   removeBgMemoryUpload.fields([
-    { name: 'image_file', maxCount: 1 },
     { name: 'file', maxCount: 1 },
+    { name: 'image_file', maxCount: 1 },
   ])(req, res, async (uploadErr: unknown) => {
     if (uploadErr) {
-      const msg = uploadErr instanceof Error ? uploadErr.message : 'Invalid avatar upload';
+      const msg = uploadErr instanceof Error ? uploadErr.message : 'Invalid image upload.';
       res.status(400).json({ ok: false, error: msg });
       return;
     }
 
-    const { key: removeBgApiKey } = resolveServerRemoveBgKeyInfo(req.header('X-Remove-Bg-Key'));
-    const clearBackdropInfo = resolveServerClearBackdropInfo(req.header('X-Clearbackdrop-Key'));
-    const clearBackdropKey = clearBackdropInfo.key;
-
-    if (!removeBgApiKey && !clearBackdropKey) {
+    const { key: poofApiKey } = resolveServerPoofKeyInfo();
+    if (!poofApiKey) {
       res.status(400).json({
         ok: false,
         error:
-          'Missing background removal API key. Set CLEARBACKDROP_API_KEY or VITE_REMOVE_BG_API_KEY in .env, or configure it in History & System -> GSI & Connections.',
+          'Missing Poof API key. Get a free key at poof.bg and enter it in Settings -> GSI & API Keys (or set POOF_API_KEY in .env).',
       });
       return;
     }
 
     const filesMap = req.files as Record<string, Express.Multer.File[]> | undefined;
-    const uploaded = filesMap?.image_file?.[0] ?? filesMap?.file?.[0] ?? req.file;
+    const uploaded = filesMap?.file?.[0] ?? filesMap?.image_file?.[0] ?? req.file;
     if (!uploaded || !uploaded.buffer || uploaded.buffer.length === 0) {
-      res.status(400).json({ ok: false, error: 'Image file field "image_file" is required.' });
+      res.status(400).json({ ok: false, error: 'Image file field "file" is required.' });
       return;
     }
 
@@ -5715,135 +5571,74 @@ app.post('/api/remove-bg', (req: Request, res: Response) => {
       return;
     }
 
-    const requestedSize =
-      typeof req.body?.size === 'string' && req.body.size.trim().length > 0
-        ? req.body.size.trim()
-        : 'auto';
-
-    const buildUploadForm = () => {
-      const formData = new FormData();
-      const fileBlob = new Blob([new Uint8Array(uploaded.buffer)], {
-        type: sniff.mimeType || 'image/png',
-      });
-      formData.append('image_file', fileBlob, uploaded.originalname || 'avatar.png');
-      formData.append('size', requestedSize);
-      return formData;
-    };
-
-    const parseUpstreamError = async (upstream: globalThis.Response, providerName: string) => {
-      const errText = await upstream.text().catch(() => '');
-      let parsedErr = '';
-      try {
-        const parsed = JSON.parse(errText) as {
-          error?: string;
-          message?: string;
-          errors?: Array<{ title?: string; detail?: string }>;
-        };
-        parsedErr =
-          parsed.errors?.[0]?.detail ||
-          parsed.errors?.[0]?.title ||
-          parsed.error ||
-          parsed.message ||
-          '';
-      } catch {
-        parsedErr = errText.trim();
-      }
-      const fallbackMsg =
-        upstream.status === 401 || upstream.status === 403
-          ? `Invalid or unauthorized ${providerName} API key.`
-          : upstream.status === 402 || upstream.status === 429
-          ? `${providerName} credit quota or rate limit exceeded.`
-          : `${providerName} returned status ${upstream.status}.`;
-      return (parsedErr || fallbackMsg).slice(0, 300);
-    };
-
-    const forwardUpstreamSuccess = async (upstream: globalThis.Response) => {
-      const upstreamContentType = (upstream.headers.get('content-type') || '').toLowerCase();
-      if (upstreamContentType.includes('application/json') || upstreamContentType.includes('text/')) {
-        const jsonPayload = await upstream.json().catch(() => ({}));
-        res.json(jsonPayload);
-        return;
-      }
-      const outBytes = Buffer.from(await upstream.arrayBuffer());
-      const outMime = upstreamContentType.startsWith('image/')
-        ? upstreamContentType.split(';')[0]
-        : 'image/png';
-      res.setHeader('Content-Type', outMime);
-      res.send(outBytes);
-    };
+    const formData = new FormData();
+    const fileBlob = new Blob([new Uint8Array(uploaded.buffer)], {
+      type: sniff.mimeType || 'image/png',
+    });
+    formData.append('file', fileBlob, uploaded.originalname || 'image.png');
+    formData.append('format', 'png');
 
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 30000);
 
     try {
-      let lastErrorStatus = 502;
-      let lastErrorMessage = 'Background removal request failed or timed out.';
-
-      // 1. Prefer ClearBackdrop when configured (server-side only secret)
-      if (clearBackdropKey) {
-        const cbEndpointCheck = validateClearBackdropEndpoint(clearBackdropInfo.endpoint);
-        if (cbEndpointCheck.valid) {
-          try {
-            let cbRes = await fetch(cbEndpointCheck.url, {
-              method: 'POST',
-              headers: {
-                'X-Api-Key': clearBackdropKey,
-              },
-              body: buildUploadForm(),
-              signal: controller.signal,
-            });
-            if (cbRes.status === 401) {
-              cbRes = await fetch(cbEndpointCheck.url, {
-                method: 'POST',
-                headers: {
-                  Authorization: `Bearer ${clearBackdropKey}`,
-                },
-                body: buildUploadForm(),
-                signal: controller.signal,
-              });
-            }
-            if (cbRes.ok) {
-              await forwardUpstreamSuccess(cbRes);
-              return;
-            }
-            lastErrorStatus = cbRes.status;
-            lastErrorMessage = await parseUpstreamError(cbRes, 'ClearBackdrop');
-          } catch {
-            lastErrorStatus = 502;
-            lastErrorMessage = 'Background removal request to ClearBackdrop failed or timed out.';
-          }
-        } else {
-          lastErrorStatus = 400;
-          lastErrorMessage = cbEndpointCheck.reason || 'Invalid ClearBackdrop endpoint URL.';
-        }
-
-        if (!removeBgApiKey) {
-          res.status(lastErrorStatus).json({ ok: false, error: lastErrorMessage });
-          return;
-        }
-      }
-
-      // 2. Use remove.bg (primary when ClearBackdrop is unset, or fallback if configured)
-      const upstream = await fetch('https://api.remove.bg/v1.0/removebg', {
+      const upstream = await fetch(POOF_API_ENDPOINT, {
         method: 'POST',
         headers: {
-          'X-Api-Key': removeBgApiKey,
+          'x-api-key': poofApiKey,
         },
-        body: buildUploadForm(),
+        body: formData,
         signal: controller.signal,
       });
 
       if (!upstream.ok) {
-        const msg = await parseUpstreamError(upstream, 'remove.bg');
-        res.status(upstream.status).json({ ok: false, error: msg });
+        const errText = await upstream.text().catch(() => '');
+        let parsedErr = '';
+        try {
+          const parsed = JSON.parse(errText) as {
+            code?: string;
+            error?: string;
+            message?: string;
+          };
+          parsedErr = parsed.message || parsed.error || '';
+        } catch {
+          parsedErr = errText.trim();
+        }
+        const fallbackMsg =
+          upstream.status === 401 || upstream.status === 403
+            ? 'Invalid or unauthorized Poof API key. Check your key in Settings -> GSI & API Keys.'
+            : upstream.status === 402
+            ? 'Poof credit balance depleted. Top up credits or wait for your monthly refresh at poof.bg.'
+            : upstream.status === 429
+            ? 'Poof API rate limit exceeded. Please wait a moment and try again.'
+            : `Poof API returned status ${upstream.status}.`;
+        res.status(upstream.status).json({
+          ok: false,
+          error: (parsedErr || fallbackMsg).slice(0, 300),
+        });
         return;
       }
 
-      await forwardUpstreamSuccess(upstream);
+      const upstreamContentType = (upstream.headers.get('content-type') || '').toLowerCase();
+      const outBytes = Buffer.from(await upstream.arrayBuffer());
+      if (outBytes.length === 0) {
+        res.status(502).json({ ok: false, error: 'Poof API returned an empty image.' });
+        return;
+      }
+
+      const outMime = upstreamContentType.startsWith('image/')
+        ? upstreamContentType.split(';')[0]
+        : 'image/png';
+      res.setHeader('Content-Type', outMime);
+      const processingMs = upstream.headers.get('x-processing-time-ms');
+      if (processingMs) {
+        res.setHeader('X-Processing-Time-Ms', processingMs);
+      }
+      res.send(outBytes);
     } catch {
       res.status(502).json({
         ok: false,
-        error: 'Background removal request failed or timed out.',
+        error: 'Background removal request to Poof API failed or timed out.',
       });
     } finally {
       clearTimeout(timeout);
@@ -6118,8 +5913,8 @@ let gsiRoundRegressionGuard: RoundRegressionGuardState = createRoundRegressionGu
 // Server-side GSI WebSocket broadcast coalescing:
 // Even if a user's CS2 gamestate_integration cfg has buffer=0/throttle=0 (64-128Hz POSTs),
 // flush priority transitions (kills, damage, focus switch, bomb, phase/round/score) at 0ms
-// and coalesce routine movement-only ticks to ~30Hz (33ms) so transparent Electron overlays never buffer.
-const SERVER_GSI_BROADCAST_MIN_INTERVAL_MS = 33;
+// and coalesce routine movement-only ticks to ~50Hz (20ms) so minimap motion stays silky while preventing 128Hz spam.
+const SERVER_GSI_BROADCAST_MIN_INTERVAL_MS = 20;
 interface PendingGsiBroadcastPacket {
   payload: RawCs2GsiPayload;
   receivedAtMs: number;
@@ -6344,17 +6139,14 @@ function processIncomingGsi(req: Request, res: Response, listenPort: number) {
   let currentTeamASide: TeamSide =
     authoritativeState.matchConfig?.teamASide === 'T' ? 'T' : 'CT';
 
-  // Accumulate & preserve authoritative map.round_wins across partial GSI packets and late-joining OBS clients,
-  // while pruning future/stale round keys on backward and forward demo seeks.
+  // Accumulate & preserve authoritative map.round_wins across partial GSI packets, overtime resets,
+  // and late-joining OBS clients, while pruning future/stale round keys on backward and forward demo seeks.
   const incomingMapName = normalizedPayload.map?.name?.trim() || '';
-  const hasIncomingRoundWins = Boolean(
-    normalizedPayload.map?.round_wins &&
-      typeof normalizedPayload.map.round_wins === 'object' &&
-      Object.keys(normalizedPayload.map.round_wins).length > 0,
-  );
   const gsiTotalScore = gsiCtScore + gsiTScore;
-  const isSameMapInBridge =
-    !incomingMapName || !cache.lastMapName || incomingMapName === cache.lastMapName;
+  const isMapChangedInBridge = Boolean(
+    incomingMapName && cache.lastMapName && incomingMapName !== cache.lastMapName,
+  );
+  const isSameMapInBridge = !isMapChangedInBridge;
   const isBridgeBackwardSeek =
     isSameMapInBridge &&
     ((gsiMapRound > 0 && cache.lastMapRound > 0 && gsiMapRound < cache.lastMapRound) ||
@@ -6364,28 +6156,7 @@ function processIncomingGsi(req: Request, res: Response, listenPort: number) {
     ((cache.lastMapRound > 0 && gsiMapRound - cache.lastMapRound > 1) ||
       gsiTotalScore - cache.lastTotalScore > 1);
 
-  if (
-    (incomingMapName && cache.lastMapName && incomingMapName !== cache.lastMapName) ||
-    (gsiCtScore === 0 && gsiTScore === 0 && !hasIncomingRoundWins) ||
-    (isBridgeForwardSeek && !hasIncomingRoundWins)
-  ) {
-    cache.accumulatedRoundWins = {};
-  } else if (isBridgeBackwardSeek && !hasIncomingRoundWins) {
-    const pruned: Record<string, string> = {};
-    for (const [k, v] of Object.entries(cache.accumulatedRoundWins)) {
-      const rNum = Number.parseInt(k, 10);
-      if (Number.isFinite(rNum) && rNum >= 1 && rNum <= gsiTotalScore) {
-        pruned[String(rNum)] = v;
-      }
-    }
-    cache.accumulatedRoundWins = pruned;
-  }
-
-  if (
-    (incomingMapName && cache.lastMapName && incomingMapName !== cache.lastMapName) ||
-    isBridgeBackwardSeek ||
-    isBridgeForwardSeek
-  ) {
+  if (isMapChangedInBridge || isBridgeBackwardSeek || isBridgeForwardSeek) {
     if (killfeedEngine.clearEvents()) {
       emitKillfeedSync(false);
     }
@@ -6408,40 +6179,46 @@ function processIncomingGsi(req: Request, res: Response, listenPort: number) {
     emitKillfeedSync(true);
   }
 
+  const prevBridgeCtScore = isMapChangedInBridge ? undefined : cache.lastCtScore;
+  const prevBridgeTScore = isMapChangedInBridge ? undefined : cache.lastTScore;
+  const bridgeHalftimeFormat =
+    resolvedSource === 'CSGO_LEGACY'
+      ? 'CSGO_MR15'
+      : resolvedSource === 'CS2'
+      ? 'CS2_MR12'
+      : authoritativeState.audioConfig?.halftimeFormat ?? 'CS2_MR12';
+  const hasAliveTerroristInBridge = normalizedPayload.allplayers
+    ? Object.values(normalizedPayload.allplayers).some(
+        (p) => p?.team === 'T' && parseGsiNumber(p?.state?.health, 0) > 0,
+      )
+    : undefined;
+
+  cache.accumulatedRoundWins = mergeGsiRoundWins({
+    previousRoundWins: cache.accumulatedRoundWins,
+    incomingRoundWins: normalizedPayload.map?.round_wins,
+    ctScore: gsiCtScore,
+    tScore: gsiTScore,
+    prevCtScore: prevBridgeCtScore,
+    prevTScore: prevBridgeTScore,
+    roundPhase: gsiRoundPhase,
+    winTeam: gsiWinTeam,
+    bombState: normalizedPayload.bomb?.state ?? normalizedPayload.round?.bomb ?? null,
+    hasAliveTerrorist: hasAliveTerroristInBridge,
+    halftimeFormat: bridgeHalftimeFormat,
+    isMapChanged: isMapChangedInBridge,
+    isFreshMatchReset: gsiCtScore === 0 && gsiTScore === 0 && gsiMapRound === 0,
+    isBackwardSeek: isBridgeBackwardSeek,
+    isForwardSeek: isBridgeForwardSeek,
+  });
+
   if (incomingMapName) {
     cache.lastMapName = incomingMapName;
   }
   cache.lastMapRound = gsiMapRound;
   cache.lastTotalScore = gsiTotalScore;
+  cache.lastCtScore = gsiCtScore;
+  cache.lastTScore = gsiTScore;
 
-  if (hasIncomingRoundWins && normalizedPayload.map?.round_wins) {
-    const maxAllowedOnSeek = isBridgeBackwardSeek
-      ? gsiRoundPhase === 'over'
-        ? gsiTotalScore + 1
-        : gsiTotalScore
-      : Number.POSITIVE_INFINITY;
-    cache.accumulatedRoundWins = Object.fromEntries(
-      Object.entries(normalizedPayload.map.round_wins).filter(([k, v]) => {
-        const rNum = Number.parseInt(k, 10);
-        return (
-          Number.isFinite(rNum) &&
-          rNum >= 1 &&
-          rNum <= maxAllowedOnSeek &&
-          typeof v === 'string' &&
-          v.trim() !== ''
-        );
-      }),
-    );
-  } else if (gsiRoundPhase === 'over' && gsiWinTeam) {
-    const completedRound = gsiCtScore + gsiTScore;
-    if (completedRound >= 1 && !cache.accumulatedRoundWins[String(completedRound)]) {
-      cache.accumulatedRoundWins[String(completedRound)] = formatRoundWinOutcomeString(
-        gsiWinTeam,
-        undefined,
-        normalizedPayload.bomb?.state ?? normalizedPayload.round?.bomb ?? null,
-      );
-    }
-  }
   if (Object.keys(cache.accumulatedRoundWins).length > 0) {
     normalizedPayload.map = {
       ...(normalizedPayload.map ?? {}),

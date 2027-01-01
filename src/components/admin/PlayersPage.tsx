@@ -75,10 +75,12 @@ import { resolveNextPlayerAfterEdit } from '../../utils/stagexLogic';
 import {
   DEFAULT_VDO_NINJA_ROOM,
   buildVdoNinjaPushUrl,
+  generatePlayerVdoNinjaLinks,
   generateVdoNinjaRoomAssignments,
   normalizeVdoNinjaEmbedUrl,
   parseVdoNinjaInput,
 } from '../../utils/vdoNinja';
+import { interpolate } from '../../i18n/translations';
 
 export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
   const {
@@ -247,6 +249,40 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
       showSteamToast(
         'success',
         `Copied VDO.Ninja Player Push Link for ${playerAlias || 'player'} — send directly to their browser.`,
+      );
+    } else {
+      showSteamToast('error', 'Clipboard copy was blocked by the browser.');
+    }
+  };
+
+  const handleCopyPlayerViewLink = async (
+    rawUrl: string | undefined,
+    playerAlias: string,
+    copyKey: string,
+  ) => {
+    const viewUrl = normalizeVdoNinjaEmbedUrl(rawUrl, vdoRoomName);
+    if (!viewUrl) {
+      showSteamToast(
+        'error',
+        `Enter a valid VDO.Ninja link or Stream ID for ${playerAlias || 'this player'} first.`,
+      );
+      return;
+    }
+    const ok = await copyTextToClipboard(viewUrl);
+    if (ok) {
+      setCopiedPushKey(copyKey);
+      if (copiedPushTimerRef.current !== null) {
+        window.clearTimeout(copiedPushTimerRef.current);
+      }
+      copiedPushTimerRef.current = window.setTimeout(() => {
+        setCopiedPushKey(null);
+        copiedPushTimerRef.current = null;
+      }, 2200);
+      showSteamToast(
+        'success',
+        interpolate(ui.players.vdoCopiedViewToast, {
+          player: playerAlias || 'player',
+        }),
       );
     } else {
       showSteamToast('error', 'Clipboard copy was blocked by the browser.');
@@ -702,14 +738,14 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
           // ignore fallback error
         }
         const msg =
-          'Missing remove.bg API key — kept original image. Add it in History & System -> GSI & Connections or .env.';
+          'Missing Poof API key — kept original image. Get a free key at poof.bg and enter it in Settings -> GSI & API Keys (or POOF_API_KEY in .env).';
         setAvatarNotice({ type: 'error', text: msg });
         showSteamToast('error', msg);
         return;
       }
 
       setIsRemovingBg(true);
-      setAvatarNotice({ type: 'info', text: 'Removing background via remove.bg...' });
+      setAvatarNotice({ type: 'info', text: 'Removing background via Poof...' });
       try {
         const cutoutDataUrl = await removeBackgroundFromImage(file, {
           serverConfigured: serverRemoveBgConfigured,
@@ -723,9 +759,9 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
         setAvatarUrl(savedCutoutUrl);
         setAvatarNotice({
           type: 'info',
-          text: `Saved ${sourceLabel} & removed background via remove.bg (${savedCutoutUrl}).`,
+          text: `Saved ${sourceLabel} & removed background via Poof (${savedCutoutUrl}).`,
         });
-        showSteamToast('success', 'Removed player avatar background via remove.bg.');
+        showSteamToast('success', 'Removed player avatar background via Poof.');
       } catch (err) {
         try {
           const fallbackUrl = await persistImageBlobOrFallback(file, uploadOpts);
@@ -736,7 +772,7 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
         const rawErr =
           err instanceof Error && err.message
             ? err.message
-            : 'remove.bg background removal failed.';
+            : 'Poof background removal failed.';
         const fallbackMsg = rawErr.toLowerCase().includes('kept original')
           ? rawErr
           : `${rawErr} Kept original avatar.`;
@@ -868,14 +904,14 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
     }
     if (!removeBgReady) {
       const msg =
-        'Missing remove.bg API key. Set it in History & System -> GSI & Connections or VITE_REMOVE_BG_API_KEY in .env.';
+        'Missing Poof API key. Get a free key at poof.bg and enter it in Settings -> GSI & API Keys (or POOF_API_KEY in .env).';
       setAvatarNotice({ type: 'error', text: msg });
       showSteamToast('error', msg);
       return;
     }
 
     setIsRemovingBg(true);
-    setAvatarNotice({ type: 'info', text: 'Removing background via remove.bg...' });
+    setAvatarNotice({ type: 'info', text: 'Removing background via Poof...' });
     try {
       const cutoutDataUrl = await removeBackgroundFromImage(avatarUrl.trim(), {
         serverConfigured: serverRemoveBgConfigured,
@@ -889,11 +925,11 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
       setAvatarUrl(savedCutoutUrl);
       setAvatarNotice({
         type: 'info',
-        text: 'Background removed cleanly via remove.bg — transparent PNG saved to uploads/images/.',
+        text: 'Background removed cleanly via Poof — transparent PNG saved to uploads/images/.',
       });
-      showSteamToast('success', 'Removed player avatar background via remove.bg.');
+      showSteamToast('success', 'Removed player avatar background via Poof.');
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'remove.bg background removal failed.';
+      const msg = err instanceof Error ? err.message : 'Poof background removal failed.';
       setAvatarNotice({ type: 'error', text: msg });
       showSteamToast('error', msg);
     } finally {
@@ -984,12 +1020,22 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
       }
 
       const rawVdoInput = vdoNinjaUrl.trim();
-      const normalizedVdoUrl = rawVdoInput ? normalizeVdoNinjaEmbedUrl(rawVdoInput) : '';
+      let normalizedVdoUrl = rawVdoInput ? normalizeVdoNinjaEmbedUrl(rawVdoInput, vdoRoomName) : '';
       if (rawVdoInput && !normalizedVdoUrl) {
         setPlayerError(
           'Enter a valid VDO.Ninja Stream ID (e.g. b1t_cam) or full https://vdo.ninja/?view=... link.',
         );
         return;
+      }
+
+      let autoGeneratedVdo: ReturnType<typeof generatePlayerVdoNinjaLinks> | null = null;
+      if (!editingSteamId && !existing && !normalizedVdoUrl) {
+        autoGeneratedVdo = generatePlayerVdoNinjaLinks(
+          { alias: cleanAlias, steamId64: cleanId },
+          players,
+          { roomName: vdoRoomName },
+        );
+        normalizedVdoUrl = autoGeneratedVdo.viewUrl;
       }
 
       const editedIdBeforeSave = editingSteamId;
@@ -1025,6 +1071,17 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
         },
         editedIdBeforeSave ?? undefined,
       );
+
+      if (autoGeneratedVdo) {
+        showSteamToast(
+          'success',
+          interpolate(ui.players.vdoAutoGenAddedToast, {
+            player: cleanAlias,
+            room: autoGeneratedVdo.room,
+            streamId: autoGeneratedVdo.streamId,
+          }),
+        );
+      }
 
       const shouldAutoFetchAfterSave =
         autoSyncSteamAvatars &&
@@ -1466,10 +1523,12 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
                                 if (!parsedVdo) {
                                   return <span className="text-[11px] text-slate-400">{tr('Not set', '未设置')}</span>;
                                 }
-                                const rowCopyKey = `row-${player.steamId64}`;
-                                const isCopied = copiedPushKey === rowCopyKey;
+                                const rowPushCopyKey = `row-push-${player.steamId64}`;
+                                const rowViewCopyKey = `row-view-${player.steamId64}`;
+                                const isPushCopied = copiedPushKey === rowPushCopyKey;
+                                const isViewCopied = copiedPushKey === rowViewCopyKey;
                                 return (
-                                  <div className="flex items-center gap-1.5">
+                                  <div className="flex flex-wrap items-center gap-1.5">
                                     <span
                                       data-testid={`player-vdo-stream-badge-${player.steamId64}`}
                                       title={player.vdoNinjaUrl}
@@ -1486,17 +1545,37 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
                                         void handleCopyPlayerPushLink(
                                           player.vdoNinjaUrl,
                                           player.alias,
-                                          rowCopyKey,
+                                          rowPushCopyKey,
                                         )
                                       }
                                       className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 hover:bg-sky-100 border border-slate-200 text-[11px] font-semibold text-slate-700 hover:text-sky-800 transition-colors shrink-0"
                                     >
-                                      {isCopied ? (
+                                      {isPushCopied ? (
                                         <Check className="w-3 h-3 text-emerald-600" />
                                       ) : (
                                         <Copy className="w-3 h-3" />
                                       )}
-                                      <span>{isCopied ? tr('Copied', '已复制') : tr('Push Link', '推流链接')}</span>
+                                      <span>{isPushCopied ? tr('Copied', '已复制') : tr('Push Link', '推流链接')}</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      data-testid={`copy-vdo-view-link-${player.steamId64}`}
+                                      title={ui.players.vdoCopyViewLinkBtn}
+                                      onClick={() =>
+                                        void handleCopyPlayerViewLink(
+                                          player.vdoNinjaUrl,
+                                          player.alias,
+                                          rowViewCopyKey,
+                                        )
+                                      }
+                                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 hover:bg-emerald-100 border border-slate-200 text-[11px] font-semibold text-slate-700 hover:text-emerald-800 transition-colors shrink-0"
+                                    >
+                                      {isViewCopied ? (
+                                        <Check className="w-3 h-3 text-emerald-600" />
+                                      ) : (
+                                        <Copy className="w-3 h-3" />
+                                      )}
+                                      <span>{isViewCopied ? tr('Copied', '已复制') : ui.players.vdoViewLinkBtn}</span>
                                     </button>
                                   </div>
                                 );
@@ -1776,7 +1855,7 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
                 </div>
               </div>
 
-              {/* Unified Player Avatar Uploader, Ctrl+V Clipboard Paste & remove.bg Integration */}
+              {/* Unified Player Avatar Uploader, Ctrl+V Clipboard Paste & Poof Integration */}
               <div
                 data-testid="player-avatar-panel"
                 {...avatarPasteDropzoneProps}
@@ -1825,8 +1904,8 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
                     }`}
                   >
                     {removeBgReady
-                      ? tr('remove.bg Connected', 'remove.bg 已连接')
-                      : tr('Set remove.bg Key in GSI & Connections', '请在设置中配置 remove.bg 密钥')}
+                      ? tr('Poof Connected', 'Poof 已连接')
+                      : tr('Set Poof API Key in Settings', '请在设置中配置 Poof API 密钥')}
                   </span>
                 </div>
 
@@ -1984,7 +2063,7 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
                         }}
                         className="rounded border-slate-300 text-[#0284C7] focus:ring-[#0284C7]"
                       />
-                      <span>{tr('Auto-Remove Background (remove.bg)', '上传时自动抠除背景 (remove.bg)')}</span>
+                      <span>{tr('Auto-Remove Background (Poof)', '上传时自动抠除背景 (Poof)')}</span>
                     </label>
                   </div>
                 </div>
@@ -2046,16 +2125,39 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
 
                 {(() => {
                   const normalizedPreview = vdoNinjaUrl.trim()
-                    ? normalizeVdoNinjaEmbedUrl(vdoNinjaUrl)
+                    ? normalizeVdoNinjaEmbedUrl(vdoNinjaUrl, vdoRoomName)
                     : '';
-                  const parsedPreview = normalizedPreview
-                    ? parseVdoNinjaInput(normalizedPreview)
+                  const autoGeneratedPreview =
+                    !editingSteamId && !vdoNinjaUrl.trim()
+                      ? generatePlayerVdoNinjaLinks(
+                          { alias: alias.trim() || 'player', steamId64: steamId64.trim() },
+                          players,
+                          { roomName: vdoRoomName },
+                        )
+                      : null;
+                  const effectiveViewUrl = normalizedPreview || autoGeneratedPreview?.viewUrl || '';
+                  const effectivePushUrl = effectiveViewUrl
+                    ? buildVdoNinjaPushUrl(effectiveViewUrl, {
+                        defaultRoom: vdoRoomName,
+                        label: alias.trim() || 'Player',
+                      })
+                    : '';
+                  const parsedPreview = effectiveViewUrl
+                    ? parseVdoNinjaInput(effectiveViewUrl)
                     : null;
-                  const formCopyKey = 'form-push';
-                  const isFormCopied = copiedPushKey === formCopyKey;
+                  const formPushCopyKey = 'form-push';
+                  const formViewCopyKey = 'form-view';
+                  const isFormPushCopied = copiedPushKey === formPushCopyKey;
+                  const isFormViewCopied = copiedPushKey === formViewCopyKey;
 
                   return (
                     <div className="space-y-2">
+                      {!editingSteamId && !vdoNinjaUrl.trim() && (
+                        <div className="text-[11px] text-sky-700 bg-sky-50 border border-sky-200 rounded-md px-2.5 py-1.5">
+                          {ui.players.vdoAutoGenHint}
+                        </div>
+                      )}
+
                       {vdoNinjaUrl.trim().length > 0 && !normalizedPreview && (
                         <div className="text-[11px] text-rose-700 bg-rose-50 border border-rose-200 rounded-md px-2.5 py-1.5">
                           {tr(
@@ -2065,23 +2167,40 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
                         </div>
                       )}
 
-                      {normalizedPreview && parsedPreview && (
-                        <div className="rounded-md border border-emerald-200 bg-emerald-50/80 px-2.5 py-1.5 space-y-1">
-                          <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-emerald-800">
+                      {effectiveViewUrl && parsedPreview && (
+                        <div className="rounded-md border border-emerald-200 bg-emerald-50/80 px-2.5 py-2 space-y-1.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold text-emerald-800">
                             <span>
                               {tr('Stream ID:', '流 ID：')} <code className="font-mono-tabular">{parsedPreview.streamId}</code>
                               {parsedPreview.room ? ` · ${tr('Room:', '房间：')} ${parsedPreview.room}` : ''}
                             </span>
                             <span className="text-[10px] uppercase tracking-wider text-emerald-700">
-                              {tr('Muted · 800kbps · 30fps', '静音 · 800kbps · 30fps')}
+                              {autoGeneratedPreview
+                                ? `${ui.players.vdoAutoGenPreviewBadge} · ${tr('Muted · 800kbps · 30fps', '静音 · 800kbps · 30fps')}`
+                                : tr('Muted · 800kbps · 30fps', '静音 · 800kbps · 30fps')}
                             </span>
                           </div>
-                          <div
-                            data-testid="player-vdo-normalized-preview"
-                            className="truncate font-mono-tabular text-[10px] text-emerald-700"
-                            title={normalizedPreview}
-                          >
-                            {normalizedPreview}
+                          <div className="space-y-1">
+                            <div
+                              data-testid="player-vdo-push-preview"
+                              className="flex items-center gap-1.5 text-[10px] text-emerald-800"
+                              title={effectivePushUrl}
+                            >
+                              <span className="shrink-0 font-semibold uppercase tracking-wider text-sky-700">
+                                {ui.players.vdoPushUrlLabel}:
+                              </span>
+                              <span className="truncate font-mono-tabular">{effectivePushUrl}</span>
+                            </div>
+                            <div
+                              data-testid="player-vdo-normalized-preview"
+                              className="flex items-center gap-1.5 text-[10px] text-emerald-700"
+                              title={effectiveViewUrl}
+                            >
+                              <span className="shrink-0 font-semibold uppercase tracking-wider text-emerald-800">
+                                {ui.players.vdoViewUrlLabel}:
+                              </span>
+                              <span className="truncate font-mono-tabular">{effectiveViewUrl}</span>
+                            </div>
                           </div>
                         </div>
                       )}
@@ -2090,23 +2209,46 @@ export function PlayersPage({ embedded = false }: { embedded?: boolean }) {
                         <button
                           type="button"
                           data-testid="player-form-copy-push-link-btn"
-                          disabled={!normalizedPreview}
+                          disabled={!effectiveViewUrl}
                           onClick={() =>
                             void handleCopyPlayerPushLink(
-                              normalizedPreview || vdoNinjaUrl,
+                              effectiveViewUrl || vdoNinjaUrl,
                               alias.trim() || 'Player',
-                              formCopyKey,
+                              formPushCopyKey,
                             )
                           }
                           className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#0284C7] hover:bg-[#0369A1] disabled:opacity-45 text-xs font-semibold text-white transition-colors"
                         >
-                          {isFormCopied ? (
+                          {isFormPushCopied ? (
                             <Check className="w-3.5 h-3.5" />
                           ) : (
                             <Copy className="w-3.5 h-3.5" />
                           )}
                           <span>
-                            {isFormCopied ? tr('Copied Push Link!', '已复制推流链接！') : tr('Copy Player Push Link', '复制选手推流链接')}
+                            {isFormPushCopied ? tr('Copied Push Link!', '已复制推流链接！') : tr('Copy Player Push Link', '复制选手推流链接')}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          data-testid="player-form-copy-view-link-btn"
+                          disabled={!effectiveViewUrl}
+                          onClick={() =>
+                            void handleCopyPlayerViewLink(
+                              effectiveViewUrl || vdoNinjaUrl,
+                              alias.trim() || 'Player',
+                              formViewCopyKey,
+                            )
+                          }
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 text-xs font-semibold text-white transition-colors"
+                        >
+                          {isFormViewCopied ? (
+                            <Check className="w-3.5 h-3.5" />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5" />
+                          )}
+                          <span>
+                            {isFormViewCopied ? ui.players.vdoCopiedViewLink : ui.players.vdoCopyViewLinkBtn}
                           </span>
                         </button>
 

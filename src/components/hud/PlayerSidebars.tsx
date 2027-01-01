@@ -234,11 +234,7 @@ interface BuyConditionBarProps {
   widthPx?: number;
 }
 
-const BUY_CONDITION_ITEMS: ReadonlyArray<{ tier: TeamBuyTier; label: string }> = [
-  { tier: 'FULL', label: 'FULL BUY' },
-  { tier: 'SEMI', label: 'SEMI BUY' },
-  { tier: 'ECO', label: 'ECO' },
-];
+const BUY_CONDITION_TIERS: ReadonlyArray<TeamBuyTier> = ['FULL', 'SEMI', 'ECO'];
 
 const BuyConditionBar: React.FC<BuyConditionBarProps> = ({
   players,
@@ -248,6 +244,7 @@ const BuyConditionBar: React.FC<BuyConditionBarProps> = ({
   hudTheme,
   widthPx = SIDEBAR_CARD_BODY_WIDTH_PX,
 }) => {
+  const { hud } = useHudTranslation();
   const equipValue = useMemo(() => computeTeamCurrentEquipValue(players), [players]);
   const activeTier = classifyTeamBuyTier(equipValue);
   const activeBgColor =
@@ -258,6 +255,12 @@ const BuyConditionBar: React.FC<BuyConditionBarProps> = ({
       : hudTheme.tBottomColor === DEFAULT_HUD_THEME_CONFIG.tBottomColor
       ? '#9C7123'
       : hudTheme.tBottomColor;
+
+  const getBuyConditionLabel = (tier: TeamBuyTier): string => {
+    if (tier === 'FULL') return hud.buyCondition.fullBuy;
+    if (tier === 'SEMI') return hud.buyCondition.semiBuy;
+    return hud.buyCondition.eco;
+  };
 
   return (
     <div
@@ -276,12 +279,12 @@ const BuyConditionBar: React.FC<BuyConditionBarProps> = ({
       }}
       className="pointer-events-none relative flex items-center justify-between overflow-hidden rounded-none border-0 px-[14px] shadow-none select-none"
     >
-      {BUY_CONDITION_ITEMS.map((item) => {
-        const isActive = item.tier === activeTier;
+      {BUY_CONDITION_TIERS.map((tier) => {
+        const isActive = tier === activeTier;
         return (
           <div
-            key={item.tier}
-            data-testid={`hud-buy-condition-${side.toLowerCase()}-${item.tier.toLowerCase()}`}
+            key={tier}
+            data-testid={`hud-buy-condition-${side.toLowerCase()}-${tier.toLowerCase()}`}
             data-active={String(isActive)}
             style={{
               width: '69px',
@@ -290,19 +293,22 @@ const BuyConditionBar: React.FC<BuyConditionBarProps> = ({
               color: isActive ? '#FFFFFF' : '#000000',
               transition: 'background-color 220ms ease-out, color 220ms ease-out',
             }}
-            className="flex shrink-0 items-center justify-center rounded-none"
+            className="flex shrink-0 items-center justify-center rounded-none px-[2px]"
           >
-            <span
+            <SquareWarpText
+              text={getBuyConditionLabel(tier)}
+              align="center"
+              availableWidthPx={65}
+              sidePaddingPx={0}
+              containerClassName="h-full w-full"
               style={{
                 lineHeight: 1,
                 fontSize: 'calc(14px / var(--legend-cap-ratio, 0.7))',
                 textBoxTrim: 'trim-both',
                 textBoxEdge: 'cap alphabetic',
               }}
-              className="font-legend font-bold uppercase tracking-[0.02em] whitespace-nowrap"
-            >
-              {item.label}
-            </span>
+              className="font-legend font-bold uppercase tracking-[0.02em]"
+            />
           </div>
         );
       })}

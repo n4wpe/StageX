@@ -180,7 +180,8 @@ function loadSmartObserverConfig(): SmartObserverConfig {
 
 function isCasterRoute(): boolean {
   if (typeof window === 'undefined') return false;
-  return window.location.pathname.startsWith('/caster');
+  const path = window.location.pathname;
+  return path === '/caster' || path.startsWith('/caster/');
 }
 
 function isCopilotRoute(): boolean {
@@ -206,7 +207,7 @@ function getTabLeaderPriority(): number {
   const path = window.location.pathname;
   // /director takes top priority so background /caster or /hud tabs can never starve Auto-Switch
   if (path.startsWith('/director')) return 3;
-  if (path === '/hud' || path.startsWith('/caster')) return 1;
+  if (path === '/hud' || path === '/caster' || path.startsWith('/caster/')) return 1;
   return 2;
 }
 

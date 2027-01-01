@@ -2261,12 +2261,17 @@ export const TopScoreboard: React.FC<TopScoreboardProps> = ({
     !isActivelyDefusing &&
     !isMatchEndActive;
 
+  const hasManualSubPanelOpen =
+    Boolean(overlayFlags.showRoundHistory) ||
+    Boolean(overlayFlags.testFreezetimePanel && overlayFlags.testFreezetimePanel !== 'AUTO');
+
   const shouldShowOvertimeBar =
     overtimeInfo.isOvertime &&
     !isFreezetime &&
     !isBombPlantedLive &&
     !isActivelyDefusing &&
-    !isTimeoutTimerBarVisible;
+    !isTimeoutTimerBarVisible &&
+    !hasManualSubPanelOpen;
   const [otBarVisible, setOtBarVisible] = useState<boolean>(shouldShowOvertimeBar);
   const prevIsFreezetimeForOtRef = useRef<boolean>(isFreezetime);
 

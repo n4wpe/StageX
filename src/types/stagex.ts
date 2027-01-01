@@ -20,6 +20,9 @@ export type BroadcastScene =
   | 'CHAMPIONS'
   | 'TOURNAMENT_MVP'
   | 'THANKS_FOR_WATCHING'
+  | 'CASTER_CAM'
+  | 'TEAM_CAM'
+  | 'PLAYER_CAM'
   | 'DYNAMIC_SCENE';
 
 export type ForfeitWinnerSlot = 'teamA' | 'teamB' | null;
@@ -846,7 +849,68 @@ export interface SceneSettings {
   announcement?: AnnouncementConfig;
   champions?: ChampionsSceneConfig;
   tournamentMvp?: TournamentMvpSceneConfig;
+  casterCam?: CasterCamConfig;
+  teamCam?: TeamCamConfig;
+  playerCam?: PlayerCamConfig;
   dynamicScene?: DynamicSceneComposition;
+}
+
+export type CasterCamLayout = 'SOLO' | 'DUO' | 'TRIO';
+
+export interface CasterSlot {
+  id: string;
+  name: string;
+  role: string;
+  handle: string;
+  countryCode: string;
+  vdoNinjaUrl: string;
+  audioEnabled: boolean;
+  volume: number;
+  enabled: boolean;
+}
+
+export interface CasterCamConfig {
+  roomName: string;
+  layout: CasterCamLayout;
+  deskTitle: string;
+  deskSubtitle: string;
+  showMatchBar: boolean;
+  showLowerThirds: boolean;
+  keepAudioAliveOffScene: boolean;
+  casters: CasterSlot[];
+  updatedAtMs?: number;
+}
+
+export type TeamCamTargetMode = 'TEAM_A' | 'TEAM_B' | 'AUTO_WINNER' | 'CUSTOM';
+export type TeamCamLayoutMode = 'PYRAMID_3_2' | 'ROW_5';
+
+export interface TeamCamConfig {
+  targetMode: TeamCamTargetMode;
+  customTeamId: string;
+  layout: TeamCamLayoutMode;
+  titleOverride: string;
+  subtitleOverride: string;
+  showNames: boolean;
+  showStats: boolean;
+  showTeamHeader: boolean;
+  showMatchBar: boolean;
+  transparentBackground: boolean;
+  updatedAtMs?: number;
+}
+
+export type PlayerCamTargetMode = 'SELECTED' | 'FOLLOW_OBSERVED';
+
+export interface PlayerCamConfig {
+  targetMode: PlayerCamTargetMode;
+  steamId64: string;
+  titleOverride: string;
+  subtitleOverride: string;
+  showStats: boolean;
+  showMatchBar: boolean;
+  enableAudio: boolean;
+  volume: number;
+  transparentBackground: boolean;
+  updatedAtMs?: number;
 }
 
 export interface PlayerRoundTelemetryRecord {

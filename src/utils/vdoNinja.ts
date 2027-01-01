@@ -1,10 +1,12 @@
 import type { PlayerMetadata } from '../types/stagex';
+import { playersShareSteamIdOrAlias } from './playerMatcher';
 
 export const DEFAULT_VDO_NINJA_ORIGIN = 'https://vdo.ninja';
 export const DEFAULT_VDO_NINJA_ROOM = 'StageX';
+export const DEFAULT_VDO_NINJA_CASTER_ROOM = 'StageX_Casters';
 
 /**
- * Clean broadcast embed query string appended to every VDO.Ninja viewer URL:
+ * Clean broadcast embed query string appended to every VDO.Ninja player viewer URL:
  * strips all UI chrome, auto-starts video, mutes/disables audio to prevent echo,
  * enables transparent background, and caps bitrate/FPS for 10-way WebRTC stability.
  */
@@ -19,6 +21,23 @@ export const VDO_NINJA_BROADCAST_FLAGS = [
 export const VDO_NINJA_BROADCAST_KV: ReadonlyArray<readonly [string, string]> = [
   ['bitrate', '800'],
   ['fps', '30'],
+];
+
+/**
+ * Caster desk VDO.Ninja viewer flags: stereo broadcast audio ON, clean chrome-free output,
+ * higher video bitrate (2500kbps) + 128kbps voice audio for commentary clarity.
+ */
+export const VDO_NINJA_CASTER_VIEW_FLAGS = [
+  'cleanoutput',
+  'autostart',
+  'transparent',
+  'stereo',
+] as const;
+
+export const VDO_NINJA_CASTER_VIEW_KV: ReadonlyArray<readonly [string, string]> = [
+  ['bitrate', '2500'],
+  ['fps', '30'],
+  ['audiobitrate', '128'],
 ];
 
 export interface ParsedVdoNinjaLink {
@@ -53,9 +72,12 @@ const MANAGED_VIEW_PARAM_KEYS = new Set([
   'autostart',
   'muted',
   'noaudio',
+  'novideo',
   'transparent',
   'bitrate',
+  'audiobitrate',
   'fps',
+  'volume',
 ]);
 
 export function sanitizeVdoNinjaToken(raw: string, fallback = 'player'): string {
@@ -208,6 +230,157 @@ export function buildVdoNinjaPushUrl(
   return `${base}?${parts.join('&')}`;
 }
 
+export interface VdoNinjaCasterEmbedOptions {
+  defaultRoom?: string;
+  /** Default true — casters broadcast with VDO.Ninja audio ON */
+  audioEnabled?: boolean;
+  /** Output volume 0-100 (default 100) */
+  volume?: number;
+  /** Forces muted preview inside Admin control panels to prevent operator feedback loops */
+  mutedPreview?: boolean;
+  /** Receive audio only (used to keep caster commentary alive off-scene in OBS) */
+  audioOnly?: boolean;
+}
+
+/**
+ * Normalizes a Caster VDO.Ninja Stream ID or URL into a clean broadcast embed URL
+ * with AUDIO ON by default (`stereo`, `audiobitrate=128`, `bitrate=2500`, `fps=30`).
+ * Strictly validates HTTPS origin and stream IDs via `parseVdoNinjaInput`.
+ */
+export function normalizeVdoNinjaCasterEmbedUrl(
+  raw: string | undefined | null,
+  options?: VdoNinjaCasterEmbedOptions,
+): string {
+  const parsed = parseVdoNinjaInput(raw);
+  if (!parsed) return '';
+
+  const parts: string[] = [`view=${encodeURIComponent(parsed.streamId)}`];
+  const resolvedRoom =
+    parsed.room || (options?.defaultRoom ? sanitizeVdoNinjaRoomName(options.defaultRoom) : '');
+  if (resolvedRoom) {
+    parts.push(`room=${encodeURIComponent(resolvedRoom)}`);
+  }
+
+  for (const [k, v] of parsed.extraParams) {
+    parts.push(v === null ? encodeURIComponent(k) : `${encodeURIComponent(k)}=${encodeURIComponent(v)}`);
+  }
+
+  const audioEnabled = options?.audioEnabled !== false;
+  const mutedPreview = Boolean(options?.mutedPreview);
+  const audioOnly = Boolean(options?.audioOnly);
+  const clampedVol =
+    typeof options?.volume === 'number' && Number.isFinite(options.volume)
+      ? Math.max(0, Math.min(100, Math.round(options.volume)))
+      : 100;
+
+  if (audioOnly) {
+    parts.push('cleanoutput', 'autostart', 'novideo');
+    if (!audioEnabled || mutedPreview || clampedVol === 0) {
+      parts.push('muted', 'noaudio');
+    } else {
+      parts.push('stereo', 'audiobitrate=128');
+      if (clampedVol < 100) {
+        parts.push(`volume=${clampedVol}`);
+      }
+    }
+  } else {
+    for (const flag of VDO_NINJA_CASTER_VIEW_FLAGS) {
+      if (flag === 'stereo' && (!audioEnabled || mutedPreview)) continue;
+      parts.push(flag);
+    }
+    if (!audioEnabled || mutedPreview || clampedVol === 0) {
+      parts.push('muted', 'noaudio');
+    } else if (clampedVol < 100) {
+      parts.push(`volume=${clampedVol}`);
+    }
+    for (const [k, v] of VDO_NINJA_CASTER_VIEW_KV) {
+      if (k === 'audiobitrate' && (!audioEnabled || mutedPreview || clampedVol === 0)) continue;
+      parts.push(`${k}=${v}`);
+    }
+  }
+
+  const base = parsed.origin.endsWith('/') ? parsed.origin : `${parsed.origin}/`;
+  return `${base}?${parts.join('&')}`;
+}
+
+/**
+ * Derives a caster's browser push link (`?push=<streamId>&room=<room>...&webcam&autostart&stereo&audiobitrate=128`)
+ * with microphone + camera BOTH enabled so casters can join directly with voice audio on.
+ */
+export function buildVdoNinjaCasterPushUrl(
+  raw: string | undefined | null,
+  options?: { defaultRoom?: string; label?: string },
+): string {
+  const parsed = parseVdoNinjaInput(raw);
+  if (!parsed) return '';
+
+  const parts: string[] = [`push=${encodeURIComponent(parsed.streamId)}`];
+  const resolvedRoom =
+    parsed.room || (options?.defaultRoom ? sanitizeVdoNinjaRoomName(options.defaultRoom) : '');
+  if (resolvedRoom) {
+    parts.push(`room=${encodeURIComponent(resolvedRoom)}`);
+  }
+  if (options?.label && options.label.trim()) {
+    parts.push(`label=${encodeURIComponent(options.label.trim())}`);
+  }
+  parts.push('webcam', 'autostart', 'stereo', 'audiobitrate=128');
+
+  const base = parsed.origin.endsWith('/') ? parsed.origin : `${parsed.origin}/`;
+  return `${base}?${parts.join('&')}`;
+}
+
+export interface VdoNinjaCasterRoomAssignment {
+  casterId: string;
+  name: string;
+  streamId: string;
+  room: string;
+  viewUrl: string;
+  pushUrl: string;
+}
+
+/**
+ * Generates unique audio-enabled VDO.Ninja view & push links for all configured casters.
+ */
+export function generateVdoNinjaCasterRoomAssignments(
+  casters: ReadonlyArray<{ id: string; name: string; audioEnabled?: boolean; volume?: number }>,
+  options?: { roomName?: string },
+): VdoNinjaCasterRoomAssignment[] {
+  const room = sanitizeVdoNinjaRoomName(options?.roomName || DEFAULT_VDO_NINJA_CASTER_ROOM);
+  const usedStreamIds = new Set<string>();
+
+  return casters.map((caster, idx) => {
+    const baseSlug = sanitizeVdoNinjaToken(caster.name || `caster_${idx + 1}`, `caster_${idx + 1}`)
+      .toLowerCase()
+      .slice(0, 26);
+    let streamId = `${baseSlug}_caster`;
+    let suffix = 2;
+    while (usedStreamIds.has(streamId.toLowerCase())) {
+      streamId = `${baseSlug}_${suffix}_caster`;
+      suffix += 1;
+    }
+    usedStreamIds.add(streamId.toLowerCase());
+
+    const viewUrl = normalizeVdoNinjaCasterEmbedUrl(streamId, {
+      defaultRoom: room,
+      audioEnabled: caster.audioEnabled !== false,
+      volume: caster.volume ?? 100,
+    });
+    const pushUrl = buildVdoNinjaCasterPushUrl(viewUrl, {
+      defaultRoom: room,
+      label: caster.name || `Caster ${idx + 1}`,
+    });
+
+    return {
+      casterId: caster.id,
+      name: caster.name,
+      streamId,
+      room,
+      viewUrl,
+      pushUrl,
+    };
+  });
+}
+
 /**
  * Generates unique normalized VDO.Ninja view & push links for up to 10 match players
  * (prioritizing players on active Team A & Team B, then filling from remaining roster).
@@ -280,6 +453,154 @@ export function generateVdoNinjaRoomAssignments(
       room,
       viewUrl,
       pushUrl,
+    };
+  });
+}
+
+export interface PlayerVdoNinjaLinks {
+  streamId: string;
+  room: string;
+  viewUrl: string;
+  pushUrl: string;
+}
+
+function collectUsedPlayerStreamIds(
+  existingPlayers: ReadonlyArray<Pick<PlayerMetadata, 'steamId64' | 'vdoNinjaUrl'>>,
+  excludeSteamId64?: string,
+  extraUsed?: ReadonlySet<string>,
+): Set<string> {
+  const used = new Set<string>();
+  const excluded = (excludeSteamId64 ?? '').trim();
+  for (const existing of existingPlayers) {
+    if (excluded && existing.steamId64.trim() === excluded) continue;
+    const parsed = parseVdoNinjaInput(existing.vdoNinjaUrl);
+    if (parsed?.streamId) {
+      used.add(parsed.streamId.toLowerCase());
+    }
+  }
+  if (extraUsed) {
+    for (const id of extraUsed) {
+      used.add(id.toLowerCase());
+    }
+  }
+  return used;
+}
+
+/**
+ * Generates a unique, clean VDO.Ninja view URL and corresponding player push URL
+ * for a single player profile, avoiding stream ID collisions across existing players
+ * and never exposing SteamID64 in the generated URLs.
+ */
+export function generatePlayerVdoNinjaLinks(
+  player: Pick<PlayerMetadata, 'alias' | 'steamId64'>,
+  existingPlayers: ReadonlyArray<Pick<PlayerMetadata, 'steamId64' | 'vdoNinjaUrl'>> = [],
+  options?: { roomName?: string; usedStreamIds?: ReadonlySet<string> },
+): PlayerVdoNinjaLinks {
+  const room = sanitizeVdoNinjaRoomName(options?.roomName);
+  const usedStreamIds = collectUsedPlayerStreamIds(
+    existingPlayers,
+    player.steamId64,
+    options?.usedStreamIds,
+  );
+
+  const baseSlug = sanitizeVdoNinjaToken(player.alias || 'player', 'player')
+    .toLowerCase()
+    .slice(0, 28);
+  let streamId = `${baseSlug}_cam`;
+  let suffix = 2;
+  while (usedStreamIds.has(streamId.toLowerCase())) {
+    streamId = `${baseSlug}_${suffix}_cam`;
+    suffix += 1;
+  }
+
+  const viewUrl = normalizeVdoNinjaEmbedUrl(streamId, room);
+  const pushUrl = buildVdoNinjaPushUrl(viewUrl, {
+    defaultRoom: room,
+    label: player.alias?.trim() || undefined,
+  });
+
+  return {
+    streamId,
+    room,
+    viewUrl,
+    pushUrl,
+  };
+}
+
+/**
+ * Automatically populates a unique VDO.Ninja view URL (and derivable push URL)
+ * when adding a brand-new player profile that does not already specify a cam URL.
+ * Preserves intentional edits/clearing on existing player profiles.
+ */
+export function ensureNewPlayerVdoNinjaUrl(
+  incoming: PlayerMetadata,
+  existingPlayers: ReadonlyArray<PlayerMetadata>,
+  options?: { previousSteamId64?: string; roomName?: string },
+): { player: PlayerMetadata; generatedLinks: PlayerVdoNinjaLinks | null } {
+  const isEditingExisting = Boolean(options?.previousSteamId64?.trim());
+  const matchesExisting =
+    isEditingExisting ||
+    existingPlayers.some(
+      (existing) =>
+        existing.steamId64.trim() === incoming.steamId64.trim() ||
+        playersShareSteamIdOrAlias(existing, incoming),
+    );
+
+  if (matchesExisting || incoming.vdoNinjaUrl?.trim()) {
+    return { player: incoming, generatedLinks: null };
+  }
+
+  const generatedLinks = generatePlayerVdoNinjaLinks(incoming, existingPlayers, {
+    roomName: options?.roomName,
+  });
+  return {
+    player: {
+      ...incoming,
+      vdoNinjaUrl: generatedLinks.viewUrl,
+    },
+    generatedLinks,
+  };
+}
+
+/**
+ * Automatically populates unique VDO.Ninja view URLs (and derivable push URLs)
+ * for all brand-new players in a batch addition (e.g. Live GSI Scanner, Demo Importer, CSV import),
+ * deduplicating stream IDs both against existing roster entries and within the batch itself.
+ */
+export function ensureNewPlayersBatchVdoNinjaUrls(
+  incomingPlayers: ReadonlyArray<PlayerMetadata>,
+  existingPlayers: ReadonlyArray<PlayerMetadata>,
+  options?: { roomName?: string },
+): PlayerMetadata[] {
+  const usedStreamIds = collectUsedPlayerStreamIds(existingPlayers);
+
+  return incomingPlayers.map((incoming) => {
+    const matchesExisting = existingPlayers.some(
+      (existing) =>
+        existing.steamId64.trim() === incoming.steamId64.trim() ||
+        playersShareSteamIdOrAlias(existing, incoming),
+    );
+
+    if (incoming.vdoNinjaUrl?.trim()) {
+      const parsed = parseVdoNinjaInput(incoming.vdoNinjaUrl);
+      if (parsed?.streamId) {
+        usedStreamIds.add(parsed.streamId.toLowerCase());
+      }
+      return incoming;
+    }
+
+    if (matchesExisting) {
+      return incoming;
+    }
+
+    const generated = generatePlayerVdoNinjaLinks(incoming, existingPlayers, {
+      roomName: options?.roomName,
+      usedStreamIds,
+    });
+    usedStreamIds.add(generated.streamId.toLowerCase());
+    return {
+      ...incoming,
+      vdoNinjaUrl: generated.viewUrl,
     };
   });
 }

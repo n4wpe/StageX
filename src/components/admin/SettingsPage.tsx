@@ -34,8 +34,7 @@ import type { OverlayFlags } from '../../types/stagex';
 import type { SupportedLanguageCode } from '../../utils/clientPreferences';
 import { buildObsHudUrl } from '../../utils/gsiConfig';
 import {
-  getSavedRemoveBgApiKey,
-  saveRemoveBgApiKey,
+  savePoofApiKeyOnServer,
   setAutoRemoveBgPreference,
 } from '../../utils/removeBg';
 import { computeGsiConnectionStatus, formatGsiStatusLabel } from '../../utils/stagexLogic';
@@ -303,9 +302,8 @@ export function SettingsPage({
   const [copiedMirvCmds, setCopiedMirvCmds] = useState(false);
   const [isSendingMirvCmds, setIsSendingMirvCmds] = useState(false);
 
-  // GSI / remove.bg draft state
-  const [savedRemoveBgKey, setSavedRemoveBgKey] = useState<string>(() => getSavedRemoveBgApiKey());
-  const [removeBgKeyDraft, setRemoveBgKeyDraft] = useState<string>(() => getSavedRemoveBgApiKey());
+  // GSI / Poof API key draft state (sent strictly server-side on save)
+  const [poofKeyDraft, setPoofKeyDraft] = useState<string>('');
 
   // Global Save Settings & Unsaved Changes Modal state
   const [isSavingAll, setIsSavingAll] = useState(false);
@@ -591,8 +589,8 @@ export function SettingsPage({
       }
     }
 
-    const removeBgKeyChanged = removeBgKeyDraft.trim() !== savedRemoveBgKey.trim();
-    if (removeBgKeyChanged) count += 1;
+    const poofKeyChanged = poofKeyDraft.trim().length > 0;
+    if (poofKeyChanged) count += 1;
 
     return {
       isDirty: count > 0,
@@ -607,7 +605,7 @@ export function SettingsPage({
       commandTokenChanged,
       bridgeServerChanged,
       killfeedChanged,
-      removeBgKeyChanged,
+      poofKeyChanged,
     };
   }, [
     uiLanguageDraft,
@@ -657,8 +655,7 @@ export function SettingsPage({
     cfgEntryDurationMs,
     maxEntriesInput,
     cfgMaxEntries,
-    removeBgKeyDraft,
-    savedRemoveBgKey,
+    poofKeyDraft,
   ]);
 
   const isDirtyRef = useRef(dirtySummary.isDirty);
@@ -692,7 +689,7 @@ export function SettingsPage({
       setEntryDurationInput(cfgEntryDurationMs ?? 6000);
       setMaxEntriesInput(cfgMaxEntries ?? 5);
     }
-    setRemoveBgKeyDraft(savedRemoveBgKey);
+    setPoofKeyDraft('');
     setGlobalSaveFeedback(null);
   }, [
     uiLanguage,
@@ -719,7 +716,6 @@ export function SettingsPage({
     cfgConsoleLogPath,
     cfgEntryDurationMs,
     cfgMaxEntries,
-    savedRemoveBgKey,
   ]);
 
   const handleSaveAllSettings = useCallback(async (): Promise<boolean> => {
@@ -796,20 +792,14 @@ export function SettingsPage({
         }
       }
 
-      if (dirtySummary.removeBgKeyChanged) {
-        const trimmedKey = removeBgKeyDraft.trim();
-        saveRemoveBgApiKey(trimmedKey);
-        try {
-          await fetch('/api/remove-bg/config', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ apiKey: trimmedKey }),
-          });
-        } catch {
-          // Local key is still persisted even if backend is temporarily unreachable
+      if (dirtySummary.poofKeyChanged) {
+        const trimmedKey = poofKeyDraft.trim();
+        const res = await savePoofApiKeyOnServer(trimmedKey);
+        if (!res.ok) {
+          errors.push(res.error || 'Poof API key save failed');
+        } else {
+          setPoofKeyDraft('');
         }
-        setSavedRemoveBgKey(trimmedKey);
-        setRemoveBgKeyDraft(trimmedKey);
       }
 
       if (errors.length > 0) {
@@ -854,7 +844,7 @@ export function SettingsPage({
     consoleLogEnabledDraft,
     netconAutoListenDraft,
     consoleLogPathInput,
-    removeBgKeyDraft,
+    poofKeyDraft,
     setUiLanguage,
     setHudLanguage,
     setSocketUrl,
@@ -2958,11 +2948,10 @@ export function SettingsPage({
           <div data-testid="settings-section-gsi">
             <GsiSetupTab
               onOpenWelcomeWizard={onOpenWelcomeWizard}
-              removeBgKeyDraft={removeBgKeyDraft}
-              onChangeRemoveBgKey={setRemoveBgKeyDraft}
-              onRemoveBgKeySaved={(saved) => {
-                setSavedRemoveBgKey(saved);
-                setRemoveBgKeyDraft(saved);
+              poofKeyDraft={poofKeyDraft}
+              onChangePoofKey={setPoofKeyDraft}
+              onPoofKeySaved={() => {
+                setPoofKeyDraft('');
               }}
               autoRemoveBgDraft={sharedPrefsDraft.autoRemoveBgOnUpload}
               onChangeAutoRemoveBg={(next) =>

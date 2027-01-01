@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useStageX } from '../../context/StageXContext';
+import { useHudTranslation } from '../../context/LanguageContext';
 import type { RoundWinCondition } from '../../types/stagex';
 import {
   FREEZETIME_SUBPANEL_EXIT_MS,
@@ -183,9 +184,14 @@ const RoundHistoryColumn: React.FC<RoundHistoryColumnProps> = React.memo(
 interface TimeoutPipsClusterProps {
   testIdPrefix: string;
   pipsModel: RoundHistoryTimeoutPipsModel;
+  label: string;
 }
 
-const TimeoutPipsCluster: React.FC<TimeoutPipsClusterProps> = ({ testIdPrefix, pipsModel }) => {
+const TimeoutPipsCluster: React.FC<TimeoutPipsClusterProps> = ({
+  testIdPrefix,
+  pipsModel,
+  label,
+}) => {
   const isCompactPips = pipsModel.maxTimeouts >= 5;
   const pipWidthPx = isCompactPips ? 18 : 23;
   const pipGapPx = isCompactPips ? 6 : 10;
@@ -197,15 +203,20 @@ const TimeoutPipsCluster: React.FC<TimeoutPipsClusterProps> = ({ testIdPrefix, p
       data-max={String(pipsModel.maxTimeouts)}
       className="flex w-[128px] shrink-0 flex-col items-center"
     >
-      <span
-        style={{
-          ...ZERO_METRIC_TRIM_STYLE,
-          fontSize: 'calc(14px / var(--legend-cap-ratio, 0.7))',
-        }}
-        className="font-legend font-bold uppercase tracking-[0.02em] text-[#FFFFFF] whitespace-nowrap"
-      >
-        TIMEOUTS REMAINING
-      </span>
+      <div className="flex h-[15px] w-[128px] items-center justify-center">
+        <SquareWarpText
+          text={label}
+          align="center"
+          availableWidthPx={126}
+          sidePaddingPx={0}
+          containerClassName="h-full w-full"
+          style={{
+            ...ZERO_METRIC_TRIM_STYLE,
+            fontSize: 'calc(14px / var(--legend-cap-ratio, 0.7))',
+          }}
+          className="font-legend font-bold uppercase tracking-[0.02em] text-[#FFFFFF]"
+        />
+      </div>
       <div
         style={{ gap: `${pipGapPx}px` }}
         className="mt-[6px] flex h-[9px] items-center justify-center"
@@ -242,6 +253,7 @@ export const RoundHistoryBar: React.FC = () => {
   const { demoCardsEnabled } = useHudDemoPreview();
   const { standardHudHidden } = useTimeoutHudChoreography();
   const freezetimeSchedule = useFreezetimeSubPanelSchedule();
+  const { hud } = useHudTranslation();
 
   const hudTheme = useMemo(() => resolveHudTheme(branding), [branding]);
   const isChinaVersion = overlayFlags.broadcastEdition === 'CHINA';
@@ -473,14 +485,17 @@ export const RoundHistoryBar: React.FC = () => {
           className="relative h-[207px] w-[706px] rounded-none border-0 shadow-none"
         >
           {/* HEADER TITLE: "ROUND HISTORY" (y = 10px relative to panel, 28px cap ESL Legend Bold) */}
-          <div className="absolute top-[10px] right-0 left-0 flex items-center justify-center">
-            <span
-              data-testid="round-history-title"
+          <div className="absolute top-[10px] right-0 left-0 flex h-[30px] items-center justify-center">
+            <SquareWarpText
+              text={hud.roundHistory.title}
+              align="center"
+              availableWidthPx={660}
+              sidePaddingPx={0}
+              testId="round-history-title"
+              containerClassName="h-full w-[660px]"
               style={ZERO_METRIC_TRIM_STYLE}
               className="font-legend legend-cap-28 font-bold uppercase tracking-[0.02em] text-[#FFFFFF]"
-            >
-              ROUND HISTORY
-            </span>
+            />
           </div>
 
           {/* ROUND TIMELINE GRID (y = 48px relative to panel, 75px exact height, centered inside 706px) */}
@@ -522,9 +537,9 @@ export const RoundHistoryBar: React.FC = () => {
                   fontSize: '8.5px',
                   lineHeight: 1,
                 }}
-                className="font-calps font-semibold uppercase tracking-[0.08em] text-[#D5D3D3] whitespace-nowrap"
+                className="font-calps font-semibold uppercase tracking-[0.06em] text-[#D5D3D3] whitespace-nowrap"
               >
-                SIDE SWAP
+                {hud.roundHistory.sideSwap}
               </span>
             </div>
 
@@ -569,6 +584,7 @@ export const RoundHistoryBar: React.FC = () => {
               <TimeoutPipsCluster
                 testIdPrefix="round-history-left"
                 pipsModel={model.leftTimeoutPips}
+                label={hud.roundHistory.timeoutsRemaining}
               />
             </div>
 
@@ -577,6 +593,7 @@ export const RoundHistoryBar: React.FC = () => {
               <TimeoutPipsCluster
                 testIdPrefix="round-history-right"
                 pipsModel={model.rightTimeoutPips}
+                label={hud.roundHistory.timeoutsRemaining}
               />
             </div>
 

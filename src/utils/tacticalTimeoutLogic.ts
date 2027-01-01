@@ -358,6 +358,225 @@ export function parseRoundHistory(roundWins?: Record<string, string>): RoundHist
   return entries.sort((a, b) => a.round - b.round);
 }
 
+export interface MergeGsiRoundWinsParams {
+  previousRoundWins?: Record<string, string>;
+  incomingRoundWins?: Record<string, string> | null;
+  ctScore: number;
+  tScore: number;
+  prevCtScore?: number;
+  prevTScore?: number;
+  roundPhase?: string;
+  winTeam?: TeamSide | null;
+  bombState?: string | null;
+  hasAliveTerrorist?: boolean;
+  halftimeFormat?: HalftimeFormat;
+  isMapChanged?: boolean;
+  isFreshMatchReset?: boolean;
+  isBackwardSeek?: boolean;
+  isForwardSeek?: boolean;
+}
+
+/**
+ * Merges incoming CS2 / CS:GO GSI `map.round_wins` into the accumulated round history map.
+ * Handles all real-world CS2 Overtime quirks:
+ * 1. Absolute OT keys (`"25"`, `"26"`, ...) — merged directly.
+ * 2. Per-OT relative resets (`"1".."6"` while `totalScore > regMax`) — remapped onto the active OT period (`25..30`, `31..36`, ...).
+ * 3. Continuous OT-from-1 resets (`"1".."N"` across multiple OTs) — remapped onto `regMax + k`.
+ * 4. Regulation-frozen payloads (`"1".."24"` resent during OT) — preserves recorded OT rounds and synthesizes missing OT completions unconditionally on `round.phase === 'over'` or single-round score increments.
+ */
+export function mergeGsiRoundWins(params: MergeGsiRoundWinsParams): Record<string, string> {
+  const halfLength = params.halftimeFormat === 'CSGO_MR15' ? 15 : 12;
+  const regMax = halfLength * 2;
+  const ctScore = Math.max(0, Math.round(Number.isFinite(params.ctScore) ? params.ctScore : 0));
+  const tScore = Math.max(0, Math.round(Number.isFinite(params.tScore) ? params.tScore : 0));
+  const totalScore = ctScore + tScore;
+  const prevCtScore =
+    typeof params.prevCtScore === 'number' && Number.isFinite(params.prevCtScore)
+      ? Math.max(0, Math.round(params.prevCtScore))
+      : undefined;
+  const prevTScore =
+    typeof params.prevTScore === 'number' && Number.isFinite(params.prevTScore)
+      ? Math.max(0, Math.round(params.prevTScore))
+      : undefined;
+  const prevTotalScore =
+    prevCtScore !== undefined && prevTScore !== undefined ? prevCtScore + prevTScore : undefined;
+
+  const roundPhase = (params.roundPhase ?? '').trim().toLowerCase();
+  const maxAllowedOnSeek = roundPhase === 'over' ? totalScore + 1 : totalScore;
+
+  const incomingParsed: Array<[number, string]> = [];
+  if (params.incomingRoundWins && typeof params.incomingRoundWins === 'object') {
+    for (const [k, v] of Object.entries(params.incomingRoundWins)) {
+      const rNum = Number.parseInt(k, 10);
+      if (!Number.isFinite(rNum) || rNum < 1) continue;
+      if (params.isBackwardSeek && rNum > maxAllowedOnSeek) continue;
+      if (typeof v !== 'string' || v.trim() === '') continue;
+      incomingParsed.push([rNum, v.trim()]);
+    }
+  }
+
+  const hasIncoming = incomingParsed.length > 0;
+
+  let next: Record<string, string> =
+    params.isMapChanged ||
+    params.isFreshMatchReset ||
+    (totalScore === 0 && !hasIncoming) ||
+    (params.isForwardSeek && !hasIncoming)
+      ? {}
+      : { ...(params.previousRoundWins ?? {}) };
+
+  if (params.isBackwardSeek) {
+    const pruned: Record<string, string> = {};
+    for (const [k, v] of Object.entries(next)) {
+      const rNum = Number.parseInt(k, 10);
+      if (Number.isFinite(rNum) && rNum >= 1 && rNum <= maxAllowedOnSeek) {
+        pruned[String(rNum)] = v;
+      }
+    }
+    next = pruned;
+  }
+
+  const isOvertimeScores = totalScore > regMax;
+
+  if (hasIncoming) {
+    let minKey = Number.POSITIVE_INFINITY;
+    let maxKey = 0;
+    for (const [rNum] of incomingParsed) {
+      if (rNum < minKey) minKey = rNum;
+      if (rNum > maxKey) maxKey = rNum;
+    }
+
+    if (!isOvertimeScores) {
+      const replaced: Record<string, string> = {};
+      for (const [rNum, val] of incomingParsed) {
+        replaced[String(rNum)] = val;
+      }
+      next = replaced;
+    } else {
+      const otCompleted = totalScore - regMax;
+      const currentOtPeriodIndex = Math.floor((otCompleted - 1) / 6);
+      const currentOtPeriodStart = regMax + currentOtPeriodIndex * 6 + 1;
+      const otCompletedInPeriod = otCompleted - currentOtPeriodIndex * 6;
+
+      if (maxKey > regMax) {
+        // Authoritative absolute overtime keys (e.g., "25", "26", ...)
+        if (minKey === 1) {
+          const rebuilt: Record<string, string> = {};
+          for (const [rNum, val] of incomingParsed) {
+            rebuilt[String(rNum)] = val;
+          }
+          // Preserve any already-synthesized latest OT round if GSI lags by 1 tick
+          for (const [k, val] of Object.entries(next)) {
+            const rNum = Number.parseInt(k, 10);
+            if (
+              Number.isFinite(rNum) &&
+              rNum > maxKey &&
+              rNum <= maxAllowedOnSeek &&
+              !rebuilt[String(rNum)]
+            ) {
+              rebuilt[String(rNum)] = val;
+            }
+          }
+          next = rebuilt;
+        } else {
+          for (const [rNum, val] of incomingParsed) {
+            next[String(rNum)] = val;
+          }
+        }
+      } else if (
+        maxKey <= 6 &&
+        incomingParsed.length <= 6 &&
+        maxKey <= otCompletedInPeriod
+      ) {
+        // CS2 per-OT reset: keys "1".."6" represent rounds within the active 6-round OT period
+        for (const [rNum, val] of incomingParsed) {
+          const mappedRound = currentOtPeriodStart + (rNum - 1);
+          next[String(mappedRound)] = val;
+        }
+      } else if (
+        currentOtPeriodIndex >= 1 &&
+        maxKey > 6 &&
+        maxKey <= otCompleted &&
+        maxKey < regMax
+      ) {
+        // Server reset round_wins once when OT1 began ("1".."N" across multiple OTs)
+        for (const [rNum, val] of incomingParsed) {
+          const mappedRound = regMax + rNum;
+          next[String(mappedRound)] = val;
+        }
+      } else if (maxKey > 6) {
+        // Regulation-frozen payload (e.g. "1".."24" resent during OT): update regulation keys without wiping OT keys
+        for (const [rNum, val] of incomingParsed) {
+          next[String(rNum)] = val;
+        }
+      }
+      // Note: If maxKey <= 6 && maxKey > otCompletedInPeriod (e.g. stale OT1 "1".."6" lingering on OT2 R1),
+      // skip overwriting so neither regulation "1".."6" nor OT2 "31".."36" is corrupted.
+    }
+  }
+
+  // Unconditionally synthesize the just-finished round if round_wins did not include it (critical in CS2 OT)
+  if (roundPhase === 'over' && (params.winTeam === 'CT' || params.winTeam === 'T')) {
+    const completedRound = totalScore;
+    if (completedRound >= 1 && !next[String(completedRound)]) {
+      const inferredReason =
+        params.winTeam === 'CT' &&
+        (params.bombState ?? '').trim().toLowerCase() !== 'defused' &&
+        params.hasAliveTerrorist === true
+          ? 'time'
+          : undefined;
+      next[String(completedRound)] = formatRoundWinOutcomeString(
+        params.winTeam,
+        inferredReason,
+        params.bombState ?? null,
+      );
+    }
+  }
+
+  // Score-delta fallback if a round-over tick was missed/dropped between packets
+  if (
+    !params.isMapChanged &&
+    !params.isFreshMatchReset &&
+    !params.isBackwardSeek &&
+    !params.isForwardSeek &&
+    prevCtScore !== undefined &&
+    prevTScore !== undefined &&
+    prevTotalScore !== undefined &&
+    totalScore === prevTotalScore + 1 &&
+    !next[String(totalScore)]
+  ) {
+    const isSwapBoundary =
+      totalScore === halfLength ||
+      (totalScore > regMax && (totalScore - regMax) % 3 === 0);
+    const didSidesSwapAlready = isSwapBoundary && roundPhase !== 'over';
+
+    let inferredWinnerSide: TeamSide | null = null;
+    if (didSidesSwapAlready) {
+      if (tScore === prevCtScore + 1 && ctScore === prevTScore) {
+        inferredWinnerSide = 'CT';
+      } else if (ctScore === prevTScore + 1 && tScore === prevCtScore) {
+        inferredWinnerSide = 'T';
+      }
+    } else {
+      if (ctScore === prevCtScore + 1 && tScore === prevTScore) {
+        inferredWinnerSide = 'CT';
+      } else if (tScore === prevTScore + 1 && ctScore === prevCtScore) {
+        inferredWinnerSide = 'T';
+      }
+    }
+
+    if (inferredWinnerSide) {
+      next[String(totalScore)] = formatRoundWinOutcomeString(
+        inferredWinnerSide,
+        undefined,
+        params.bombState ?? null,
+      );
+    }
+  }
+
+  return next;
+}
+
 /**
  * Resolves which side (CT or T) Team A was playing on during a specific historical round,
  * taking CS2 MR12 (12-round halves, 3-round OT halves) or CS:GO MR15 halftime swaps into account.
