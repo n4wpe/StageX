@@ -30,16 +30,13 @@ import {
   parseLocalDemoPath,
   uploadDemoFileToParser,
 } from '../../services/demoParserClient';
-import { DemoPreAnalyserCard } from './DemoPreAnalyserCard';
-
 type DemoSectionTab =
   | 'overview'
   | 'players'
   | 'rounds'
   | 'combat'
   | 'utility'
-  | 'telemetry'
-  | 'observer';
+  | 'telemetry';
 
 type CombatFilter = 'all' | 'kill' | 'damage' | 'weapon_fire';
 type UtilityFilter = 'all' | 'smoke' | 'flash' | 'he' | 'molotov' | 'blind' | 'bomb';
@@ -491,10 +488,6 @@ export function DemoPage({ embedded = false }: { embedded?: boolean }) {
     { id: 'combat', label: `${ui.live.demoTabs.combat} (${report?.combatEvents.length ?? 0})` },
     { id: 'utility', label: `${ui.live.demoTabs.utility} (${report?.utilityAndBombEvents.length ?? 0})` },
     { id: 'telemetry', label: `${ui.live.demoTabs.telemetry} (${report?.playerTelemetry.length ?? 0})` },
-    {
-      id: 'observer',
-      label: `${ui.live.demoTabs.smartObserver}${directorTimeline ? ` (${directorTimeline.totalCuts})` : ''}`,
-    },
   ];
 
   return (
@@ -704,9 +697,7 @@ export function DemoPage({ embedded = false }: { embedded?: boolean }) {
       </div>
 
       {/* Tab Content */}
-      {activeTab === 'observer' ? (
-        <DemoPreAnalyserCard />
-      ) : isLoadingReport ? (
+      {isLoadingReport ? (
         <div className="bg-white border border-slate-200 rounded-xl p-10 text-center text-xs text-slate-500">
           {tr('Loading saved demo report...', '正在加载已保存的 Demo 报告...')}
         </div>

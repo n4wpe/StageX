@@ -7296,6 +7296,56 @@ test('resolveGsiRoundSyncPolicy avoids full-DB sync blasts on routine round wins
   );
 });
 
+test('detectGsiGameVersion prioritizes CS:GO Legacy markers before top-level bomb fallback when provider.version is omitted', () => {
+  // CS:GO Legacy GSI config with "bomb" "1" emits top-level bomb even on Source 1
+  const csgoWithBomb: RawCs2GsiPayload = {
+    provider: { name: 'Counter-Strike: Global Offensive', appid: 730 },
+    bomb: { state: 'planted', position: '100, 200, 0' },
+    round: { phase: 'live', bomb: 'planted' },
+    allplayers: {
+      '76561198000000001': {
+        name: 's1mple',
+        observer_slot: 1,
+        team: 'CT',
+        state: { health: 100, armor: 100, helmet: true },
+      },
+    },
+  };
+  assert.equal(detectGsiGameVersion(csgoWithBomb), 'CSGO_LEGACY');
+
+  // CS:GO numeric helmet/defusekit without provider.name still resolves to CSGO_LEGACY
+  const csgoNumericState = {
+    provider: { appid: 730 },
+    bomb: { state: 'carried' },
+    allplayers: {
+      '76561198000000002': {
+        name: 'device',
+        observer_slot: 2,
+        team: 'CT',
+        state: { health: 100, armor: 100, helmet: 1, defusekit: 1 },
+      },
+    },
+  } as unknown as RawCs2GsiPayload;
+  assert.equal(detectGsiGameVersion(csgoNumericState), 'CSGO_LEGACY');
+
+  // CS2 payload with Counter-Strike 2 provider or >= 14000 version resolves to CS2
+  assert.equal(
+    detectGsiGameVersion({
+      provider: { name: 'Counter-Strike: Global Offensive', appid: 730, version: 14034 },
+      bomb: { state: 'planted' },
+    }),
+    'CS2',
+  );
+  assert.equal(
+    detectGsiGameVersion({
+      provider: { name: 'Counter-Strike 2', appid: 730 },
+      bomb: { state: 'planted' },
+    }),
+    'CS2',
+  );
+});
+
+
 
 
 

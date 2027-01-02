@@ -9,18 +9,22 @@ import {
   buildDisableAutodirectorCommand,
   buildFirstPersonEyeLockCommand,
   buildFreeRoamGotoCommand,
+  buildSafePlayerTargetCommand,
   buildSpecPlayerCommand,
   createInitialSmartObserverTracker,
   evaluateSmartObserverTick,
   findCuedStackCamForPlayers,
   getCamPresetCalloutGroup,
   getObserverSpecModes,
+  hasValidObserverSlot,
   isCsgoLegacyTarget,
   isSightlineOccludedBySmoke,
+  isValidObserverCandidate,
   normalizeFreeRoamSpecModeCommand,
   parseCamPose,
   parseFreezetimeCameraCoords,
   pickRandomObserverSlotForTakeover,
+  resolveSafeUniqueSpecPlayerName,
   sanitizeSpecPlayerName,
   scoreSmartObserverCandidates,
   steamId64ToAccountId,
@@ -636,8 +640,8 @@ test('evaluateSmartObserverTick follows killer after POV death and respects Pin 
   assert.ok(xrayDecision.commandToSend?.startsWith('spec_show_xray 0; spec_mode 4; spec_goto '));
 });
 
-test('evaluateSmartObserverTick immediately switches away on the exact tick spectating player dies by default', () => {
-  assert.equal(DEFAULT_SMART_OBSERVER_CONFIG.deathLingerMs, 0);
+test('evaluateSmartObserverTick applies death-handover buffer before switching to avoid mid-deathcam camera detach', () => {
+  assert.equal(DEFAULT_SMART_OBSERVER_CONFIG.deathLingerMs, 450);
 
   const autoConfig: SmartObserverConfig = {
     ...DEFAULT_SMART_OBSERVER_CONFIG,
@@ -681,17 +685,38 @@ test('evaluateSmartObserverTick immediately switches away on the exact tick spec
   );
   assert.equal(tickAlive.commandToSend, null);
 
-  // Exact tick spectating player dies -> switches IMMEDIATELY without lingering
+  // Exact tick spectating player dies -> holds cleanly during deathcam handover window
   const specDead = { ...specAlive, hp: 0, isAlive: false };
-  const tickDeath = evaluateSmartObserverTick(
+  const tickDeathHold = evaluateSmartObserverTick(
     makeTelemetry({ players: [specDead, teammate, enemy], focusedSteamId64: 'ct1' }),
     autoConfig,
     tickAlive.nextTracker,
     10_100,
   );
+  assert.equal(tickDeathHold.commandToSend, null);
+
+  // Once the 450ms handover buffer completes -> switches cleanly to an alive player
+  const tickAfterHandover = evaluateSmartObserverTick(
+    makeTelemetry({ players: [specDead, teammate, enemy], focusedSteamId64: 'ct1' }),
+    autoConfig,
+    tickDeathHold.nextTracker,
+    10_600,
+  );
   assert.ok(
-    tickDeath.commandToSend === 'spec_player 2' || tickDeath.commandToSend === 'spec_player 6',
-    `Expected immediate spec_player switch on death, got ${tickDeath.commandToSend}`,
+    tickAfterHandover.commandToSend === 'spec_player 2' ||
+      tickAfterHandover.commandToSend === 'spec_player 6',
+    `Expected clean spec_player switch after death handover buffer, got ${tickAfterHandover.commandToSend}`,
+  );
+
+  // Explicit deathLingerMs: 0 still cuts immediately on the death tick when requested
+  const tickInstant = evaluateSmartObserverTick(
+    makeTelemetry({ players: [specDead, teammate, enemy], focusedSteamId64: 'ct1' }),
+    { ...autoConfig, deathLingerMs: 0 },
+    tickAlive.nextTracker,
+    10_100,
+  );
+  assert.ok(
+    tickInstant.commandToSend === 'spec_player 2' || tickInstant.commandToSend === 'spec_player 6',
   );
 });
 
@@ -1487,14 +1512,23 @@ test('strengthenObserverCommand and strengthenTakeoverCommand build verified CS2
     'spec_player 3',
   );
 
-  // CS2 closed-loop fallback: slot 10 -> spec_player 0 (no quoted player names)
+  // Never emits spec_player 0 (Entity 0 = worldspawn -> camera stuck at 0,0,0)
   assert.equal(
     strengthenObserverCommand({
       cmd: 'spec_player 10',
       isCsgoLegacy: false,
       fallbackMode: 'slot_zero',
     }),
-    'spec_player 0',
+    'spec_player 10',
+  );
+  assert.equal(
+    strengthenObserverCommand({
+      cmd: 'spec_player 0',
+      isCsgoLegacy: true,
+      targetPlayerName: 'ropz',
+      fallbackMode: 'name',
+    }),
+    'spec_player "ropz"',
   );
   assert.equal(
     strengthenObserverCommand({
@@ -3587,5 +3621,150 @@ test('Context-Aware Camera Persistence: stays glued on Star Momentum streaks vs 
     `Expected rapid cross-map Crossfire Trade snap at 450ms, got: ${tradeSnapDecision.statusLabel}`,
   );
 });
+
+test('worldspawn audit: game-source precedence, spec_mode mapping, safe player targeting, candidate slot guards, and inactive map phase guards', () => {
+  // 1. Live GSI gameSource must take precedence over stale server detectedGameSource
+  assert.equal(isCsgoLegacyTarget('CS2', 'AUTO', 'CSGO_LEGACY'), false);
+  assert.equal(isCsgoLegacyTarget('CSGO_LEGACY', 'AUTO', 'CS2'), true);
+  assert.equal(isCsgoLegacyTarget('UNKNOWN', 'AUTO', 'CSGO_LEGACY'), true);
+  assert.equal(isCsgoLegacyTarget('UNKNOWN', 'AUTO', 'CS2'), false);
+  assert.equal(isCsgoLegacyTarget('CS2', 'CSGO_LEGACY', 'CS2'), true);
+  assert.equal(isCsgoLegacyTarget('CSGO_LEGACY', 'CS2', 'CSGO_LEGACY'), false);
+
+  // Verify exact Source 1 (CS:GO) vs Source 2 (CS2) observer mode IDs
+  assert.deepEqual(getObserverSpecModes(true), { firstPerson: 4, thirdPerson: 5, freeRoam: 6 });
+  assert.deepEqual(getObserverSpecModes(false), { firstPerson: 2, thirdPerson: 3, freeRoam: 4 });
+
+  // 2. Raw observer_slot 0 must NEVER emit spec_player 0 (Entity 0 = worldspawn)
+  assert.equal(buildSpecPlayerCommand(0), 'spec_player 10');
+  assert.equal(buildSpecPlayerCommand(10), 'spec_player 10');
+  assert.equal(buildSpecPlayerCommand(-1), 'spec_player 1');
+
+  const slotZeroPlayer = makePlayer({
+    steamId64: '76561198012345678',
+    name: 'ZywOo',
+    teamSide: 'T',
+    observerSlot: 10,
+    rawObserverSlot: 0,
+  });
+  const unicodePlayer = makePlayer({
+    steamId64: 'BOT_9',
+    name: '★ s1mple ★',
+    teamSide: 'CT',
+    observerSlot: 10,
+    rawObserverSlot: 0,
+  });
+  const niko = makePlayer({
+    steamId64: '76561198000000011',
+    name: 'NiKo',
+    teamSide: 'CT',
+    observerSlot: 3,
+    rawObserverSlot: 3,
+  });
+  const nikoClone = makePlayer({
+    steamId64: '76561198000000012',
+    name: 'NiKo2',
+    teamSide: 'T',
+    observerSlot: 8,
+    rawObserverSlot: 8,
+  });
+
+  // CS2 prefers AccountID -> spec_player_by_name -> 1-indexed spec_player (never 0)
+  assert.deepEqual(
+    buildSafePlayerTargetCommand({
+      isCsgoLegacy: false,
+      slot: 0,
+      targetSteamId64: slotZeroPlayer.steamId64,
+      targetPlayerName: slotZeroPlayer.name,
+      allPlayers: [slotZeroPlayer],
+    }),
+    { cmd: 'spec_player_by_accountid 52079950', strategy: 'accountid' },
+  );
+  assert.deepEqual(
+    buildSafePlayerTargetCommand({
+      isCsgoLegacy: false,
+      slot: 0,
+      targetSteamId64: 'BOT_1',
+      targetPlayerName: 'ZywOo',
+      allPlayers: [slotZeroPlayer],
+    }),
+    { cmd: 'spec_player_by_name "ZywOo"', strategy: 'name' },
+  );
+  assert.deepEqual(
+    buildSafePlayerTargetCommand({
+      isCsgoLegacy: false,
+      slot: 0,
+      targetSteamId64: 'BOT_9',
+      targetPlayerName: unicodePlayer.name,
+      allPlayers: [unicodePlayer],
+    }),
+    { cmd: 'spec_player 10', strategy: 'slot' },
+  );
+
+  // CS:GO Legacy prefers safe unique spec_player "<name>", falling back to 1-indexed slot on special chars or substring collisions
+  assert.deepEqual(
+    buildSafePlayerTargetCommand({
+      isCsgoLegacy: true,
+      slot: 0,
+      targetSteamId64: slotZeroPlayer.steamId64,
+      targetPlayerName: slotZeroPlayer.name,
+      allPlayers: [slotZeroPlayer],
+    }),
+    { cmd: 'spec_player "ZywOo"', strategy: 'name' },
+  );
+  assert.equal(resolveSafeUniqueSpecPlayerName(unicodePlayer.name, [unicodePlayer]), null);
+  assert.deepEqual(
+    buildSafePlayerTargetCommand({
+      isCsgoLegacy: true,
+      slot: 0,
+      targetSteamId64: unicodePlayer.steamId64,
+      targetPlayerName: unicodePlayer.name,
+      allPlayers: [unicodePlayer],
+    }),
+    { cmd: 'spec_player 10', strategy: 'slot' },
+  );
+  assert.equal(resolveSafeUniqueSpecPlayerName('NiKo', [niko, nikoClone], niko.steamId64), null);
+  assert.deepEqual(
+    buildSafePlayerTargetCommand({
+      isCsgoLegacy: true,
+      slot: 3,
+      targetSteamId64: niko.steamId64,
+      targetPlayerName: niko.name,
+      allPlayers: [niko, nikoClone],
+    }),
+    { cmd: 'spec_player 3', strategy: 'slot' },
+  );
+
+  // 3. Strict candidate validation rejects dead players and invalid observer slots (-1 / out of bounds)
+  assert.equal(hasValidObserverSlot(slotZeroPlayer), true);
+  assert.equal(isValidObserverCandidate(slotZeroPlayer), true);
+  assert.equal(isValidObserverCandidate({ ...slotZeroPlayer, hp: 0, isAlive: true }), false);
+  assert.equal(isValidObserverCandidate({ ...slotZeroPlayer, hp: 100, isAlive: false }), false);
+  assert.equal(
+    isValidObserverCandidate({ ...slotZeroPlayer, observerSlot: -1, rawObserverSlot: -1 }),
+    false,
+  );
+  assert.equal(
+    isValidObserverCandidate({ ...slotZeroPlayer, observerSlot: 11, rawObserverSlot: 11 }),
+    false,
+  );
+
+  // 4. Inactive map phases (warmup / gameover / intermission) pause Smart Observer cleanly
+  const autoCfg: SmartObserverConfig = { ...DEFAULT_SMART_OBSERVER_CONFIG, mode: 'AUTO' };
+  for (const inactivePhase of ['warmup', 'gameover', 'intermission'] as const) {
+    const decision = evaluateSmartObserverTick(
+      makeTelemetry({
+        map: { name: 'de_mirage', phase: inactivePhase, round: 0, ctScore: 0, tScore: 0 },
+        round: { phase: 'live', bombState: null, bombPlantedAtMs: null, phaseEndsInSec: 60 },
+        players: [slotZeroPlayer, niko],
+      }),
+      autoCfg,
+      createInitialSmartObserverTracker(),
+      50_000,
+    );
+    assert.equal(decision.commandToSend, null, `Expected no switch during map.phase=${inactivePhase}`);
+  }
+});
+
 
 

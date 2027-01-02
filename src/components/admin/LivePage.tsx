@@ -63,8 +63,8 @@ import {
 } from '../shared/AdminSubNav';
 import { DemoPage } from './DemoPage';
 
-type LiveDeckId = 'roster' | 'demo' | 'debug';
-const LIVE_SUBNAV_IDS: readonly LiveDeckId[] = ['roster', 'demo', 'debug'] as const;
+type LiveDeckId = 'roster' | 'demo';
+const LIVE_SUBNAV_IDS: readonly LiveDeckId[] = ['roster', 'demo'] as const;
 
 export function LivePage() {
   const {
@@ -792,13 +792,6 @@ export function LivePage() {
       icon: FileCode2,
       accent: 'cyan',
     },
-    {
-      id: 'debug',
-      label: ui.live.tabs.debug,
-      icon: Terminal,
-      badge: gsiDebugLogs.length,
-      accent: 'cyan',
-    },
   ];
 
   return (
@@ -1168,155 +1161,6 @@ export function LivePage() {
           <div data-testid="live-deck-demo">
             <DemoPage embedded />
           </div>
-        )}
-
-        {/* Deck 2: GSI Debug Log & Last-Packet Timestamp Panel */}
-        {activeDeck === 'debug' && (
-        <div data-testid="live-deck-debug" className="space-y-5">
-        <section
-          data-testid="gsi-debug-panel"
-          className="bg-white shadow-sm border border-slate-200 rounded-[10px] overflow-hidden"
-        >
-          <div className="px-5 py-3.5 bg-[#F8FAFC] border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <Terminal className="w-4 h-4 text-emerald-700" />
-              <div>
-                <h2 className="text-sm font-bold text-[#0F172A] uppercase tracking-wide">
-                  {tr('GSI Packet Debug Log', 'GSI 数据包调试日志')} (
-                  {showCs2Ui && showCsgoUi
-                    ? 'CS2 & CS:GO Legacy'
-                    : showCsgoUi
-                    ? 'CS:GO Legacy'
-                    : 'CS2'}
-                  )
-                </h2>
-                <p className="text-[11px] font-mono-tabular text-[#475569]">
-                  {tr('Endpoints', '接收端点')}: <span className="text-[#B45309]">{socketUrl}/gsi</span> &amp;{' '}
-                  <span className="text-slate-700">http://localhost:3001/gsi</span> · {tr('Idle timeout: 10s', '空闲超时：10 秒')}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-3">
-              <div
-                data-testid="gsi-last-packet-timestamp"
-                className="flex items-center gap-2 px-3 py-1.5 rounded-[10px] bg-white shadow-sm border border-slate-200 text-xs font-mono-tabular tabular-nums"
-              >
-                <Clock className="w-3.5 h-3.5 text-[#0284C7]" />
-                <span className="text-[#475569]">{tr('Last Packet:', '最新数据包：')}</span>
-                <span className="font-bold text-[#0F172A]">{lastPacketFormatted}</span>
-                {lastPacketAgeSec !== null && (
-                  <span
-                    className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                      gsiHealth === 'LIVE'
-                        ? 'bg-emerald-100 text-emerald-700'
-                        : 'bg-amber-100 text-[#B45309]'
-                    }`}
-                  >
-                    {tr(`${lastPacketAgeSec}s ago`, `${lastPacketAgeSec} 秒前`)}
-                  </span>
-                )}
-              </div>
-
-              <button
-                type="button"
-                data-testid="gsi-clear-debug-btn"
-                onClick={clearGsiDebugLogs}
-                disabled={gsiDebugLogs.length === 0}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-[10px] bg-slate-100 hover:bg-slate-200 disabled:opacity-40 border border-slate-200 text-xs font-semibold text-[#0F172A] transition-colors"
-              >
-                <Trash2 className="w-3.5 h-3.5 text-rose-600" />
-                <span>{tr('Clear Log', '清空日志')}</span>
-              </button>
-            </div>
-          </div>
-
-          <div className="p-4">
-            {gsiDebugLogs.length === 0 ? (
-              <div className="py-6 text-center text-xs font-mono-tabular text-[#475569] flex flex-col items-center gap-1.5">
-                <Radio className="w-5 h-5 text-slate-500" />
-                <span>
-                  {tr(
-                    `No GSI POST packets received yet. Launch ${
-                      showCs2Ui && showCsgoUi ? 'CS2 or CS:GO' : showCsgoUi ? 'CS:GO' : 'CS2'
-                    } with gamestate_integration_stagex.cfg installed.`,
-                    `尚未收到任何 GSI POST 数据包。请安装 gamestate_integration_stagex.cfg 后启动 ${
-                      showCs2Ui && showCsgoUi ? 'CS2 或 CS:GO' : showCsgoUi ? 'CS:GO' : 'CS2'
-                    }。`,
-                  )}
-                </span>
-              </div>
-            ) : (
-              <div className="max-h-60 overflow-y-auto divide-y divide-slate-200 border border-slate-200 rounded-[10px] bg-[#F8FAFC]">
-                {gsiDebugLogs.map((entry) => (
-                  <div
-                    key={entry.id}
-                    data-testid="gsi-debug-entry"
-                    className="px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono-tabular tabular-nums"
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <span className="text-[#475569]">
-                        {new Date(entry.receivedAtMs).toLocaleTimeString()}
-                      </span>
-                      <span
-                        className={`px-1.5 py-0.5 rounded font-bold uppercase ${
-                          entry.gameSource === 'CSGO_LEGACY'
-                            ? 'bg-amber-100 text-[#B45309]'
-                            : 'bg-sky-100 text-[#0284C7]'
-                        }`}
-                      >
-                        {entry.gameSource === 'CSGO_LEGACY' ? 'CS:GO' : 'CS2'}
-                      </span>
-                      {entry.appid && (
-                        <span className="text-slate-500">appid:{entry.appid}</span>
-                      )}
-                      {entry.port && (
-                        <span className="text-slate-500">:{entry.port}</span>
-                      )}
-                      <span className="text-[#0F172A] font-semibold truncate">
-                        {entry.mapName || tr('menu/lobby', '主菜单/大厅')}
-                      </span>
-                      {entry.roundPhase && (
-                        <span className="text-emerald-700 uppercase">[{entry.roundPhase}]</span>
-                      )}
-                      {entry.bombState && (
-                        <span className="text-rose-600 uppercase">C4:{entry.bombState}</span>
-                      )}
-                    </div>
-
-                    <div className="flex items-center gap-3 text-[#475569] shrink-0">
-                      <span>{tr(`${entry.playerCount} player(s)`, `${entry.playerCount} 名选手`)}</span>
-                      <span className="text-slate-500 truncate max-w-[260px]">
-                        keys: {entry.payloadKeys.join(', ') || 'none'}
-                      </span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </section>
-
-        {/* Database Mapping Summary Footer */}
-        <section className="bg-white shadow-sm border border-slate-200 rounded-[10px] px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 text-xs text-[#475569]">
-          <div className="flex items-center gap-2">
-            <Shield className="w-4 h-4 text-[#0284C7]" />
-            <span>
-              {tr(
-                `Observer slots normalize automatically for ${
-                  showCs2Ui && showCsgoUi ? 'CS2 and CS:GO Legacy' : showCsgoUi ? 'CS:GO Legacy' : 'CS2'
-                } (Slots 1–5 left sidebar, Slots 6–0 right sidebar).`,
-                `观战槽位已自动适配 ${
-                  showCs2Ui && showCsgoUi ? 'CS2 与 CS:GO 旧版' : showCsgoUi ? 'CS:GO 旧版' : 'CS2'
-                }（1–5 号位左侧，6–0 号位右侧）。`,
-              )}
-            </span>
-          </div>
-          <span className="font-mono-tabular text-[11px] text-slate-500 tabular-nums">
-            {tr(`Total Connected: ${live.players.length} Players`, `当前连接总计：${live.players.length} 名选手`)}
-          </span>
-        </section>
-        </div>
         )}
       </div>
     </main>

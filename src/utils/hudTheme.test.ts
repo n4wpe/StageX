@@ -109,3 +109,42 @@ test('default HUD master panel surfaces are pitch black (#000000) and migrate le
     '/uploads/custom-master.png',
   );
 });
+
+test('buildTeamArtworkGradientMapTables produces monotonic 5-stop sRGB tables matching CT/T palettes', async () => {
+  const { buildTeamArtworkGradientMapTables, hexToRgbTuple } = await import('./hudTheme');
+
+  for (const preset of HUD_THEME_PRESETS) {
+    for (const side of ['CT', 'T'] as const) {
+      const tables = buildTeamArtworkGradientMapTables(side, preset.theme);
+      assert.equal(tables.stopsHex.length, 5);
+
+      const rVals = tables.tableR.split(' ').map(Number);
+      const gVals = tables.tableG.split(' ').map(Number);
+      const bVals = tables.tableB.split(' ').map(Number);
+      assert.equal(rVals.length, 5);
+      assert.equal(gVals.length, 5);
+      assert.equal(bVals.length, 5);
+
+      for (const v of [...rVals, ...gVals, ...bVals]) {
+        assert.ok(Number.isFinite(v) && v >= 0 && v <= 1, `Out-of-range channel value ${v}`);
+      }
+
+      const lums = tables.stopsHex.map((hex) => computeRelativeLuminance(hex));
+      for (let i = 1; i < lums.length; i += 1) {
+        assert.ok(
+          lums[i] > lums[i - 1],
+          `Expected stop ${i} (${tables.stopsHex[i]}) brighter than stop ${i - 1} (${tables.stopsHex[i - 1]}) for ${preset.id} ${side}`,
+        );
+      }
+    }
+  }
+
+  // Default StageX Classic CT midtone is strongly blue-dominant, T midtone is strongly warm amber-dominant
+  const ctDefault = buildTeamArtworkGradientMapTables('CT');
+  const tDefault = buildTeamArtworkGradientMapTables('T');
+  const ctMid = hexToRgbTuple(ctDefault.stopsHex[2]);
+  const tMid = hexToRgbTuple(tDefault.stopsHex[2]);
+  assert.ok(ctMid.b > ctMid.r * 4, `Expected blue-dominant CT midtone, got ${ctDefault.stopsHex[2]}`);
+  assert.ok(tMid.r > tMid.b * 4, `Expected amber-dominant T midtone, got ${tDefault.stopsHex[2]}`);
+});
+

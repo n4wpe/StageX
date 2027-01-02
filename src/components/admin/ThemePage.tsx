@@ -34,14 +34,13 @@ import { MasterHudBgUploader } from '../shared/MasterHudBgUploader';
 import { MultiSponsorUploader } from '../shared/MultiSponsorUploader';
 import { VerticalRailSceneBgUploader } from '../shared/VerticalRailSceneBgUploader';
 
-type ThemeSectionId = 'colors' | 'opacity' | 'backgrounds' | 'logos' | 'all';
+type ThemeSectionId = 'colors' | 'opacity' | 'backgrounds' | 'logos';
 
 const THEME_SECTION_IDS: readonly ThemeSectionId[] = [
   'colors',
   'opacity',
   'backgrounds',
   'logos',
-  'all',
 ] as const;
 
 export function ThemePage() {
@@ -279,15 +278,13 @@ export function ThemePage() {
     { id: 'opacity', label: ui.theme.tabs.opacity ?? 'Opacity', icon: Layers },
     { id: 'backgrounds', label: ui.theme.tabs.backgrounds, icon: Image },
     { id: 'logos', label: ui.theme.tabs.logos, icon: Sparkles },
-    { id: 'all', label: ui.theme.tabs.all, icon: Palette },
   ];
 
-  const showColorsOrOpacity =
-    activeSection === 'all' || activeSection === 'colors' || activeSection === 'opacity';
-  const colorSectionFilter: 'all' | 'colors' | 'opacity' =
-    activeSection === 'colors' ? 'colors' : activeSection === 'opacity' ? 'opacity' : 'all';
-  const showBackgrounds = activeSection === 'all' || activeSection === 'backgrounds';
-  const showLogos = activeSection === 'all' || activeSection === 'logos';
+  const showColorsOrOpacity = activeSection === 'colors' || activeSection === 'opacity';
+  const colorSectionFilter: 'colors' | 'opacity' =
+    activeSection === 'opacity' ? 'opacity' : 'colors';
+  const showBackgrounds = activeSection === 'backgrounds';
+  const showLogos = activeSection === 'logos';
 
   return (
     <main

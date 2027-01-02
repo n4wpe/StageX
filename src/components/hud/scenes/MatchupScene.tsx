@@ -92,32 +92,37 @@ export function MatchupScene() {
   const hasSeriesScore =
     (matchConfig.teamASeriesScore ?? 0) > 0 || (matchConfig.teamBSeriesScore ?? 0) > 0;
 
+  const hasTourneyLogo = Boolean(branding.keyArtUrl && !tourneyLogoFailed);
+  const hasSponsor = Boolean(activeSponsor);
+
   return (
     <IemArenaShell
       testId="scene-matchup-vs"
       hideVerticalLockup
       railTestId="matchup-tourney-panel"
     >
-      <div className="stagex-matchup-vs-wrapper relative flex h-full w-full flex-col justify-between overflow-hidden px-[64px] py-[38px]">
-        {/* Top-Center Tournament Logo (clean floating emblem, blank if none) */}
+      <div className="stagex-matchup-vs-wrapper relative flex h-full w-full flex-col justify-between overflow-hidden px-[34px] py-[26px]">
+        {/* Top-Center Tournament Logo (collapses when empty so no dead void appears) */}
         <header
           data-testid="matchup-tournament-logo"
-          className="flex h-[84px] w-full shrink-0 items-center justify-center"
+          className={`flex w-full shrink-0 items-center justify-center ${
+            hasTourneyLogo ? 'h-[76px]' : 'h-0 overflow-hidden'
+          }`}
         >
-          {branding.keyArtUrl && !tourneyLogoFailed ? (
+          {hasTourneyLogo ? (
             <img
               src={branding.keyArtUrl}
               alt={branding.tournamentTitle || 'Tournament'}
               referrerPolicy="no-referrer"
               onError={() => setTourneyLogoFailed(true)}
               style={tourneyLogoFilter ? { filter: tourneyLogoFilter } : undefined}
-              className="max-h-[80px] max-w-[220px] object-contain"
+              className="max-h-[72px] max-w-[220px] object-contain"
             />
           ) : null}
         </header>
 
         {/* Main 3-Zone Confrontation Stage directly over synced arena background */}
-        <main className="my-auto grid w-full grid-cols-[1fr_280px_1fr] items-center gap-[36px]">
+        <main className="my-auto grid w-full grid-cols-[1fr_256px_1fr] items-center gap-[28px]">
           {/* LEFT WING — TEAM A */}
           <section
             data-testid="matchup-team-a-column"
@@ -280,10 +285,12 @@ export function MatchupScene() {
           </section>
         </main>
 
-        {/* Bottom-Center Quiet Sponsor Mark (logo only, blank if none) */}
+        {/* Bottom-Center Quiet Sponsor Mark (collapses when empty so no dead void appears) */}
         <footer
           data-testid="matchup-sponsor-footer"
-          className="flex h-[48px] w-full shrink-0 items-center justify-center"
+          className={`flex w-full shrink-0 items-center justify-center ${
+            hasSponsor ? 'h-[44px]' : 'h-0 overflow-hidden'
+          }`}
         >
           {activeSponsor ? (
             <img

@@ -1656,8 +1656,12 @@ export function sanitizeSceneSettings(
 
   const bracketMode =
     source.bracketMode === 'GSL' ||
+    source.bracketMode === 'ROUND_ROBIN_MATRIX' ||
     source.bracketMode === 'SINGLE_ELIM_4' ||
-    source.bracketMode === 'SINGLE_ELIM_8'
+    source.bracketMode === 'SINGLE_ELIM_8' ||
+    source.bracketMode === 'DOUBLE_ELIM_8' ||
+    source.bracketMode === 'SWISS_8' ||
+    source.bracketMode === 'SWISS_16'
       ? source.bracketMode
       : DEFAULT_SCENE_SETTINGS.bracketMode;
 

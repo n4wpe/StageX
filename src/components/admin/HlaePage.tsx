@@ -89,14 +89,13 @@ import {
   type AdminSubNavItem,
 } from '../shared/AdminSubNav';
 
-type HlaeSectionId = 'setup' | 'xray' | 'names' | 'campath' | 'all';
+type HlaeSectionId = 'setup' | 'xray' | 'names' | 'campath';
 
 const HLAE_SECTION_IDS: readonly HlaeSectionId[] = [
   'setup',
   'xray',
   'names',
   'campath',
-  'all',
 ] as const;
 
 function rgbaToHex(color: RgbaColor): string {
@@ -1112,7 +1111,6 @@ export function HlaePage() {
         label: ui.hlae.tabs.campath,
         badge: campathDraft.keyframes.length || undefined,
       },
-      { id: 'all', label: ui.hlae.tabs.all },
     ],
     [campathDraft.keyframes.length, nameOverrides, status?.resolved.exeExists, ui.hlae.tabs, xrayDraft.mode],
   );
@@ -1211,10 +1209,10 @@ export function HlaePage() {
   const csgoUsesCustomLoader =
     activeCsgoBuildProfile.supportsCustomLoader && launchArgsDraft.customLoader;
 
-  const showSetup = activeSection === 'all' || activeSection === 'setup';
-  const showXray = activeSection === 'all' || activeSection === 'xray';
-  const showNames = activeSection === 'all' || activeSection === 'names';
-  const showCampath = activeSection === 'all' || activeSection === 'campath';
+  const showSetup = activeSection === 'setup';
+  const showXray = activeSection === 'xray';
+  const showNames = activeSection === 'names';
+  const showCampath = activeSection === 'campath';
 
   return (
     <main

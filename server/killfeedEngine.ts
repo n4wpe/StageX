@@ -230,11 +230,20 @@ export function normalizeKillfeedWeapon(rawWeapon: string | null | undefined): s
     clean === 'inferno' ||
     clean === 'firebomb' ||
     clean === 'env_fire' ||
-    clean === 'entityflame'
+    clean === 'entityflame' ||
+    clean === 'molotov_detonate' ||
+    clean === 'incgrenade_detonate'
   ) {
     return 'inferno';
   }
-  if (clean === 'hegrenade_projectile' || clean === 'he') return 'hegrenade';
+  if (
+    clean === 'hegrenade_projectile' ||
+    clean === 'hegrenade_detonate' ||
+    clean === 'frag' ||
+    clean === 'he'
+  ) {
+    return 'hegrenade';
+  }
   if (clean === 'flashbang_projectile' || clean === 'flash') return 'flashbang';
   if (clean === 'smokegrenade_projectile' || clean === 'smoke') return 'smokegrenade';
   if (clean === 'decoy_projectile') return 'decoy';
@@ -763,6 +772,39 @@ interface PendingAssistEntry {
   timestampMs: number;
 }
 
+type TrackedGrenadeWeapon =
+  | 'hegrenade'
+  | 'molotov'
+  | 'incgrenade'
+  | 'smokegrenade'
+  | 'flashbang'
+  | 'decoy';
+
+type TrackedGrenadeEntityKind =
+  | 'inferno'
+  | 'frag'
+  | 'firebomb'
+  | 'smoke'
+  | 'flashbang'
+  | 'decoy';
+
+interface TrackedGsiGrenade {
+  id: string;
+  kind: TrackedGrenadeEntityKind;
+  owner: string;
+  pos: { x: number; y: number; z: number } | null;
+  flames: Array<{ x: number; y: number; z: number }>;
+  effecttime: number;
+  lastSeenAtMs: number;
+  disappearedAtMs: number | null;
+}
+
+interface RecentGsiGrenadeThrow {
+  steamId64: string;
+  weapon: TrackedGrenadeWeapon;
+  timestampMs: number;
+}
+
 interface GsiPlayerSnapshot {
   steamId64: string;
   name: string;
@@ -777,7 +819,33 @@ interface GsiPlayerSnapshot {
   burning: number;
   smoked: number;
   activeWeapon: string;
+  primaryFirearm: string;
+  grenadeCounts: Record<TrackedGrenadeWeapon, number>;
   pos?: { x: number; y: number; z: number } | null;
+}
+
+const TRACKED_GRENADE_WEAPONS: readonly TrackedGrenadeWeapon[] = [
+  'hegrenade',
+  'molotov',
+  'incgrenade',
+  'smokegrenade',
+  'flashbang',
+  'decoy',
+];
+
+const GSI_BURN_RECENT_WINDOW_MS = 1200;
+const GSI_GRENADE_ENTITY_RETENTION_MS = 4500;
+const GSI_GRENADE_THROW_RETENTION_MS = 8500;
+
+function dist3D(
+  a: { x: number; y: number; z: number } | null | undefined,
+  b: { x: number; y: number; z: number } | null | undefined,
+): number {
+  if (!a || !b) return Number.POSITIVE_INFINITY;
+  const dx = a.x - b.x;
+  const dy = a.y - b.y;
+  const dz = a.z - b.z;
+  return Math.sqrt(dx * dx + dy * dy + dz * dz);
 }
 
 function parseGsiPosVec3(raw: unknown): { x: number; y: number; z: number } | null {
@@ -856,6 +924,90 @@ function extractActiveWeaponFromGsiWeapons(
   return 'knife';
 }
 
+function extractPrimaryFirearmFromGsiWeapons(
+  weapons: Record<string, { name?: string; type?: string; state?: string }> | undefined,
+): string {
+  if (!weapons || typeof weapons !== 'object') return '';
+  const entries = Object.values(weapons).filter(
+    (w): w is { name?: string; type?: string; state?: string } => Boolean(w && typeof w === 'object'),
+  );
+  if (entries.length === 0) return '';
+
+  const priorityTypes = ['Rifle', 'SniperRifle', 'Machine Gun', 'Submachine Gun', 'Shotgun', 'Pistol'];
+  for (const t of priorityTypes) {
+    const match = entries.find((w) => w.type === t && w.name);
+    if (match?.name) return normalizeKillfeedWeapon(match.name);
+  }
+
+  for (const entry of entries) {
+    if (!entry.name) continue;
+    const norm = normalizeKillfeedWeapon(entry.name);
+    if (
+      !isNonFirearmWeapon(norm) &&
+      norm !== 'hegrenade' &&
+      norm !== 'molotov' &&
+      norm !== 'incgrenade' &&
+      norm !== 'inferno'
+    ) {
+      return norm;
+    }
+  }
+  return '';
+}
+
+function extractGrenadeCountsFromGsiWeapons(
+  weapons:
+    | Record<string, { name?: string; type?: string; state?: string; ammo_reserve?: number }>
+    | undefined,
+): Record<TrackedGrenadeWeapon, number> {
+  const counts: Record<TrackedGrenadeWeapon, number> = {
+    hegrenade: 0,
+    molotov: 0,
+    incgrenade: 0,
+    smokegrenade: 0,
+    flashbang: 0,
+    decoy: 0,
+  };
+  if (!weapons || typeof weapons !== 'object') return counts;
+  for (const w of Object.values(weapons)) {
+    if (!w || typeof w !== 'object' || !w.name) continue;
+    const norm = normalizeKillfeedWeapon(w.name);
+    if (
+      norm === 'hegrenade' ||
+      norm === 'molotov' ||
+      norm === 'incgrenade' ||
+      norm === 'smokegrenade' ||
+      norm === 'flashbang' ||
+      norm === 'decoy'
+    ) {
+      const reserve = parseFiniteNum(w.ammo_reserve, 1);
+      counts[norm] += Math.max(1, Math.round(reserve));
+    }
+  }
+  return counts;
+}
+
+function classifyGsiGrenadeEntityKind(rawType: string): TrackedGrenadeEntityKind | null {
+  const clean = rawType.trim().toLowerCase();
+  if (clean === 'inferno') return 'inferno';
+  if (clean === 'frag' || clean === 'hegrenade' || clean === 'hegrenade_projectile') return 'frag';
+  if (
+    clean === 'firebomb' ||
+    clean === 'molotov' ||
+    clean === 'incgrenade' ||
+    clean === 'molotov_projectile' ||
+    clean === 'incgrenade_projectile'
+  ) {
+    return 'firebomb';
+  }
+  if (clean === 'smoke' || clean === 'smokegrenade' || clean === 'smokegrenade_projectile') {
+    return 'smoke';
+  }
+  if (clean === 'flashbang' || clean === 'flashbang_projectile') return 'flashbang';
+  if (clean === 'decoy' || clean === 'decoy_projectile') return 'decoy';
+  return null;
+}
+
 export class KillfeedEngine {
   private config: KillfeedIngestConfig;
   private events: KillfeedEvent[] = [];
@@ -881,6 +1033,9 @@ export class KillfeedEngine {
   private gsiBaselineBombState = '';
   private gsiPlayers = new Map<string, GsiPlayerSnapshot>();
   private recentGsiFlashed = new Map<string, { value: number; timestampMs: number }>();
+  private recentGsiBurning = new Map<string, { value: number; timestampMs: number }>();
+  private trackedGsiGrenades = new Map<string, TrackedGsiGrenade>();
+  private recentGsiGrenadeThrows: RecentGsiGrenadeThrow[] = [];
   private lastActiveSmokePositions: Array<{ x: number; y: number; z: number }> = [];
   private lastActiveSmokeTimestampMs = 0;
   private hostTimescale = 1;
@@ -931,6 +1086,9 @@ export class KillfeedEngine {
     this.gsiBaselineBombState = '';
     this.gsiPlayers.clear();
     this.recentGsiFlashed.clear();
+    this.recentGsiBurning.clear();
+    this.trackedGsiGrenades.clear();
+    this.recentGsiGrenadeThrows = [];
     this.lastActiveSmokePositions = [];
     this.lastActiveSmokeTimestampMs = 0;
     this.recentVictimLogKillAt.clear();
@@ -1031,6 +1189,273 @@ export class KillfeedEngine {
       return 0;
     }
     return entry.value;
+  }
+
+  private getRecentBurnPeak(steamId64: string | null | undefined, nowMs: number): number {
+    if (!steamId64) return 0;
+    const entry = this.recentGsiBurning.get(steamId64);
+    if (!entry) return 0;
+    if (nowMs - entry.timestampMs > GSI_BURN_RECENT_WINDOW_MS) {
+      this.recentGsiBurning.delete(steamId64);
+      return 0;
+    }
+    return entry.value;
+  }
+
+  private getRecentGrenadeThrowsByPlayer(
+    steamId64: string,
+    nowMs: number,
+    maxAgeMs = GSI_GRENADE_THROW_RETENTION_MS,
+  ): RecentGsiGrenadeThrow[] {
+    const out: RecentGsiGrenadeThrow[] = [];
+    for (let i = this.recentGsiGrenadeThrows.length - 1; i >= 0; i -= 1) {
+      const entry = this.recentGsiGrenadeThrows[i];
+      if (nowMs - entry.timestampMs > maxAgeMs) continue;
+      if (entry.steamId64 === steamId64) {
+        out.push(entry);
+      }
+    }
+    return out;
+  }
+
+  private hasNearbyInferno(
+    victimPos: { x: number; y: number; z: number } | null | undefined,
+    ownerSteamId64: string | null,
+    nowMs: number,
+    radius = 210,
+  ): boolean {
+    if (!victimPos) return false;
+    for (const g of this.trackedGsiGrenades.values()) {
+      if (g.kind !== 'inferno') continue;
+      if (nowMs - g.lastSeenAtMs > 900) continue;
+      if (ownerSteamId64 && g.owner && g.owner !== ownerSteamId64) continue;
+      if (g.flames.length > 0) {
+        for (const flame of g.flames) {
+          if (dist3D(flame, victimPos) <= radius) return true;
+        }
+      } else if (g.pos && dist3D(g.pos, victimPos) <= radius) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private hasRecentFragDetonation(
+    victimPos: { x: number; y: number; z: number } | null | undefined,
+    ownerSteamId64: string | null,
+    nowMs: number,
+    radius = 420,
+  ): boolean {
+    for (const g of this.trackedGsiGrenades.values()) {
+      if (g.kind !== 'frag') continue;
+      if (ownerSteamId64 && g.owner && g.owner !== ownerSteamId64) continue;
+      const recentlyDetonated =
+        g.disappearedAtMs !== null && nowMs - g.disappearedAtMs <= 750;
+      const veryCloseActive =
+        g.disappearedAtMs === null &&
+        nowMs - g.lastSeenAtMs <= 300 &&
+        victimPos !== null &&
+        victimPos !== undefined &&
+        dist3D(g.pos, victimPos) <= 220;
+      if (!recentlyDetonated && !veryCloseActive) continue;
+      if (!victimPos || !g.pos) {
+        if (recentlyDetonated && ownerSteamId64 && g.owner === ownerSteamId64) {
+          return true;
+        }
+        continue;
+      }
+      if (dist3D(g.pos, victimPos) <= radius) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private findNearbyImpactGrenadeWeapon(
+    victimPos: { x: number; y: number; z: number } | null | undefined,
+    killer: GsiPlayerSnapshot,
+    killerThrows: RecentGsiGrenadeThrow[],
+    nowMs: number,
+    radius = 155,
+  ): TrackedGrenadeWeapon | null {
+    let bestKind: TrackedGrenadeEntityKind | null = null;
+    let bestDist = Number.POSITIVE_INFINITY;
+    if (victimPos) {
+      for (const g of this.trackedGsiGrenades.values()) {
+        if (g.kind === 'inferno') continue;
+        if (g.owner && g.owner !== killer.steamId64) continue;
+        if (g.kind === 'smoke' && g.effecttime > 0) continue; // bloomed smoke cloud cannot impact-kill
+        const recentEnough =
+          (g.disappearedAtMs === null && nowMs - g.lastSeenAtMs <= 350) ||
+          (g.disappearedAtMs !== null && nowMs - g.disappearedAtMs <= 550);
+        if (!recentEnough) continue;
+        const d = dist3D(g.pos, victimPos);
+        if (d <= radius && d < bestDist) {
+          bestDist = d;
+          bestKind = g.kind;
+        }
+      }
+    }
+
+    if (bestKind === 'firebomb') {
+      const fireThrow = killerThrows.find(
+        (t) =>
+          (t.weapon === 'molotov' || t.weapon === 'incgrenade') &&
+          nowMs - t.timestampMs <= 3500,
+      );
+      if (fireThrow) return fireThrow.weapon;
+      return killer.side === 'CT' ? 'incgrenade' : 'molotov';
+    }
+    if (bestKind === 'frag') return 'hegrenade';
+    if (bestKind === 'flashbang') return 'flashbang';
+    if (bestKind === 'smoke') return 'smokegrenade';
+    if (bestKind === 'decoy') return 'decoy';
+    return null;
+  }
+
+  private inferGsiKillWeapon(params: {
+    killerCur: GsiPlayerSnapshot;
+    killerPrev: GsiPlayerSnapshot;
+    victimCur: GsiPlayerSnapshot;
+    victimPrev: GsiPlayerSnapshot;
+    isHeadshot: boolean;
+    nowMs: number;
+  }): string {
+    const { killerCur, killerPrev, victimCur, victimPrev, isHeadshot, nowMs } = params;
+    const curKillerWeapon = killerCur.activeWeapon || 'knife';
+    const prevKillerWeapon = killerPrev.activeWeapon || '';
+    const victimPos = victimPrev.pos ?? victimCur.pos ?? null;
+    const killerThrows = this.getRecentGrenadeThrowsByPlayer(killerCur.steamId64, nowMs);
+
+    const isLowDmgUtilityActive =
+      curKillerWeapon === 'smokegrenade' ||
+      curKillerWeapon === 'flashbang' ||
+      curKillerWeapon === 'decoy';
+    const isAnyGrenadeOrNonFirearm =
+      isNonFirearmWeapon(curKillerWeapon) ||
+      curKillerWeapon === 'hegrenade' ||
+      curKillerWeapon === 'molotov' ||
+      curKillerWeapon === 'incgrenade';
+
+    const victimWasBurning =
+      victimPrev.burning > 0 ||
+      victimCur.burning > 0 ||
+      this.getRecentBurnPeak(victimCur.steamId64, nowMs) > 0;
+    const killerOwnsNearbyInferno = this.hasNearbyInferno(
+      victimPos,
+      killerCur.steamId64,
+      nowMs,
+      210,
+    );
+    const recentFireThrow = killerThrows.find(
+      (t) =>
+        (t.weapon === 'molotov' || t.weapon === 'incgrenade') &&
+        nowMs - t.timestampMs <= 8000,
+    );
+    const recentHeThrow = killerThrows.find(
+      (t) => t.weapon === 'hegrenade' && nowMs - t.timestampMs <= 3000,
+    );
+
+    if (!isHeadshot) {
+      // 1. Direct Grenade Impact Kill (1–3 HP): airborne molotov/incgrenade/HE/flash/smoke/decoy
+      // Check before burn/HE explosion when a grenade literally impacted a 1–2 HP player in mid-air
+      if (victimPrev.health <= 3 && !victimWasBurning) {
+        const impactFromEntity = this.findNearbyImpactGrenadeWeapon(
+          victimPos,
+          killerCur,
+          killerThrows,
+          nowMs,
+        );
+        if (impactFromEntity) {
+          return impactFromEntity;
+        }
+        const veryRecentThrow = killerThrows.find((t) => nowMs - t.timestampMs <= 2400);
+        if (veryRecentThrow && isAnyGrenadeOrNonFirearm) {
+          return veryRecentThrow.weapon;
+        }
+      }
+
+      // 2. Molotov / Incendiary Fire Burn Kill -> inferno
+      if (
+        (victimWasBurning && (isAnyGrenadeOrNonFirearm || killerOwnsNearbyInferno || Boolean(recentFireThrow))) ||
+        (killerOwnsNearbyInferno &&
+          (isAnyGrenadeOrNonFirearm || victimPrev.health <= 20))
+      ) {
+        // Only override an actively held firearm when victim was clearly burning in killer's inferno
+        // or had low HP consistent with a fire tick (prevents overwriting a full-HP AWP shot on a burning player)
+        if (
+          isAnyGrenadeOrNonFirearm ||
+          (killerOwnsNearbyInferno && victimPrev.health <= 25) ||
+          (victimWasBurning && Boolean(recentFireThrow) && victimPrev.health <= 25)
+        ) {
+          return 'inferno';
+        }
+      }
+
+      // 3. HE Grenade Explosion Kill -> hegrenade
+      const fragDetonatedNearby = this.hasRecentFragDetonation(
+        victimPos,
+        killerCur.steamId64,
+        nowMs,
+        420,
+      );
+      if (fragDetonatedNearby) {
+        return 'hegrenade';
+      }
+      if (recentHeThrow && isAnyGrenadeOrNonFirearm) {
+        return 'hegrenade';
+      }
+    }
+
+    // 4. Physically Impossible Smoke / Flash / Decoy Kill Guard:
+    // Smoke & flashbang can NEVER headshot and max out at 2 HP impact damage; decoy maxes at ~5 HP.
+    const impossibleUtilityKill =
+      (curKillerWeapon === 'smokegrenade' && (isHeadshot || victimPrev.health > 2)) ||
+      (curKillerWeapon === 'flashbang' && (isHeadshot || victimPrev.health > 2)) ||
+      (curKillerWeapon === 'decoy' && (isHeadshot || victimPrev.health > 6));
+
+    if (impossibleUtilityKill) {
+      if (!isHeadshot) {
+        if (recentHeThrow) return 'hegrenade';
+        if (victimWasBurning || recentFireThrow || killerOwnsNearbyInferno) return 'inferno';
+        const recentNonSmokeThrow = killerThrows.find(
+          (t) =>
+            (t.weapon === 'hegrenade' || t.weapon === 'molotov' || t.weapon === 'incgrenade') &&
+            nowMs - t.timestampMs <= 4500,
+        );
+        if (recentNonSmokeThrow) {
+          return recentNonSmokeThrow.weapon === 'hegrenade' ? 'hegrenade' : 'inferno';
+        }
+      }
+      if (prevKillerWeapon.length > 0 && !isNonFirearmWeapon(prevKillerWeapon)) {
+        return prevKillerWeapon;
+      }
+      if (killerCur.primaryFirearm) {
+        return killerCur.primaryFirearm;
+      }
+      if (killerPrev.primaryFirearm) {
+        return killerPrev.primaryFirearm;
+      }
+    }
+
+    // 5. Same-Tick Quick-Switch from Firearm to Knife / Utility Guard
+    const quickSwitchedFromFirearm =
+      isNonFirearmWeapon(curKillerWeapon) &&
+      prevKillerWeapon.length > 0 &&
+      !isNonFirearmWeapon(prevKillerWeapon) &&
+      (isHeadshot ||
+        isLowDmgUtilityActive ||
+        curKillerWeapon === 'knife' ||
+        curKillerWeapon.startsWith('knife_') ||
+        curKillerWeapon === 'bayonet' ||
+        curKillerWeapon === 'ctdefaultknife' ||
+        curKillerWeapon === 'c4');
+
+    if (quickSwitchedFromFirearm) {
+      return prevKillerWeapon;
+    }
+
+    return curKillerWeapon;
   }
 
   private inferLiveGsiKillModifiers(
@@ -1676,6 +2101,8 @@ export class KillfeedEngine {
         burning: Math.max(0, Math.round(parseFiniteNum(rawPlayer.state?.burning, 0))),
         smoked: Math.max(0, Math.round(parseFiniteNum(rawPlayer.state?.smoked, 0))),
         activeWeapon: extractActiveWeaponFromGsiWeapons(rawPlayer.weapons),
+        primaryFirearm: extractPrimaryFirearmFromGsiWeapons(rawPlayer.weapons),
+        grenadeCounts: extractGrenadeCountsFromGsiWeapons(rawPlayer.weapons),
         pos: parseGsiPosVec3(rawPlayer.position),
       });
     }
@@ -1707,6 +2134,9 @@ export class KillfeedEngine {
     if (this.gsiPlayers.size === 0 || mapChanged || roundSeeked || deathsRewound || nonCombatPhase) {
       if (mapChanged || roundSeeked || deathsRewound || nonCombatPhase) {
         this.recentGsiFlashed.clear();
+        this.recentGsiBurning.clear();
+        this.trackedGsiGrenades.clear();
+        this.recentGsiGrenadeThrows = [];
         this.lastActiveSmokePositions = [];
         this.lastActiveSmokeTimestampMs = 0;
       }
@@ -1718,6 +2148,9 @@ export class KillfeedEngine {
         if (snap.flashed > 0 && snap.health > 0) {
           this.recentGsiFlashed.set(snap.steamId64, { value: snap.flashed, timestampMs: nowMs });
         }
+        if (snap.burning > 0 && snap.health > 0) {
+          this.recentGsiBurning.set(snap.steamId64, { value: snap.burning, timestampMs: nowMs });
+        }
       }
       this.gsiPlayers = curMap;
       if (mapName) this.gsiBaselineMap = mapName;
@@ -1726,18 +2159,74 @@ export class KillfeedEngine {
       return { changed: false, events: [] };
     }
 
-    // Extract active smoke clouds once per GSI packet so both new kills and enriched log kills share them
+    // Detect per-player grenade throws (inventory count decreased between ticks)
+    this.recentGsiGrenadeThrows = this.recentGsiGrenadeThrows.filter(
+      (t) => nowMs - t.timestampMs <= GSI_GRENADE_THROW_RETENTION_MS,
+    );
+    for (const cur of curMap.values()) {
+      const prev = this.gsiPlayers.get(cur.steamId64);
+      if (!prev || prev.health <= 0) continue;
+      // Ignore weapon drops when a player dies on this exact tick (dying clears inventory)
+      if (cur.health <= 0) continue;
+      for (const gw of TRACKED_GRENADE_WEAPONS) {
+        if (prev.grenadeCounts[gw] > cur.grenadeCounts[gw]) {
+          this.recentGsiGrenadeThrows.push({
+            steamId64: cur.steamId64,
+            weapon: gw,
+            timestampMs: nowMs,
+          });
+        }
+      }
+    }
+
+    // Track active & just-detonated grenades (inferno, frag, firebomb, smoke, flashbang, decoy)
     const activeSmokePositions: Array<{ x: number; y: number; z: number }> = [];
     const rawG = payload.grenades ?? payload.allgrenades;
     if (rawG && typeof rawG === 'object') {
-      for (const g of Object.values(rawG)) {
+      const seenGrenadeIds = new Set<string>();
+      for (const [gid, g] of Object.entries(rawG)) {
         if (!g || typeof g !== 'object') continue;
-        const gt = String(g.type ?? '').toLowerCase();
-        if (gt !== 'smoke' && gt !== 'smokegrenade') continue;
+        const kind = classifyGsiGrenadeEntityKind(String(g.type ?? ''));
+        if (!kind) continue;
+        seenGrenadeIds.add(gid);
         const eff = parseFiniteNum(g.effecttime, 0);
-        if (eff <= 0) continue;
         const pos = parseGsiPosVec3(g.position);
-        if (pos) activeSmokePositions.push(pos);
+        const flames: Array<{ x: number; y: number; z: number }> = [];
+        if (kind === 'inferno' && g.flames && typeof g.flames === 'object') {
+          for (const rawFlame of Object.values(g.flames)) {
+            const fp = parseGsiPosVec3(rawFlame);
+            if (fp) flames.push(fp);
+          }
+        }
+        const owner = typeof g.owner === 'string' ? g.owner.trim() : '';
+        this.trackedGsiGrenades.set(gid, {
+          id: gid,
+          kind,
+          owner,
+          pos,
+          flames,
+          effecttime: eff,
+          lastSeenAtMs: nowMs,
+          disappearedAtMs: null,
+        });
+        if (kind === 'smoke' && eff > 0 && pos) {
+          activeSmokePositions.push(pos);
+        }
+      }
+      // Mark grenades that disappeared on this tick (e.g., HE detonated, firebomb burst)
+      for (const [gid, tracked] of this.trackedGsiGrenades.entries()) {
+        if (!seenGrenadeIds.has(gid) && tracked.disappearedAtMs === null) {
+          tracked.disappearedAtMs = nowMs;
+        }
+        if (nowMs - tracked.lastSeenAtMs > GSI_GRENADE_ENTITY_RETENTION_MS) {
+          this.trackedGsiGrenades.delete(gid);
+        }
+      }
+    } else {
+      for (const [gid, tracked] of this.trackedGsiGrenades.entries()) {
+        if (nowMs - tracked.lastSeenAtMs > GSI_GRENADE_ENTITY_RETENTION_MS) {
+          this.trackedGsiGrenades.delete(gid);
+        }
       }
     }
     if (activeSmokePositions.length > 0 || rawG !== undefined) {
@@ -2002,7 +2491,21 @@ export class KillfeedEngine {
         }
 
         if (!matchedKiller) {
-          const weapon = bombExploded ? 'c4' : 'world';
+          const victimPos = victimPrev.pos ?? victimCur.pos ?? null;
+          const selfBurn =
+            victimPrev.burning > 0 ||
+            victimCur.burning > 0 ||
+            this.getRecentBurnPeak(victimCur.steamId64, nowMs) > 0 ||
+            this.hasNearbyInferno(victimPos, null, nowMs, 175);
+          const selfFrag =
+            !selfBurn && this.hasRecentFragDetonation(victimPos, null, nowMs, 380);
+          const weapon = bombExploded
+            ? 'c4'
+            : selfBurn
+            ? 'inferno'
+            : selfFrag
+            ? 'hegrenade'
+            : 'world';
           this.seqCounter += 1;
           this.totalEventsParsed += 1;
           this.gsiLastKillAtMs = nowMs;
@@ -2101,19 +2604,17 @@ export class KillfeedEngine {
             victimPrev.pos ?? victimCur.pos,
             activeSmokePositions,
           );
-        const curKillerWeapon = matchedKiller.cur.activeWeapon || 'knife';
-        const prevKillerWeapon = matchedKiller.prev.activeWeapon || '';
-        const quickSwitchedFromFirearm =
-          isNonFirearmWeapon(curKillerWeapon) &&
-          prevKillerWeapon.length > 0 &&
-          !isNonFirearmWeapon(prevKillerWeapon) &&
-          (isHeadshot || curKillerWeapon === 'knife' || curKillerWeapon.startsWith('knife_') || curKillerWeapon === 'bayonet' || curKillerWeapon === 'ctdefaultknife');
         const resolvedWeapon =
           demoHint?.weapon && demoHint.weapon.trim().length > 0
             ? normalizeKillfeedWeapon(demoHint.weapon)
-            : quickSwitchedFromFirearm
-            ? prevKillerWeapon
-            : curKillerWeapon;
+            : this.inferGsiKillWeapon({
+                killerCur: matchedKiller.cur,
+                killerPrev: matchedKiller.prev,
+                victimCur,
+                victimPrev,
+                isHeadshot,
+                nowMs,
+              });
         const isTeamKill =
           matchedKiller.isTeamKill ||
           Boolean(killerRef.side && victimRef.side && killerRef.side === victimRef.side);
@@ -2150,7 +2651,7 @@ export class KillfeedEngine {
       }
     }
 
-    // Record fresh flash peaks for living players so brief trade-death/tick-jitter blind kills still register
+    // Record fresh flash & burn peaks for living players so brief trade-death/tick-jitter kills still register
     for (const snap of curMap.values()) {
       if (snap.health > 0 && snap.flashed > 0) {
         const existingPeak = this.recentGsiFlashed.get(snap.steamId64);
@@ -2163,6 +2664,19 @@ export class KillfeedEngine {
         const existingPeak = this.recentGsiFlashed.get(snap.steamId64);
         if (existingPeak && nowMs - existingPeak.timestampMs > GSI_FLASH_RECENT_WINDOW_MS) {
           this.recentGsiFlashed.delete(snap.steamId64);
+        }
+      }
+      if (snap.health > 0 && snap.burning > 0) {
+        const existingBurn = this.recentGsiBurning.get(snap.steamId64);
+        const nextBurn =
+          existingBurn && nowMs - existingBurn.timestampMs <= GSI_BURN_RECENT_WINDOW_MS
+            ? Math.max(snap.burning, existingBurn.value)
+            : snap.burning;
+        this.recentGsiBurning.set(snap.steamId64, { value: nextBurn, timestampMs: nowMs });
+      } else if (snap.health <= 0) {
+        const existingBurn = this.recentGsiBurning.get(snap.steamId64);
+        if (existingBurn && nowMs - existingBurn.timestampMs > GSI_BURN_RECENT_WINDOW_MS) {
+          this.recentGsiBurning.delete(snap.steamId64);
         }
       }
     }

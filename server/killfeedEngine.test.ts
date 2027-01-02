@@ -868,6 +868,363 @@ test('KillfeedEngine GSI preserves AWP when AWPer quick-switches to knife on kil
   assert.equal(engine.setHostTimescale(2, t0 + 250), false);
 });
 
+test('KillfeedEngine GSI resolves molotov/incendiary burn kill as inferno even when killer switched to smokegrenade', () => {
+  const engine = new KillfeedEngine({ entryDurationMs: 6000, maxEntries: 5 });
+  const t0 = 5_000_000;
+
+  engine.ingestGsiSnapshot(
+    {
+      map: { name: 'de_inferno', phase: 'live', round: 6 },
+      round: { phase: 'live' },
+      allplayers: {
+        '76561198000000001': {
+          name: 'ropz',
+          team: 'CT',
+          position: '0, 0, 0',
+          state: { health: 100, round_kills: 0, round_killhs: 0 },
+          match_stats: { kills: 5, assists: 0, deaths: 2 },
+          weapons: {
+            weapon_0: { name: 'weapon_m4a1_silencer', type: 'Rifle', state: 'holstered' },
+            weapon_1: { name: 'weapon_incgrenade', type: 'Grenade', state: 'active' },
+            weapon_2: { name: 'weapon_smokegrenade', type: 'Grenade', state: 'holstered' },
+          },
+        },
+        '76561198000000002': {
+          name: 'donk',
+          team: 'T',
+          position: '240, 120, 0',
+          state: { health: 40, burning: 0, round_kills: 0, round_killhs: 0 },
+          match_stats: { kills: 6, assists: 0, deaths: 2 },
+        },
+      },
+    },
+    undefined,
+    t0,
+  );
+
+  engine.ingestGsiSnapshot(
+    {
+      map: { name: 'de_inferno', phase: 'live', round: 6 },
+      round: { phase: 'live' },
+      allgrenades: {
+        '42': {
+          owner: '76561198000000001',
+          type: 'inferno',
+          flames: {
+            flame_0: '245, 118, 0',
+            flame_1: '260, 130, 0',
+          },
+        },
+      },
+      allplayers: {
+        '76561198000000001': {
+          name: 'ropz',
+          team: 'CT',
+          position: '0, 0, 0',
+          state: { health: 100, round_kills: 0, round_killhs: 0 },
+          match_stats: { kills: 5, assists: 0, deaths: 2 },
+          weapons: {
+            weapon_0: { name: 'weapon_m4a1_silencer', type: 'Rifle', state: 'holstered' },
+            weapon_2: { name: 'weapon_smokegrenade', type: 'Grenade', state: 'active' },
+          },
+        },
+        '76561198000000002': {
+          name: 'donk',
+          team: 'T',
+          position: '240, 120, 0',
+          state: { health: 12, burning: 255, round_kills: 0, round_killhs: 0 },
+          match_stats: { kills: 6, assists: 0, deaths: 2 },
+        },
+      },
+    },
+    undefined,
+    t0 + 600,
+  );
+
+  const res = engine.ingestGsiSnapshot(
+    {
+      map: { name: 'de_inferno', phase: 'live', round: 6 },
+      round: { phase: 'live' },
+      allgrenades: {
+        '42': {
+          owner: '76561198000000001',
+          type: 'inferno',
+          flames: {
+            flame_0: '245, 118, 0',
+          },
+        },
+      },
+      allplayers: {
+        '76561198000000001': {
+          name: 'ropz',
+          team: 'CT',
+          position: '0, 0, 0',
+          state: { health: 100, round_kills: 1, round_killhs: 0 },
+          match_stats: { kills: 6, assists: 0, deaths: 2 },
+          weapons: {
+            weapon_0: { name: 'weapon_m4a1_silencer', type: 'Rifle', state: 'holstered' },
+            weapon_2: { name: 'weapon_smokegrenade', type: 'Grenade', state: 'active' },
+          },
+        },
+        '76561198000000002': {
+          name: 'donk',
+          team: 'T',
+          position: '240, 120, 0',
+          state: { health: 0, burning: 0, round_kills: 0, round_killhs: 0 },
+          match_stats: { kills: 6, assists: 0, deaths: 3 },
+        },
+      },
+    },
+    undefined,
+    t0 + 900,
+  );
+
+  assert.equal(res.events.length, 1);
+  assert.equal(res.events[0].weapon, 'inferno');
+});
+
+test('KillfeedEngine GSI resolves HE grenade detonation kill as hegrenade even when killer auto-switched to smokegrenade', () => {
+  const engine = new KillfeedEngine({ entryDurationMs: 6000, maxEntries: 5 });
+  const t0 = 6_000_000;
+
+  engine.ingestGsiSnapshot(
+    {
+      map: { name: 'de_mirage', phase: 'live', round: 3 },
+      round: { phase: 'live' },
+      allplayers: {
+        '76561198000000001': {
+          name: 'NiKo',
+          team: 'CT',
+          position: '0, 0, 0',
+          state: { health: 100, round_kills: 0, round_killhs: 0 },
+          match_stats: { kills: 2, assists: 0, deaths: 1 },
+          weapons: {
+            weapon_0: { name: 'weapon_m4a1', type: 'Rifle', state: 'holstered' },
+            weapon_1: { name: 'weapon_hegrenade', type: 'Grenade', state: 'active' },
+            weapon_2: { name: 'weapon_smokegrenade', type: 'Grenade', state: 'holstered' },
+          },
+        },
+        '76561198000000002': {
+          name: 'm0NESY',
+          team: 'T',
+          position: '300, 100, 0',
+          state: { health: 45, round_kills: 0, round_killhs: 0 },
+          match_stats: { kills: 3, assists: 0, deaths: 1 },
+        },
+      },
+    },
+    undefined,
+    t0,
+  );
+
+  engine.ingestGsiSnapshot(
+    {
+      map: { name: 'de_mirage', phase: 'live', round: 3 },
+      round: { phase: 'live' },
+      allgrenades: {
+        '99': {
+          owner: '76561198000000001',
+          type: 'frag',
+          position: '290, 110, 15',
+        },
+      },
+      allplayers: {
+        '76561198000000001': {
+          name: 'NiKo',
+          team: 'CT',
+          position: '0, 0, 0',
+          state: { health: 100, round_kills: 0, round_killhs: 0 },
+          match_stats: { kills: 2, assists: 0, deaths: 1 },
+          weapons: {
+            weapon_0: { name: 'weapon_m4a1', type: 'Rifle', state: 'holstered' },
+            weapon_2: { name: 'weapon_smokegrenade', type: 'Grenade', state: 'active' },
+          },
+        },
+        '76561198000000002': {
+          name: 'm0NESY',
+          team: 'T',
+          position: '300, 100, 0',
+          state: { health: 45, round_kills: 0, round_killhs: 0 },
+          match_stats: { kills: 3, assists: 0, deaths: 1 },
+        },
+      },
+    },
+    undefined,
+    t0 + 500,
+  );
+
+  const res = engine.ingestGsiSnapshot(
+    {
+      map: { name: 'de_mirage', phase: 'live', round: 3 },
+      round: { phase: 'live' },
+      allgrenades: {},
+      allplayers: {
+        '76561198000000001': {
+          name: 'NiKo',
+          team: 'CT',
+          position: '0, 0, 0',
+          state: { health: 100, round_kills: 1, round_killhs: 0 },
+          match_stats: { kills: 3, assists: 0, deaths: 1 },
+          weapons: {
+            weapon_0: { name: 'weapon_m4a1', type: 'Rifle', state: 'holstered' },
+            weapon_2: { name: 'weapon_smokegrenade', type: 'Grenade', state: 'active' },
+          },
+        },
+        '76561198000000002': {
+          name: 'm0NESY',
+          team: 'T',
+          position: '300, 100, 0',
+          state: { health: 0, round_kills: 0, round_killhs: 0 },
+          match_stats: { kills: 3, assists: 0, deaths: 2 },
+        },
+      },
+    },
+    undefined,
+    t0 + 700,
+  );
+
+  assert.equal(res.events.length, 1);
+  assert.equal(res.events[0].weapon, 'hegrenade');
+});
+
+test('KillfeedEngine GSI resolves direct grenade impact kill (1-2 HP) by incendiary without substituting smokegrenade', () => {
+  const engine = new KillfeedEngine({ entryDurationMs: 6000, maxEntries: 5 });
+  const t0 = 7_000_000;
+
+  engine.ingestGsiSnapshot(
+    {
+      map: { name: 'de_nuke', phase: 'live', round: 9 },
+      round: { phase: 'live' },
+      allplayers: {
+        '76561198000000001': {
+          name: 'karrigan',
+          team: 'CT',
+          position: '0, 0, 0',
+          state: { health: 100, round_kills: 0, round_killhs: 0 },
+          match_stats: { kills: 4, assists: 0, deaths: 4 },
+          weapons: {
+            weapon_0: { name: 'weapon_incgrenade', type: 'Grenade', state: 'active' },
+            weapon_1: { name: 'weapon_smokegrenade', type: 'Grenade', state: 'holstered' },
+          },
+        },
+        '76561198000000002': {
+          name: 'sh1ro',
+          team: 'T',
+          position: '180, 50, 0',
+          state: { health: 1, burning: 0, round_kills: 0, round_killhs: 0 },
+          match_stats: { kills: 9, assists: 0, deaths: 3 },
+        },
+      },
+    },
+    undefined,
+    t0,
+  );
+
+  const res = engine.ingestGsiSnapshot(
+    {
+      map: { name: 'de_nuke', phase: 'live', round: 9 },
+      round: { phase: 'live' },
+      allgrenades: {
+        '105': {
+          owner: '76561198000000001',
+          type: 'firebomb',
+          position: '178, 52, 40',
+        },
+      },
+      allplayers: {
+        '76561198000000001': {
+          name: 'karrigan',
+          team: 'CT',
+          position: '0, 0, 0',
+          state: { health: 100, round_kills: 1, round_killhs: 0 },
+          match_stats: { kills: 5, assists: 0, deaths: 4 },
+          weapons: {
+            weapon_1: { name: 'weapon_smokegrenade', type: 'Grenade', state: 'active' },
+          },
+        },
+        '76561198000000002': {
+          name: 'sh1ro',
+          team: 'T',
+          position: '180, 50, 0',
+          state: { health: 0, burning: 0, round_kills: 0, round_killhs: 0 },
+          match_stats: { kills: 9, assists: 0, deaths: 4 },
+        },
+      },
+    },
+    undefined,
+    t0 + 250,
+  );
+
+  assert.equal(res.events.length, 1);
+  assert.equal(res.events[0].weapon, 'incgrenade');
+});
+
+test('KillfeedEngine GSI never emits smokegrenade on a body-shot rifle kill with same-tick quick-switch to smoke', () => {
+  const engine = new KillfeedEngine({ entryDurationMs: 6000, maxEntries: 5 });
+  const t0 = 8_000_000;
+
+  engine.ingestGsiSnapshot(
+    {
+      map: { name: 'de_ancient', phase: 'live', round: 4 },
+      round: { phase: 'live' },
+      allplayers: {
+        '76561198000000001': {
+          name: 'b1t',
+          team: 'T',
+          position: '0, 0, 0',
+          state: { health: 100, round_kills: 0, round_killhs: 0 },
+          match_stats: { kills: 5, assists: 0, deaths: 1 },
+          weapons: {
+            weapon_0: { name: 'weapon_ak47', type: 'Rifle', state: 'active' },
+            weapon_1: { name: 'weapon_smokegrenade', type: 'Grenade', state: 'holstered' },
+          },
+        },
+        '76561198000000002': {
+          name: 'jL',
+          team: 'CT',
+          position: '400, 0, 0',
+          state: { health: 28, round_kills: 0, round_killhs: 0 },
+          match_stats: { kills: 4, assists: 0, deaths: 2 },
+        },
+      },
+    },
+    undefined,
+    t0,
+  );
+
+  const res = engine.ingestGsiSnapshot(
+    {
+      map: { name: 'de_ancient', phase: 'live', round: 4 },
+      round: { phase: 'live' },
+      allplayers: {
+        '76561198000000001': {
+          name: 'b1t',
+          team: 'T',
+          position: '0, 0, 0',
+          state: { health: 100, round_kills: 1, round_killhs: 0 },
+          match_stats: { kills: 6, assists: 0, deaths: 1 },
+          weapons: {
+            weapon_0: { name: 'weapon_ak47', type: 'Rifle', state: 'holstered' },
+            weapon_1: { name: 'weapon_smokegrenade', type: 'Grenade', state: 'active' },
+          },
+        },
+        '76561198000000002': {
+          name: 'jL',
+          team: 'CT',
+          position: '400, 0, 0',
+          state: { health: 0, round_kills: 0, round_killhs: 0 },
+          match_stats: { kills: 4, assists: 0, deaths: 3 },
+        },
+      },
+    },
+    undefined,
+    t0 + 120,
+  );
+
+  assert.equal(res.events.length, 1);
+  assert.equal(res.events[0].weapon, 'ak47');
+});
+
 
 
 

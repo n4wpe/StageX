@@ -16,7 +16,7 @@ import { IemArenaShell } from './IemArenaShell';
 
 const LEGEND_FONT =
   "var(--stagex-hud-font-legend, 'Legend', 'Calps Sans', ui-sans-serif, sans-serif)";
-const TEAM_NAME_SLOT_MAX_PX = 340;
+const TEAM_NAME_SLOT_MAX_PX = 460;
 const ROW_STAGGER_STEP_MS = 70;
 const TILE_ENTRANCE_BASE_DELAY_MS = 520;
 const NAME_OUTWARD_OFFSET_MS = 85;
@@ -122,7 +122,14 @@ export function FixturesScene() {
   const defaultTimezone = (fixturesScene.defaultTimezone || 'BRT').trim().toUpperCase();
 
   const visibleRows = fixturesScene.rows.slice(0, 6);
-  const rowHeightPx = visibleRows.length >= 6 ? 104 : 114;
+  const rowHeightPx =
+    visibleRows.length <= 3
+      ? 136
+      : visibleRows.length === 4
+      ? 128
+      : visibleRows.length === 5
+      ? 118
+      : 110;
 
   return (
     <IemArenaShell
@@ -131,7 +138,7 @@ export function FixturesScene() {
       verticalSubtitle={streamSubtitle}
       railTestId="fixtures-tourney-panel"
     >
-      <div className="stagex-fixtures-wrapper flex h-full w-full flex-col items-center justify-center">
+      <div className="stagex-fixtures-wrapper flex h-full w-full flex-col items-stretch justify-center">
         {stageHeading && (
           <header
             data-testid="fixtures-stage-heading"
@@ -142,7 +149,7 @@ export function FixturesScene() {
             }
             className={`${
               isEmbeddedMonitor ? '' : 'animate-swift-drop-down'
-            } mb-[28px] flex w-full max-w-[1280px] items-center justify-start border-b border-white/12 pb-[16px]`}
+            } mb-[20px] flex w-full items-center justify-start border-b border-white/12 pb-[14px]`}
           >
             <span
               style={{ fontFamily: LEGEND_FONT }}
@@ -168,7 +175,7 @@ export function FixturesScene() {
         ) : (
           <div
             data-testid="fixtures-rows-stack"
-            className="flex w-full max-w-[1280px] flex-col gap-[14px]"
+            className="flex w-full flex-col gap-[14px]"
           >
             {visibleRows.map((row, index) => {
               const tileDelayMs = TILE_ENTRANCE_BASE_DELAY_MS + index * ROW_STAGGER_STEP_MS;

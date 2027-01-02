@@ -104,10 +104,10 @@ const HUD_CUTOUT_GUIDES: Array<{
   {
     id: 'focused-player',
     label: 'Focused Card',
-    leftPct: (606 / 1920) * 100,
-    topPct: (975 / 1080) * 100,
-    widthPct: (708 / 1920) * 100,
-    heightPct: (99 / 1080) * 100,
+    leftPct: (604.5 / 1920) * 100,
+    topPct: (812 / 1080) * 100,
+    widthPct: (711 / 1920) * 100,
+    heightPct: (166 / 1080) * 100,
   },
 ];
 

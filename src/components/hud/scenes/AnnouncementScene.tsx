@@ -60,12 +60,12 @@ export function AnnouncementScene() {
       verticalSubtitle={announcement.tag || 'OFFICIAL'}
       railTestId="announcement-right-identity-strip"
     >
-      <div className="stagex-announcement-wrapper flex h-full w-full items-center justify-center px-[36px]">
-        <article className="flex w-full max-w-[1320px] flex-col overflow-hidden rounded-none border border-white/12 bg-[#050A16]/62 backdrop-blur-[6px]">
+      <div className="stagex-announcement-wrapper flex h-full w-full items-center justify-center">
+        <article className="flex w-full flex-col overflow-hidden rounded-none border border-white/12 bg-[#050A16]/68 backdrop-blur-[6px]">
           {/* Clean Top Gold Broadcast Rule (no thick left border cliché) */}
           <div className="h-[4px] w-full bg-[#FFEE00]" />
 
-          <div className="flex flex-col gap-[28px] px-[56px] py-[52px]">
+          <div className="flex flex-col gap-[26px] px-[48px] py-[44px]">
             <h1
               data-testid="announcement-headline"
               style={{

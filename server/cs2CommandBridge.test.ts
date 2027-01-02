@@ -22,7 +22,9 @@ import { getCommandCompatWarning } from '../src/utils/csConsoleCommands';
 test('sanitizeCs2Command accepts allowlisted observer, camera, and demo commands', () => {
   const valid = [
     'spec_player 3',
-    'spec_player 0',
+    'spec_player 10',
+    'spec_player "s1mple"',
+    'spec_player "NiKo"',
     'spec_player_by_name "m0NESY"',
     'spec_player_by_name PlayerA',
     'spec_autodirector 0; spec_mode 4',
@@ -88,7 +90,7 @@ test('sanitizeCs2Command blocks disallowed commands, injection attempts, and inv
     'exec evil.cfg',
     'bind F11 "quit"',
     'spec_player 3; quit',
-    'spec_player "s1mple"',
+    'spec_player 0',
     'spec_mode 4; spec_player 6',
     'spec_autodirector 0; spec_mode 4; spec_player 0',
     'spec_autodirector 0; spec_mode 4; spec_player "s1mple"',

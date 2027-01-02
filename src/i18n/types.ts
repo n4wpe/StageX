@@ -599,6 +599,37 @@ export interface UiTranslationCatalog {
     editFixtureTitle: string;
     matchupsSceneTitle: string;
     noFixtures: string;
+    bracketModes: {
+      gsl: string;
+      roundRobinMatrix: string;
+      singleElim4: string;
+      singleElim8: string;
+      doubleElim8: string;
+      swiss8: string;
+      swiss16: string;
+    };
+    bracketModesShort: {
+      gsl: string;
+      roundRobinMatrix: string;
+      singleElim4: string;
+      singleElim8: string;
+      doubleElim8: string;
+      swiss8: string;
+      swiss16: string;
+    };
+    bracketFormatDesc: string;
+    matrixInfoNotice: string;
+    swissLiveTitle: string;
+    swissLiveDesc: string;
+    swissSyncRoundBtn: string;
+    swissSyncedToast: string;
+    swissRoundTab: string;
+    swissSeedHeader: string;
+    swissRecordHeader: string;
+    swissBuchholzHeader: string;
+    swissRdHeader: string;
+    swissStatusHeader: string;
+    swissEmptyNotice: string;
   };
   teams: {
     tabs: {
@@ -999,6 +1030,31 @@ export interface HudTranslationCatalog {
     seeYouNextDay: string;
     tbd: string;
     vs: string;
+    roundRobinMatrix: string;
+    doubleElim8: string;
+    swissStage8: string;
+    swissStage16: string;
+    swissRoundProgress: string;
+    swissQualified: string;
+    swissEliminated: string;
+    swissActive: string;
+    swissLiveSeeds: string;
+    swissBuchholzRule: string;
+    swissNextRoundTitle: string;
+    swissStageComplete: string;
+    swissAutoPaired: string;
+    swissAdvanceMatch: string;
+    swissElimMatch: string;
+    upperBracket: string;
+    lowerBracket: string;
+    grandFinal: string;
+    lowerBracketFeedsFinal: string;
+    teamColumn: string;
+    formColumn: string;
+    seedColumn: string;
+    statusColumn: string;
+    teamsCountLabel: string;
+    noTeamsAssigned: string;
   };
   roundHistory: {
     title: string;

@@ -49,7 +49,6 @@ import {
   getTeamBySlot,
 } from '../../utils/webVetoEngine';
 import { TeamLogo } from '../shared/TeamLogo';
-import { LiveGsiPlayerScanner } from '../shared/LiveGsiPlayerScanner';
 import { DraftInput } from '../shared/DraftInput';
 import {
   AdminSubNav,
@@ -62,8 +61,8 @@ import { ForfeitControlCard } from './ForfeitControlCard';
 import { HudDisplayOptionsPanel } from './HudDisplayOptionsPanel';
 import { LabelTeamStylesSection } from './LabelTeamStylesSection';
 
-type MatchDeckId = 'setup' | 'veto' | 'styles' | 'scanner';
-const MATCH_SUBNAV_IDS: readonly MatchDeckId[] = ['setup', 'veto', 'styles', 'scanner'] as const;
+type MatchDeckId = 'setup' | 'veto' | 'styles';
+const MATCH_SUBNAV_IDS: readonly MatchDeckId[] = ['setup', 'veto', 'styles'] as const;
 
 export function MatchOverlaysTab({ onNavigate }: { onNavigate?: (route: StageXRoute) => void } = {}) {
   const {
@@ -263,7 +262,6 @@ pause`;
       accent: 'cyan',
     },
     { id: 'styles', label: ui.match.tabs.styles ?? ui.theme.tabs.identity, icon: Tag, accent: 'amber' },
-    { id: 'scanner', label: ui.match.tabs.scanner, icon: Radio, accent: 'cyan' },
   ];
 
   const resolvePickerValue = (step: VetoStep): 'TEAM_A' | 'TEAM_B' | 'DECIDER' =>
@@ -1696,13 +1694,6 @@ pause`;
         {activeDeck === 'styles' && (
           <div data-testid="match-deck-styles">
             <LabelTeamStylesSection />
-          </div>
-        )}
-
-        {/* Deck 4: Live GSI Scanner */}
-        {activeDeck === 'scanner' && (
-          <div data-testid="match-deck-scanner">
-            <LiveGsiPlayerScanner />
           </div>
         )}
       </div>

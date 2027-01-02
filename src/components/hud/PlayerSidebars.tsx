@@ -550,7 +550,7 @@ export const SidePlayerBar = React.memo(function SidePlayerBar({
   const { hud } = useHudTranslation();
   const isLeft = align === 'left';
   const isCt = side === 'CT';
-  const row2StatColor = player.isAlive ? '#FFFFFF' : '#B9B9BB';
+  const row2StatColor = '#FFFFFF';
   const eliminationCurve = `${eliminationDurationMs}ms ${HUD_CUBIC_EASE}`;
   const transitionBar = `width ${eliminationCurve}, height ${eliminationCurve}`;
   const rowEntryTransition = computePlayerCardRowEntryTransition({
@@ -664,7 +664,7 @@ export const SidePlayerBar = React.memo(function SidePlayerBar({
                 : bombSurvivalStatus === 'survive'
                   ? 'linear-gradient(180deg, #22C55E 0%, #16A34A 100%)'
                   : resolveThemedSideVerticalGradient(side, hudTheme),
-            color: player.isAlive ? '#FFFFFF' : '#94A3B8',
+            color: '#FFFFFF',
             borderColor: player.isAlive ? '#FFFFFF' : 'rgba(255, 255, 255, 0.4)',
             opacity: isCardConcealed ? 0 : 1,
             transform: isCardConcealed ? 'translateY(-50%) scale(0.75)' : 'translateY(-50%) scale(1)',
@@ -740,7 +740,7 @@ export const SidePlayerBar = React.memo(function SidePlayerBar({
             isLeft ? 'flex-row' : 'flex-row-reverse'
           }`}
         >
-        {/* Split Dark Surface Layer: Avatar tile stays 100% opacity; Dead card body (excluding avatar) drops to 85% opacity while all text above remains 100% opaque */}
+        {/* Split Dark Surface Layer: Both alive and dead card surfaces stay at 100% of sidebar background opacity while all text above remains 100% opaque */}
         <div
           aria-hidden="true"
           style={{
@@ -770,7 +770,7 @@ export const SidePlayerBar = React.memo(function SidePlayerBar({
               flex: 1,
               height: '100%',
               backgroundColor: hudTheme.cardSurfaceColor,
-              opacity: (player.isAlive ? 1 : 0.85) * (hudTheme.sidebarsBgOpacity / 100),
+              opacity: hudTheme.sidebarsBgOpacity / 100,
               transition: `opacity ${eliminationCurve}`,
             }}
           />
@@ -854,7 +854,7 @@ export const SidePlayerBar = React.memo(function SidePlayerBar({
           style={{ zIndex: 10 }}
           className="relative z-10 flex h-full min-w-0 flex-1 flex-col"
         >
-          {/* Dead Player Outer-Column Elimination Zone (65px x 86px, skull or /icons/solidx.png for China version, #B9B9BB @ 100% opacity) */}
+          {/* Dead Player Outer-Column Elimination Zone (65px x 86px, skull or /icons/solidx.png for China version, #FFFFFF @ 100% opacity) */}
           <div
             data-testid={`player-dead-skull-${player.steamId64}`}
             data-broadcast-edition={isChinaVersion ? 'CHINA' : 'WORLD'}
@@ -872,7 +872,7 @@ export const SidePlayerBar = React.memo(function SidePlayerBar({
           >
             <HudSvgMaskIcon
               src={isChinaVersion ? '/icons/solidx.png' : '/icons/elimination.svg'}
-              color="#B9B9BB"
+              color="#FFFFFF"
               widthPx={isChinaVersion ? 30 : 36}
               heightPx={isChinaVersion ? 30 : 38}
               opacity={1}
@@ -1010,9 +1010,7 @@ export const SidePlayerBar = React.memo(function SidePlayerBar({
                       padding: 0,
                       margin: 0,
                     }}
-                    className={`font-calps font-normal tracking-[0.01em] transition-colors duration-300 ${
-                      player.isAlive ? 'text-white' : 'text-[#B9B9BB]'
-                    }`}
+                    className="font-calps font-normal tracking-[0.01em] text-white transition-colors duration-300"
                     innerClassName="sidebar-name-cap-ratio"
                   />
                 </div>
@@ -1363,7 +1361,7 @@ export const SidePlayerBar = React.memo(function SidePlayerBar({
                   data-testid={`player-money-${player.steamId64}`}
                   style={{
                     ...ZERO_METRIC_TRIM_STYLE,
-                    color: player.isAlive ? hudTheme.moneyColor : '#B9B9BB',
+                    color: player.isAlive ? hudTheme.moneyColor : '#FFFFFF',
                     opacity: 1,
                   }}
                   className="font-legend legend-cap-15 font-normal tabular-nums whitespace-nowrap"
@@ -1385,13 +1383,13 @@ export const SidePlayerBar = React.memo(function SidePlayerBar({
                       : { right: showRoundKills ? '126px' : '166px' }),
                     fontFamily: "var(--stagex-hud-font-legend, 'Legend', 'Calps Sans', ui-sans-serif, sans-serif)",
                     fontWeight: 400,
-                    color: '#B9B9BB',
+                    color: '#FFFFFF',
                     opacity: 1,
                   }}
                   className="pointer-events-none inline-flex h-[20px] items-center gap-[4px] font-legend legend-cap-15 font-normal tabular-nums whitespace-nowrap"
                 >
-                  <span style={{ ...ZERO_METRIC_TRIM_STYLE, fontWeight: 400, color: '#B9B9BB', opacity: 1 }}>{hud.overlays.adr}</span>
-                  <span style={{ ...ZERO_METRIC_TRIM_STYLE, fontWeight: 400, color: '#B9B9BB', opacity: 1 }}>{displayAdr}</span>
+                  <span style={{ ...ZERO_METRIC_TRIM_STYLE, fontWeight: 400, color: '#FFFFFF', opacity: 1 }}>{hud.overlays.adr}</span>
+                  <span style={{ ...ZERO_METRIC_TRIM_STYLE, fontWeight: 400, color: '#FFFFFF', opacity: 1 }}>{displayAdr}</span>
                 </span>
               )}
 

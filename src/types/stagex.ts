@@ -542,7 +542,14 @@ export interface MapOverviewPlayerOverride {
   startY?: number;
 }
 
-export type BracketFormatMode = 'GSL' | 'SINGLE_ELIM_4' | 'SINGLE_ELIM_8';
+export type BracketFormatMode =
+  | 'GSL'
+  | 'ROUND_ROBIN_MATRIX'
+  | 'SINGLE_ELIM_4'
+  | 'SINGLE_ELIM_8'
+  | 'DOUBLE_ELIM_8'
+  | 'SWISS_8'
+  | 'SWISS_16';
 
 export interface StandingsTeamOverride {
   played?: number;

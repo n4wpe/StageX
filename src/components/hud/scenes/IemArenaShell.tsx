@@ -295,7 +295,11 @@ export const IemArenaShell: React.FC<IemArenaShellProps> = ({
                   {/* Unboxed Scene Content Stage */}
                   <div
                     className={`relative z-10 flex h-full w-full flex-col overflow-hidden ${
-                      showVerticalLockup ? 'pl-[196px] pr-[56px] py-[44px]' : ''
+                      showVerticalLockup
+                        ? hasSubtitle
+                          ? 'pl-[174px] pr-[28px] py-[24px]'
+                          : 'pl-[130px] pr-[28px] py-[24px]'
+                        : ''
                     }`}
                   >
                     {children}

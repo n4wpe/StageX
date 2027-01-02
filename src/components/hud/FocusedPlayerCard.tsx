@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { User } from 'lucide-react';
 import { useStageX } from '../../context/StageXContext';
 import type { NormalizedPlayer } from '../../utils/gsiDataHandler';
@@ -21,6 +21,7 @@ import {
 } from '../shared/KdaBroadcastIcons';
 import { getLogoColorFilter, resolveTeamLogoBgColor } from '../../utils/logoColorMode';
 import {
+  buildTeamArtworkGradientMapTables,
   hexWithOpacityPct,
   resolveHudTheme,
   resolveThemedSideColors,
@@ -42,6 +43,7 @@ import {
   computeFocusedAvatarImgStyle,
   type AvatarFramingAnalysis,
 } from '../../utils/avatarFraming';
+import { useHudWindowBackground } from '../../utils/hudBgLoader';
 
 // Figma layout spec: 1920x1080 canvas (sleeker 100px mainbar, no full name)
 // Outer bounds: x=604..1315 (w=711), y=812..978 (h=166, bottom=102)
@@ -74,7 +76,8 @@ export const FOCUSED_NAMEPLATE_WIDTH_PX = 532;
 export const FOCUSED_NAMEPLATE_HEIGHT_PX = 100;
 export const FOCUSED_CARD_BOTTOM_MARGIN_PX = 102;
 
-const FOCUSED_UPLOADED_AVATAR_BG = 'rgba(0, 0, 0, 0.8)';
+const FOCUSED_UPLOADED_AVATAR_BG_HEX = '#000000';
+const FOCUSED_UPLOADED_AVATAR_BG_OPACITY = 0.8;
 const FOCUSED_NAME_MAX_WIDTH_PX = 290;
 const HP_GHOST_HOLD_MS = 1000;
 const HP_GHOST_TRANSITION = `transform 320ms ${HUD_CUBIC_OUT} ${HP_GHOST_HOLD_MS}ms`;
@@ -283,6 +286,47 @@ export function FocusedPlayerCard({
     setTeamLogoFailed(false);
   }, [focusedTeamMeta?.logoUrl]);
 
+  const focusedPlaceholderFallback = overlayFlags.focusedPlaceholderFallback ?? 'SILHOUETTE';
+  const focusedCardOpacity = hudTheme.focusedCardBgOpacity / 100;
+  const masterHudBgUrl = branding.masterHudBgUrl;
+  const filterInstanceId = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const ctArtworkFilterId = `stagex-focus-artwork-ct-${filterInstanceId}`;
+  const tArtworkFilterId = `stagex-focus-artwork-t-${filterInstanceId}`;
+  const ctArtworkTables = useMemo(
+    () => buildTeamArtworkGradientMapTables('CT', hudTheme),
+    [hudTheme],
+  );
+  const tArtworkTables = useMemo(
+    () => buildTeamArtworkGradientMapTables('T', hudTheme),
+    [hudTheme],
+  );
+  const mainBarBgWindow = useHudWindowBackground({
+    fallbackColor: hudTheme.cardSurfaceColor,
+    masterHudBgUrl,
+    watchDeps: [
+      isCardVisible,
+      focusedTrigger.isConcealed,
+      displayPlayer?.steamId64 ?? '',
+      replayMinimalMode,
+    ],
+    pauseMeasure: !isCardVisible || focusedTrigger.isConcealed,
+  });
+  const avatarBgWindow = useHudWindowBackground({
+    fallbackColor: FOCUSED_UPLOADED_AVATAR_BG_HEX,
+    masterHudBgUrl,
+    watchDeps: [
+      isCardVisible,
+      focusedTrigger.isConcealed,
+      displayPlayer?.steamId64 ?? '',
+      displayPlayer?.avatarUrl ?? '',
+      avatarFailed,
+      isVdoCamActive,
+      focusedPlaceholderFallback,
+      replayMinimalMode,
+    ],
+    pauseMeasure: !isCardVisible || focusedTrigger.isConcealed || isVdoCamActive,
+  });
+
   if (!displayPlayer) {
     return (
       <HudComponentAnchor anchor="bottom-center" zIndex={30}>
@@ -326,7 +370,6 @@ export function FocusedPlayerCard({
   const focusedTeamLogoFilter = getLogoColorFilter(
     focusedTeamMeta?.logoColorMode ?? overlayFlags.mapsPanelLogoMode,
   );
-  const focusedPlaceholderFallback = overlayFlags.focusedPlaceholderFallback ?? 'SILHOUETTE';
   const focusedAvatarImgStyle = computeFocusedAvatarImgStyle(
     avatarAnalysis,
     FOCUSED_AVATAR_WIDTH_PX,
@@ -410,11 +453,10 @@ export function FocusedPlayerCard({
 
   const deathIconSrc =
     overlayFlags.broadcastEdition === 'CHINA' ? '/x.svg' : '/icons/elimination.svg';
-  const mainBarBg = hexWithOpacityPct(
-    hudTheme.cardSurfaceColor,
-    hudTheme.focusedCardBgOpacity,
-    1,
-  );
+  const activeArtworkFilterId = isCt ? ctArtworkFilterId : tArtworkFilterId;
+  const activeArtworkFilterStyle: React.CSSProperties = {
+    filter: `url(#${activeArtworkFilterId})`,
+  };
   const teamShortTag = focusedTeamMeta?.displayShortName || focusedTeamMeta?.shortName || '';
   const displayedHp = displayPlayer.isAlive ? displayPlayer.hp : 0;
   const displayedAdr = Math.round(displayPlayer.adr ?? 0);
@@ -430,6 +472,59 @@ export function FocusedPlayerCard({
         }}
         className="stagex-focused-player-wrapper pointer-events-none absolute left-1/2 z-30 -translate-x-1/2 select-none"
       >
+        {/* Perceptual Rec. 709 sRGB SVG Gradient-Map Filters for exact CT / T Focus Card artwork colorization */}
+        <svg
+          aria-hidden="true"
+          width="0"
+          height="0"
+          focusable="false"
+          style={{
+            position: 'absolute',
+            width: 0,
+            height: 0,
+            overflow: 'hidden',
+            pointerEvents: 'none',
+          }}
+        >
+          <defs>
+            <filter
+              id={ctArtworkFilterId}
+              x="0%"
+              y="0%"
+              width="100%"
+              height="100%"
+              colorInterpolationFilters="sRGB"
+            >
+              <feColorMatrix
+                type="matrix"
+                values="0.2126 0.7152 0.0722 0 0 0.2126 0.7152 0.0722 0 0 0.2126 0.7152 0.0722 0 0 0 0 0 1 0"
+              />
+              <feComponentTransfer>
+                <feFuncR type="table" tableValues={ctArtworkTables.tableR} />
+                <feFuncG type="table" tableValues={ctArtworkTables.tableG} />
+                <feFuncB type="table" tableValues={ctArtworkTables.tableB} />
+              </feComponentTransfer>
+            </filter>
+            <filter
+              id={tArtworkFilterId}
+              x="0%"
+              y="0%"
+              width="100%"
+              height="100%"
+              colorInterpolationFilters="sRGB"
+            >
+              <feColorMatrix
+                type="matrix"
+                values="0.2126 0.7152 0.0722 0 0 0.2126 0.7152 0.0722 0 0 0.2126 0.7152 0.0722 0 0 0 0 0 1 0"
+              />
+              <feComponentTransfer>
+                <feFuncR type="table" tableValues={tArtworkTables.tableR} />
+                <feFuncG type="table" tableValues={tArtworkTables.tableG} />
+                <feFuncB type="table" tableValues={tArtworkTables.tableB} />
+              </feComponentTransfer>
+            </filter>
+          </defs>
+        </svg>
         {/* Choreography wrapper (animates on component toggle/trigger; zero flicker on player switches) */}
         <div
           data-testid="hud-focused-player-card-choreo"
@@ -486,9 +581,25 @@ export function FocusedPlayerCard({
               {!isVdoCamActive && displayPlayer.avatarUrl && !avatarFailed ? (
                 <div
                   data-testid="focused-player-avatar-bg"
-                  style={{ backgroundColor: FOCUSED_UPLOADED_AVATAR_BG }}
+                  style={{ backgroundColor: 'transparent' }}
                   className="relative h-full w-full overflow-hidden rounded-none"
                 >
+                  <div
+                    ref={avatarBgWindow.ref}
+                    data-testid="focused-player-avatar-artwork-bg"
+                    data-artwork-colorized={
+                      avatarBgWindow.isMasterActive ? (isCt ? 'CT' : 'T') : 'none'
+                    }
+                    aria-hidden="true"
+                    style={{
+                      ...avatarBgWindow.style,
+                      opacity: avatarBgWindow.isMasterActive
+                        ? focusedCardOpacity
+                        : FOCUSED_UPLOADED_AVATAR_BG_OPACITY,
+                      ...(avatarBgWindow.isMasterActive ? activeArtworkFilterStyle : {}),
+                    }}
+                    className="pointer-events-none absolute inset-0 z-0"
+                  />
                   <img
                     ref={avatarImgRef}
                     data-testid="focused-player-avatar"
@@ -512,8 +623,8 @@ export function FocusedPlayerCard({
                     }}
                     className={
                       focusedAvatarImgStyle.position === 'absolute'
-                        ? 'block'
-                        : 'block h-full w-full'
+                        ? 'z-10 block'
+                        : 'relative z-10 block h-full w-full'
                     }
                   />
                   <div
@@ -524,13 +635,13 @@ export function FocusedPlayerCard({
                       opacity: displayPlayer.isAlive ? 1 : 0,
                       transition: `opacity 450ms ${HUD_CUBIC_EASE}`,
                     }}
-                    className="pointer-events-none absolute inset-0"
+                    className="pointer-events-none absolute inset-0 z-20"
                   />
                 </div>
               ) : !isVdoCamActive && focusedPlaceholderFallback === 'TEAM_LOGO' ? (
                 <div
                   data-testid="focused-player-fallback-box"
-                  style={{ backgroundColor: FOCUSED_UPLOADED_AVATAR_BG }}
+                  style={{ backgroundColor: 'rgba(0, 0, 0, 0.8)' }}
                   className="relative h-full w-full overflow-hidden rounded-none"
                 >
                   <div
@@ -557,16 +668,32 @@ export function FocusedPlayerCard({
               ) : !isVdoCamActive && focusedPlaceholderFallback === 'SILHOUETTE' ? (
                 <div
                   data-testid="focused-player-fallback-box"
-                  style={{ backgroundColor: FOCUSED_UPLOADED_AVATAR_BG }}
+                  style={{ backgroundColor: 'transparent' }}
                   className="relative h-full w-full overflow-hidden rounded-none"
                 >
+                  <div
+                    ref={avatarBgWindow.ref}
+                    data-testid="focused-player-avatar-artwork-bg"
+                    data-artwork-colorized={
+                      avatarBgWindow.isMasterActive ? (isCt ? 'CT' : 'T') : 'none'
+                    }
+                    aria-hidden="true"
+                    style={{
+                      ...avatarBgWindow.style,
+                      opacity: avatarBgWindow.isMasterActive
+                        ? focusedCardOpacity
+                        : FOCUSED_UPLOADED_AVATAR_BG_OPACITY,
+                      ...(avatarBgWindow.isMasterActive ? activeArtworkFilterStyle : {}),
+                    }}
+                    className="pointer-events-none absolute inset-0 z-0"
+                  />
                   <div
                     style={{
                       opacity: displayPlayer.isAlive ? 1 : 0.42,
                       filter: displayPlayer.isAlive ? 'none' : 'grayscale(1) brightness(0.75)',
                       transition: `opacity 450ms ${HUD_CUBIC_EASE}, filter 450ms ${HUD_CUBIC_EASE}`,
                     }}
-                    className="h-full w-full"
+                    className="relative z-10 h-full w-full"
                   >
                     <PlayerAvatar
                       avatarUrl={null}
@@ -584,33 +711,64 @@ export function FocusedPlayerCard({
                       opacity: displayPlayer.isAlive ? 1 : 0,
                       transition: `opacity 450ms ${HUD_CUBIC_EASE}`,
                     }}
-                    className="pointer-events-none absolute inset-0 z-10"
+                    className="pointer-events-none absolute inset-0 z-20"
                   />
                 </div>
               ) : !isVdoCamActive && embedded ? (
                 <div
                   data-testid="focused-player-cam-placeholder-icon"
                   aria-hidden="true"
-                  style={{ backgroundColor: FOCUSED_UPLOADED_AVATAR_BG }}
-                  className="flex h-full w-full items-center justify-center rounded-none text-white/20"
+                  style={{ backgroundColor: 'transparent' }}
+                  className="relative flex h-full w-full items-center justify-center rounded-none text-white/20"
                 >
-                  <User className="h-[60px] w-[60px] stroke-[1.5]" />
+                  <div
+                    ref={avatarBgWindow.ref}
+                    data-testid="focused-player-avatar-artwork-bg"
+                    data-artwork-colorized={
+                      avatarBgWindow.isMasterActive ? (isCt ? 'CT' : 'T') : 'none'
+                    }
+                    aria-hidden="true"
+                    style={{
+                      ...avatarBgWindow.style,
+                      opacity: avatarBgWindow.isMasterActive
+                        ? focusedCardOpacity
+                        : FOCUSED_UPLOADED_AVATAR_BG_OPACITY,
+                      ...(avatarBgWindow.isMasterActive ? activeArtworkFilterStyle : {}),
+                    }}
+                    className="pointer-events-none absolute inset-0 z-0"
+                  />
+                  <User className="relative z-10 h-[60px] w-[60px] stroke-[1.5]" />
                 </div>
               ) : null}
             </div>
 
-            {/* RIGHT: #mainbar_bg (532x100, sharp 0px corners) */}
+            {/* RIGHT: #mainbar_bg (532x100, sharp 0px corners, supports coordinate-locked Master HUD Artwork) */}
             <div
               data-testid="focused-player-nameplate"
               style={{
                 width: `${FOCUSED_NAMEPLATE_WIDTH_PX}px`,
                 height: `${FOCUSED_NAMEPLATE_HEIGHT_PX}px`,
-                backgroundColor: mainBarBg,
+                backgroundColor: 'transparent',
                 transition: 'none',
                 animation: 'none',
               }}
               className="relative shrink-0 overflow-hidden rounded-none border-0 shadow-none"
             >
+              <div
+                ref={mainBarBgWindow.ref}
+                data-testid="focused-player-nameplate-bg"
+                data-artwork-colorized={
+                  mainBarBgWindow.isMasterActive ? (isCt ? 'CT' : 'T') : 'none'
+                }
+                aria-hidden="true"
+                style={{
+                  ...mainBarBgWindow.style,
+                  opacity: focusedCardOpacity,
+                  ...(mainBarBgWindow.isMasterActive ? activeArtworkFilterStyle : {}),
+                }}
+                className="pointer-events-none absolute inset-0 z-0"
+              />
+              <div className="relative z-10 h-full w-full">
               {/* #LOGOHEADER (60x60 team logo tile flush at top-left 0,0 with primary-colored bg matching TopScoreboard) */}
               <div
                 data-testid="focused-player-team-logo"
@@ -996,6 +1154,7 @@ export function FocusedPlayerCard({
                   />
                 </div>
               )}
+              </div>
             </div>
           </div>
         </div>

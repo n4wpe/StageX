@@ -55,7 +55,7 @@ export function PostMatchScene() {
           data-testid="post-match-forfeit-layout"
           className="flex h-full w-full flex-col items-center justify-center gap-10"
         >
-          <section className="relative flex w-full max-w-[1180px] items-center gap-10 overflow-hidden rounded-none border border-white/12 bg-[#050A16]/62 p-9 backdrop-blur-[6px]">
+          <section className="relative flex w-full items-center gap-10 overflow-hidden rounded-none border border-white/12 bg-[#050A16]/62 p-9 backdrop-blur-[6px]">
             <div
               style={{ backgroundColor: winnerBg }}
               className="absolute inset-x-0 top-0 h-[4px]"
@@ -123,7 +123,7 @@ export function PostMatchScene() {
             style={{
               gridTemplateColumns: `repeat(${Math.max(1, winsNeeded)}, minmax(0, 1fr))`,
             }}
-            className="grid w-full max-w-[1180px] gap-6"
+            className="grid w-full gap-6"
           >
             {Array.from({ length: Math.max(1, winsNeeded) }).map((_, idx) => (
               <div
@@ -196,7 +196,7 @@ export function PostMatchScene() {
           data-testid="post-match-single-map-default-win"
           className="flex h-full w-full flex-col items-center justify-center gap-10"
         >
-          <div className="relative flex w-full max-w-[1220px] items-stretch overflow-hidden rounded-none border border-white/12 bg-[#050A16]/62 backdrop-blur-[6px]">
+          <div className="relative flex w-full items-stretch overflow-hidden rounded-none border border-white/12 bg-[#050A16]/62 backdrop-blur-[6px]">
             <div className="absolute inset-x-0 top-0 z-10 h-[4px] bg-[#FFEE00]" />
 
             {mapArt && (

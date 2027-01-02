@@ -141,7 +141,7 @@ export function SetupGuideModal({ isOpen, onClose, onNavigate }: SetupGuideModal
       subTabs: guide.tabCards.themeSubTabs,
       description: guide.tabCards.themeDesc,
       icon: Palette,
-      persistedNav: { pageKey: 'theme', tabId: 'all' },
+      persistedNav: { pageKey: 'theme_v3', tabId: 'colors' },
     },
     {
       route: '/hlae',

@@ -335,11 +335,28 @@ export function sanitizeCs2Command(
 
     // Extra argument sanity checks on key spectator/demo commands
     if (commandName === 'spec_player') {
-      const slot = Number(argsStr);
-      if (!argsStr || !/^\d+$/.test(argsStr) || !Number.isInteger(slot) || slot < 0 || slot > 64) {
+      const isIntegerSlot = /^\d+$/.test(argsStr);
+      if (isIntegerSlot) {
+        const slot = Number(argsStr);
+        if (!Number.isInteger(slot) || slot < 1 || slot > 64) {
+          return {
+            ok: false,
+            error: 'spec_player requires a 1-indexed integer slot (1-64, never 0/worldspawn) or a quoted player name.',
+          };
+        }
+      } else if (argsStr.startsWith('"') && argsStr.endsWith('"') && argsStr.length >= 3) {
+        const unquoted = argsStr.slice(1, -1).trim();
+        if (!unquoted || unquoted.length > 64 || /[";\\\r\n\t`$<>|]/.test(unquoted)) {
+          return {
+            ok: false,
+            error: 'spec_player quoted player name must be non-empty without quotes, backslashes, semicolons, or control characters.',
+          };
+        }
+        normalizedArgs = `"${unquoted}"`;
+      } else {
         return {
           ok: false,
-          error: 'spec_player requires an integer slot (0-64). Quoted player names are not allowed.',
+          error: 'spec_player requires a 1-indexed integer slot (1-64, never 0/worldspawn) or a quoted player name.',
         };
       }
     } else if (commandName === 'spec_player_by_accountid') {

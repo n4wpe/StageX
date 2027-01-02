@@ -416,7 +416,7 @@ export function PostMapScene() {
         {/* MIDDLE STRIP: SERIES MAPS */}
         <section
           data-testid="post-map-series-maps-strip"
-          className="flex w-full shrink-0 items-center justify-center gap-3.5"
+          className="flex w-full shrink-0 items-stretch justify-center gap-3.5"
         >
           {vm.seriesMaps.slice(0, 5).map((card, idx) => {
             const pickerTeam =
@@ -427,20 +427,13 @@ export function PostMapScene() {
                 : null;
             const pickerBg = card.pickerSlot === 'TEAM_B' ? teamBLogoBg : teamALogoBg;
 
-            const cardWidthClass =
-              vm.seriesMaps.length >= 5
-                ? 'w-[258px]'
-                : vm.seriesMaps.length === 4
-                ? 'w-[282px]'
-                : 'w-[308px]';
-
             return (
               <div
                 key={card.id}
                 data-testid={`post-map-card-${idx}`}
                 data-map-key={card.mapKey}
                 data-just-played={card.isJustPlayed ? 'true' : 'false'}
-                className={`relative flex ${cardWidthClass} shrink-0 flex-col overflow-hidden rounded-none border bg-[#050A16]/72 backdrop-blur-[6px] ${
+                className={`relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-none border bg-[#050A16]/72 backdrop-blur-[6px] ${
                   card.isJustPlayed
                     ? 'border-[#FFEE00]'
                     : card.isPlayed
@@ -596,7 +589,11 @@ export function PostMapScene() {
         {/* BOTTOM DUAL SCOREBOARD + CENTER TROPHY */}
         <div
           data-testid="post-map-scoreboards"
-          className="relative grid min-h-0 flex-1 grid-cols-[1fr_104px_1fr] items-stretch gap-4"
+          className={`relative grid min-h-0 flex-1 items-stretch gap-4 ${
+            branding.trophyIconUrl?.trim() || branding.keyArtUrl?.trim()
+              ? 'grid-cols-[1fr_84px_1fr]'
+              : 'grid-cols-[1fr_1fr]'
+          }`}
         >
           <PostMapTeamScoreboard
             rows={vm.teamAPlayers}
@@ -605,13 +602,15 @@ export function PostMapScene() {
             testId="post-map-team-a-table"
           />
 
-          <div className="pointer-events-none flex h-full items-center justify-center">
-            <CenterTrophyBackdrop
-              trophyIconUrl={branding.trophyIconUrl || ''}
-              keyArtUrl={branding.keyArtUrl || ''}
-              colorFilter={trophyFilter}
-            />
-          </div>
+          {(branding.trophyIconUrl?.trim() || branding.keyArtUrl?.trim()) && (
+            <div className="pointer-events-none flex h-full items-center justify-center">
+              <CenterTrophyBackdrop
+                trophyIconUrl={branding.trophyIconUrl || ''}
+                keyArtUrl={branding.keyArtUrl || ''}
+                colorFilter={trophyFilter}
+              />
+            </div>
+          )}
 
           <PostMapTeamScoreboard
             rows={vm.teamBPlayers}

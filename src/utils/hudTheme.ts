@@ -514,3 +514,72 @@ export function calculateSmartSideGradient(middleHex: string): SmartSideGradient
   };
 }
 
+export interface TeamArtworkGradientMapTables {
+  tableR: string;
+  tableG: string;
+  tableB: string;
+  stopsHex: [string, string, string, string, string];
+}
+
+/**
+ * Builds an sRGB 5-stop luminance-to-team-palette gradient map (`L = 0.00, 0.25, 0.50, 0.75, 1.00`)
+ * for SVG `<feComponentTransfer>` so any uploaded HUD artwork (monochrome or full-color) is
+ * perceptually colorized to exact CT or T broadcast theme colors without hue bleed or crushed darks,
+ * while preserving crisp white typography and K/A/D/healthbar legibility.
+ */
+export function buildTeamArtworkGradientMapTables(
+  side: TeamSide | string | null | undefined,
+  theme?: HudThemeConfig | null,
+): TeamArtworkGradientMapTables {
+  const colors = resolveThemedSideColors(side, theme);
+  const top = hexToRgbTuple(colors.top);
+  const bottom = hexToRgbTuple(colors.bottom);
+  const accent = hexToRgbTuple(colors.accent);
+  const black = { r: 0, g: 0, b: 0 };
+
+  const lerpRgb = (
+    a: { r: number; g: number; b: number },
+    b: { r: number; g: number; b: number },
+    t: number,
+  ) => ({
+    r: a.r + (b.r - a.r) * t,
+    g: a.g + (b.g - a.g) * t,
+    b: a.b + (b.b - a.b) * t,
+  });
+
+  const scaleRgb = (c: { r: number; g: number; b: number }, factor: number) => ({
+    r: c.r * factor,
+    g: c.g * factor,
+    b: c.b * factor,
+  });
+
+  const stops: [
+    { r: number; g: number; b: number },
+    { r: number; g: number; b: number },
+    { r: number; g: number; b: number },
+    { r: number; g: number; b: number },
+    { r: number; g: number; b: number },
+  ] = [
+    lerpRgb(black, top, 0.12),
+    lerpRgb(black, top, 0.45),
+    lerpRgb(black, bottom, 0.62),
+    scaleRgb(lerpRgb(top, bottom, 0.75), 0.92),
+    lerpRgb(bottom, accent, 0.75),
+  ];
+
+  const fmt = (channel: number) =>
+    Math.max(0, Math.min(1, channel / 255)).toFixed(4);
+
+  return {
+    tableR: stops.map((s) => fmt(s.r)).join(' '),
+    tableG: stops.map((s) => fmt(s.g)).join(' '),
+    tableB: stops.map((s) => fmt(s.b)).join(' '),
+    stopsHex: [
+      rgbTupleToHex(stops[0].r, stops[0].g, stops[0].b),
+      rgbTupleToHex(stops[1].r, stops[1].g, stops[1].b),
+      rgbTupleToHex(stops[2].r, stops[2].g, stops[2].b),
+      rgbTupleToHex(stops[3].r, stops[3].g, stops[3].b),
+      rgbTupleToHex(stops[4].r, stops[4].g, stops[4].b),
+    ],
+  };
+}

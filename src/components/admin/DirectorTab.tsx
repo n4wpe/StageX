@@ -1927,18 +1927,22 @@ export function DirectorTab({ activeDeck = 'scene' }: { activeDeck?: DirectorDec
                   </button>
                 ))}
               </div>
-              <div className="grid grid-cols-3 gap-1">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1">
                 {([
-                  { id: 'GSL', label: 'GSL' },
-                  { id: 'SINGLE_ELIM_4', label: tr('4-Team', '4队') },
-                  { id: 'SINGLE_ELIM_8', label: tr('8-Team', '8队') },
+                  { id: 'ROUND_ROBIN_MATRIX', label: ui.tournament.bracketModesShort.roundRobinMatrix },
+                  { id: 'GSL', label: ui.tournament.bracketModesShort.gsl },
+                  { id: 'SINGLE_ELIM_4', label: ui.tournament.bracketModesShort.singleElim4 },
+                  { id: 'SINGLE_ELIM_8', label: ui.tournament.bracketModesShort.singleElim8 },
+                  { id: 'DOUBLE_ELIM_8', label: ui.tournament.bracketModesShort.doubleElim8 },
+                  { id: 'SWISS_8', label: ui.tournament.bracketModesShort.swiss8 },
+                  { id: 'SWISS_16', label: ui.tournament.bracketModesShort.swiss16 },
                 ] as const).map((bMode) => (
                   <button
                     key={bMode.id}
                     type="button"
                     data-testid={`director-bracket-mode-${bMode.id.toLowerCase()}`}
                     onClick={() => updateSceneSettings({ bracketMode: bMode.id })}
-                    className={`py-1 rounded-[7px] text-[10px] font-bold transition-colors cursor-pointer ${
+                    className={`py-1 px-1 rounded-[7px] text-[10px] font-bold transition-colors cursor-pointer truncate ${
                       (sceneSettings.bracketMode ?? 'SINGLE_ELIM_8') === bMode.id
                         ? 'bg-[#0284C7] text-white'
                         : 'bg-white shadow-sm text-slate-600 hover:text-[#0F172A]'

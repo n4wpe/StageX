@@ -117,7 +117,7 @@ export const SMART_OBSERVER_STYLE_PRESETS: ReadonlyArray<SmartObserverStylePrese
       preset: 'BALANCED',
       minHoldSec: 3.0,
       switchMargin: 11,
-      deathLingerMs: 0,
+      deathLingerMs: 500,
       manualOverridePauseSec: 4,
       enableSmokeOcclusion: true,
       enableCombatLock: true,
@@ -133,12 +133,12 @@ export const SMART_OBSERVER_STYLE_PRESETS: ReadonlyArray<SmartObserverStylePrese
   {
     id: 'ACTION',
     label: 'Action',
-    description: 'Fast-paced frag & entry hunter — tight 1.2s holds, instant death switch & aggressive peek cuts.',
+    description: 'Fast-paced frag & entry hunter — tight 1.2s holds, rapid death handover & aggressive peek cuts.',
     patch: {
       preset: 'ACTION',
       minHoldSec: 1.2,
       switchMargin: 7,
-      deathLingerMs: 0,
+      deathLingerMs: 350,
       manualOverridePauseSec: 1.5,
       enableSmokeOcclusion: true,
       enableCombatLock: true,
@@ -154,12 +154,12 @@ export const SMART_OBSERVER_STYLE_PRESETS: ReadonlyArray<SmartObserverStylePrese
   {
     id: 'CLUTCH',
     label: 'Tactical',
-    description: 'Storyline camera — steady 3.0s holds, instant death switch, heavy clutch, utility & AWP focus.',
+    description: 'Storyline camera — steady 3.0s holds, clean death handover, heavy clutch, utility & AWP focus.',
     patch: {
       preset: 'CLUTCH',
       minHoldSec: 3.0,
       switchMargin: 15,
-      deathLingerMs: 0,
+      deathLingerMs: 500,
       manualOverridePauseSec: 3,
       enableSmokeOcclusion: true,
       enableCombatLock: true,
@@ -175,12 +175,12 @@ export const SMART_OBSERVER_STYLE_PRESETS: ReadonlyArray<SmartObserverStylePrese
   {
     id: 'DEMO_REVIEW',
     label: 'Replay',
-    description: 'Demo & highlight capture — ultra-responsive frag tracking and instant killer follow.',
+    description: 'Demo & highlight capture — ultra-responsive frag tracking and clean killer follow.',
     patch: {
       preset: 'DEMO_REVIEW',
       minHoldSec: 1.0,
       switchMargin: 6,
-      deathLingerMs: 0,
+      deathLingerMs: 350,
       manualOverridePauseSec: 1.5,
       enableSmokeOcclusion: true,
       enableCombatLock: true,
@@ -203,7 +203,7 @@ export const DEFAULT_SMART_OBSERVER_CONFIG: SmartObserverConfig = {
   commandEndpoint: '',
   minHoldSec: 3.0,
   switchMargin: 11,
-  deathLingerMs: 0,
+  deathLingerMs: 450,
   manualOverridePauseSec: 4,
   cinematicFreezetime: false,
   cinematicPause: true,
@@ -658,18 +658,54 @@ export function createInitialSmartObserverTracker(): SmartObserverTrackerState {
   };
 }
 
+/**
+ * Verifies a player holds a valid broadcast observer slot (raw GSI 0..9 / canonical 1..10).
+ * Rejects unassigned spectators/coaches (`-1`, out-of-range, or missing slots) so Smart Observer
+ * never targets invalid entities or worldspawn.
+ */
+export function hasValidObserverSlot(
+  player: Pick<LivePlayerState, 'observerSlot' | 'rawObserverSlot'>,
+): boolean {
+  const raw = player.rawObserverSlot;
+  if (typeof raw === 'number' && Number.isFinite(raw)) {
+    const truncRaw = Math.trunc(raw);
+    if (truncRaw >= 0 && truncRaw <= 10) return true;
+    if (truncRaw < 0) return false;
+  }
+  const obs = player.observerSlot;
+  if (typeof obs === 'number' && Number.isFinite(obs)) {
+    const truncObs = Math.trunc(obs);
+    return truncObs >= 1 && truncObs <= 10;
+  }
+  return false;
+}
+
+/**
+ * Strict target validation guard: player must be alive (`health > 0`), on an active side (`CT`/`T`),
+ * and mapped to a valid observer slot (`0..9` raw / `1..10` canonical).
+ */
+export function isValidObserverCandidate(player: LivePlayerState | null | undefined): boolean {
+  if (!player) return false;
+  if (!player.isAlive) return false;
+  if (typeof player.hp !== 'number' || !Number.isFinite(player.hp) || player.hp <= 0) return false;
+  if (player.teamSide !== 'CT' && player.teamSide !== 'T') return false;
+  return hasValidObserverSlot(player);
+}
+
 export function resolveSpecPlayerSlot(
   player: Pick<LivePlayerState, 'observerSlot' | 'rawObserverSlot'>,
 ): number {
   if (typeof player.observerSlot === 'number' && Number.isFinite(player.observerSlot)) {
-    return normalizeObserverSlot(player.observerSlot);
+    const resolved = normalizeObserverSlot(player.observerSlot);
+    return resolved === 0 ? 10 : Math.max(1, Math.min(10, resolved));
   }
   const raw =
     typeof player.rawObserverSlot === 'number' && Number.isFinite(player.rawObserverSlot)
-      ? player.rawObserverSlot
+      ? Math.trunc(player.rawObserverSlot)
       : 1;
   if (raw === 0) return 10;
-  return normalizeObserverSlot(raw);
+  const resolved = normalizeObserverSlot(raw);
+  return resolved === 0 ? 10 : Math.max(1, Math.min(10, resolved));
 }
 
 export function getFreezetimePresetsForMap(
@@ -718,7 +754,11 @@ export function isCsgoLegacyTarget(
 ): boolean {
   if (targetGame === 'CSGO_LEGACY') return true;
   if (targetGame === 'CS2') return false;
-  return gameSource === 'CSGO_LEGACY' || detectedGameSource === 'CSGO_LEGACY';
+  // Live GSI gameSource always wins over a stale server-cached detectedGameSource so a CS2 match
+  // never inherits a previous CS:GO session's spec_mode (where spec_mode 4 = CS2 free-cam!).
+  if (gameSource === 'CSGO_LEGACY') return true;
+  if (gameSource === 'CS2') return false;
+  return detectedGameSource === 'CSGO_LEGACY';
 }
 
 export function pickRandomObserverSlotForTakeover(
@@ -726,8 +766,9 @@ export function pickRandomObserverSlotForTakeover(
   focusedSteamId64?: string | null,
   randomFn: () => number = Math.random,
 ): { slot: number; steamId64: string | null; name: string | null } {
-  const alive = players.filter((p) => p.isAlive && p.hp > 0);
-  const pool = alive.length > 0 ? alive : players;
+  const alive = players.filter((p) => isValidObserverCandidate(p));
+  const slotted = players.filter((p) => hasValidObserverSlot(p));
+  const pool = alive.length > 0 ? alive : slotted;
   if (pool.length > 0) {
     const alternate =
       focusedSteamId64 && pool.length > 1
@@ -768,7 +809,7 @@ export function buildDisableAutodirectorCommand(options: {
       options.randomFn,
     );
     return {
-      cmd: `spec_player ${target.slot}`,
+      cmd: buildSpecPlayerCommand(target.slot, true),
       reason: target.name
         ? `CS:GO Legacy Takeover -> [${target.slot}] ${target.name}`
         : `CS:GO Legacy Takeover -> Random Slot ${target.slot}`,
@@ -784,8 +825,15 @@ export function buildDisableAutodirectorCommand(options: {
   };
 }
 
+/**
+ * Formats a safe 1-indexed `spec_player <slot>` command.
+ * NEVER emits `spec_player 0` (which targets Entity 0 `worldspawn` at `(0, 0, 0)` in Source 1 CS:GO):
+ * raw observer_slot `0` (the 10th player) maps to 1-indexed slot `10`.
+ */
 export function buildSpecPlayerCommand(slot: number, _isCsgoLegacy?: boolean): string {
-  const cleanSlot = Math.max(0, Math.min(64, Math.round(slot)));
+  const rounded = Number.isFinite(slot) ? Math.round(slot) : 1;
+  const mappedSlot = rounded === 0 ? 10 : rounded;
+  const cleanSlot = Math.max(1, Math.min(64, mappedSlot));
   return `spec_player ${cleanSlot}`;
 }
 
@@ -851,7 +899,7 @@ export function steamId64ToAccountId(steamId64?: string | null): number | null {
   }
 }
 
-export type ObserverFallbackMode = 'slot_only' | 'slot_zero';
+export type ObserverFallbackMode = 'slot_only' | 'name' | 'slot_zero';
 
 export function sanitizeSpecPlayerName(name?: string | null): string | null {
   if (typeof name !== 'string') return null;
@@ -862,6 +910,91 @@ export function sanitizeSpecPlayerName(name?: string | null): string | null {
     .trim()
     .slice(0, 44);
   return cleaned.length > 0 ? cleaned : null;
+}
+
+/**
+ * Returns a sanitized player name ONLY if it safely matches the player's actual in-game name
+ * (no stripped special/Unicode chars that could break CS:GO/CS2 name lookup) and has no
+ * case-insensitive substring collision with any other player in the match.
+ * Returns `null` when special characters or duplicate/prefix names exist so callers cleanly
+ * fall back to `spec_player_by_accountid` (CS2) or 1-indexed `spec_player <1-10>` (never `0`).
+ */
+export function resolveSafeUniqueSpecPlayerName(
+  name?: string | null,
+  allPlayers?: ReadonlyArray<Pick<LivePlayerState, 'name' | 'steamId64'>>,
+  targetSteamId64?: string | null,
+): string | null {
+  if (typeof name !== 'string') return null;
+  const rawTrimmed = name.replace(/\s+/g, ' ').trim();
+  if (!rawTrimmed || rawTrimmed.length > 44) return null;
+  const sanitized = sanitizeSpecPlayerName(rawTrimmed);
+  // If sanitization stripped characters (quotes, Unicode, symbols), skip name targeting so
+  // we don't send a mismatched/truncated string to the game engine.
+  if (!sanitized || sanitized !== rawTrimmed) return null;
+
+  if (allPlayers && allPlayers.length > 1) {
+    const lowerTarget = sanitized.toLowerCase();
+    for (const other of allPlayers) {
+      if (targetSteamId64 && other.steamId64 === targetSteamId64) continue;
+      const otherNorm = (other.name || '').replace(/\s+/g, ' ').trim().toLowerCase();
+      if (!otherNorm) continue;
+      // CS:GO `spec_player "<name>"` uses substring matching; reject if ambiguous with another player
+      if (
+        otherNorm === lowerTarget ||
+        otherNorm.includes(lowerTarget) ||
+        lowerTarget.includes(otherNorm)
+      ) {
+        return null;
+      }
+    }
+  }
+
+  return sanitized;
+}
+
+/**
+ * Builds the safest player-targeting console command for either CS2 or CS:GO Legacy,
+ * guaranteeing `spec_player 0` (Entity 0 / `worldspawn`) is NEVER emitted:
+ * - CS2: `spec_player_by_accountid <id>` (primary) -> `spec_player_by_name "<name>"` (fallback/retry) -> `spec_player <1-10>`
+ * - CS:GO Legacy: `spec_player "<sanitizedName>"` (primary when safe & unique, bypassing observer_slot 0/worldspawn) -> `spec_player <1-10>`
+ */
+export function buildSafePlayerTargetCommand(options: {
+  slot: number;
+  isCsgoLegacy: boolean;
+  targetSteamId64?: string | null;
+  targetPlayerName?: string | null;
+  allPlayers?: ReadonlyArray<Pick<LivePlayerState, 'name' | 'steamId64'>>;
+  preferFallback?: boolean;
+}): { cmd: string; strategy: 'accountid' | 'name' | 'slot' } {
+  const safeSlotCmd = buildSpecPlayerCommand(options.slot, options.isCsgoLegacy);
+  const safeName = resolveSafeUniqueSpecPlayerName(
+    options.targetPlayerName,
+    options.allPlayers,
+    options.targetSteamId64,
+  );
+
+  if (options.isCsgoLegacy) {
+    if (!options.preferFallback && safeName) {
+      return { cmd: `spec_player "${safeName}"`, strategy: 'name' };
+    }
+    if (options.preferFallback) {
+      // Retry flips to 1-indexed slot (never 0) when primary used name, or name if slot was primary
+      return { cmd: safeSlotCmd, strategy: 'slot' };
+    }
+    return { cmd: safeSlotCmd, strategy: 'slot' };
+  }
+
+  const accountId = steamId64ToAccountId(options.targetSteamId64);
+  if (!options.preferFallback && accountId !== null) {
+    return { cmd: `spec_player_by_accountid ${accountId}`, strategy: 'accountid' };
+  }
+  if (safeName) {
+    return { cmd: `spec_player_by_name "${safeName}"`, strategy: 'name' };
+  }
+  if (accountId !== null) {
+    return { cmd: `spec_player_by_accountid ${accountId}`, strategy: 'accountid' };
+  }
+  return { cmd: safeSlotCmd, strategy: 'slot' };
 }
 
 export interface Cs2BindPlayerEntry {
@@ -910,6 +1043,7 @@ export function strengthenObserverCommand(options: {
   isCsgoLegacy: boolean;
   targetSteamId64?: string | null;
   targetPlayerName?: string | null;
+  allPlayers?: ReadonlyArray<Pick<LivePlayerState, 'name' | 'steamId64'>>;
   fallbackToSlotOnly?: boolean;
   fallbackMode?: ObserverFallbackMode;
 }): string {
@@ -926,11 +1060,32 @@ export function strengthenObserverCommand(options: {
   }
 
   const parsedSlot = Number(specPlayerPart.split(/\s+/)[1]);
-  const slot = Number.isFinite(parsedSlot)
-    ? Math.max(0, Math.min(64, Math.round(parsedSlot)))
+  const safeSlot = Number.isFinite(parsedSlot)
+    ? parsedSlot === 0
+      ? 10
+      : Math.max(1, Math.min(64, Math.round(parsedSlot)))
     : 1;
-  const resolvedSlot = options.fallbackMode === 'slot_zero' && slot === 10 ? 0 : slot;
-  return `spec_player ${resolvedSlot}`;
+
+  // Never emit `spec_player 0` (Entity 0 / worldspawn). If name fallback is requested
+  // (or legacy `'slot_zero'` was requested on slot 10), resolve via safe player name / AccountID
+  // and fall back to valid 1-indexed `spec_player <1-64>`.
+  if (options.fallbackMode === 'name' || options.fallbackMode === 'slot_zero') {
+    const safeName = resolveSafeUniqueSpecPlayerName(
+      options.targetPlayerName,
+      options.allPlayers,
+      options.targetSteamId64,
+    );
+    if (options.isCsgoLegacy) {
+      if (safeName) return `spec_player "${safeName}"`;
+      return `spec_player ${safeSlot}`;
+    }
+    const accountId = steamId64ToAccountId(options.targetSteamId64);
+    if (accountId !== null) return `spec_player_by_accountid ${accountId}`;
+    if (safeName) return `spec_player_by_name "${safeName}"`;
+    return `spec_player ${safeSlot}`;
+  }
+
+  return `spec_player ${safeSlot}`;
 }
 
 export function strengthenTakeoverCommand(options: {
@@ -1787,7 +1942,7 @@ export function scoreSmartObserverCandidates(
   config: SmartObserverConfig,
   options?: ScoreOptions,
 ): SmartObserverCandidate[] {
-  const alivePlayers = live.players.filter((p) => p.isAlive && p.hp > 0);
+  const alivePlayers = live.players.filter((p) => isValidObserverCandidate(p));
   if (alivePlayers.length === 0) return [];
 
   const nowMs = options?.nowMs ?? live.updatedAt ?? Date.now();
@@ -3094,7 +3249,7 @@ export function evaluateSmartObserverTick(
   );
 
   const prevSnapshots = tracker.playerSnapshots ?? {};
-  const alivePlayersNow = live.players.filter((p) => p.isAlive && p.hp > 0);
+  const alivePlayersNow = live.players.filter((p) => isValidObserverCandidate(p));
   const aliveCtCount = alivePlayersNow.filter((p) => p.teamSide === 'CT').length;
   const aliveTCount = alivePlayersNow.filter((p) => p.teamSide === 'T').length;
   const isClutchActiveNow =
@@ -3563,6 +3718,21 @@ export function evaluateSmartObserverTick(
     });
   }
 
+  // Guard: never fire auto-switches during warmup, gameover, or intermission map phases
+  // (players respawn/disconnect mid-tick, causing observer commands to detach into world origin).
+  const rawMapPhase = (live.map.phase ?? '').toLowerCase();
+  if (rawMapPhase === 'warmup' || rawMapPhase === 'gameover' || rawMapPhase === 'intermission') {
+    nextTracker.pendingSwitchSteamId64 = null;
+    nextTracker.pendingSwitchArmedAtMs = 0;
+    nextTracker.observedDiedAtMs = null;
+    return makeDecision({
+      statusLabel:
+        rawMapPhase === 'warmup'
+          ? 'Warmup · Auto-Switch Paused'
+          : 'Match Intermission · Auto-Switch Paused',
+    });
+  }
+
   // Mode: AUTO — Cinematic Match Pause / Timeout Camera handling (rotates scenic map angles while paused)
   if (config.cinematicPause && isMatchPaused) {
     const presets = getFreezetimePresetsForMap(live.map.name, config.customFreezetimePresets);
@@ -3685,17 +3855,34 @@ export function evaluateSmartObserverTick(
       }
     }
 
-    // 3. Safety net in Demo Mode: if watched player died before next scheduled cut, cut immediately to best alive player
+    // 3. Safety net in Demo Mode: if watched player died before next scheduled cut, respect deathcam handover buffer then cut to best alive player
     const sameDemoTargetCooldownMs =
       tracker.lastCommandedSteamId64 === topCandidate?.steamId64 ? 400 : 0;
+    const demoInRoundEnd =
+      live.round.phase === 'over' ||
+      (live.round.phase === 'live' &&
+        Number.isFinite(live.round.phaseEndsInSec) &&
+        live.round.phaseEndsInSec > 0 &&
+        live.round.phaseEndsInSec <= 4.0);
+    const demoDeathBufferMs =
+      demoInRoundEnd || !observedRawPlayer ? 0 : Math.max(0, config.deathLingerMs);
+    const demoDeadForMs =
+      nextTracker.observedDiedAtMs !== null
+        ? nowMs - nextTracker.observedDiedAtMs
+        : demoDeathBufferMs;
     if (isObservedDead && topCandidate && nowMs - tracker.lastCommandedAtMs >= sameDemoTargetCooldownMs) {
-      recordAutoSwitch(topCandidate.steamId64);
-      nextTracker.observedDiedAtMs = null;
+      if (demoDeathBufferMs <= 0 || demoDeadForMs >= demoDeathBufferMs) {
+        recordAutoSwitch(topCandidate.steamId64);
+        nextTracker.observedDiedAtMs = null;
+        return makeDecision({
+          commandToSend: `spec_player ${topCandidate.specSlot}`,
+          commandReason: `Demo Death Fallback -> [${topCandidate.specSlot}] ${topCandidate.name}`,
+          commandSource: 'smart_observer',
+          statusLabel: `Switched -> [${topCandidate.specSlot}] ${topCandidate.name}`,
+        });
+      }
       return makeDecision({
-        commandToSend: `spec_player ${topCandidate.specSlot}`,
-        commandReason: `Demo Death Fallback -> [${topCandidate.specSlot}] ${topCandidate.name}`,
-        commandSource: 'smart_observer',
-        statusLabel: `Switched -> [${topCandidate.specSlot}] ${topCandidate.name}`,
+        statusLabel: 'Deathcam Handover...',
       });
     }
 
@@ -3894,6 +4081,16 @@ export function evaluateSmartObserverTick(
   if (!topCandidate) {
     return makeDecision({
       statusLabel: 'Auto-Switch Armed · Waiting for Alive Players',
+    });
+  }
+
+  // Strict active round phase guard: live POV auto-switching only runs during active live
+  // (including post-plant/defuse) or round-over survivor states.
+  if (live.round.phase !== 'live' && live.round.phase !== 'over') {
+    nextTracker.pendingSwitchSteamId64 = null;
+    nextTracker.pendingSwitchArmedAtMs = 0;
+    return makeDecision({
+      statusLabel: `Round Phase (${live.round.phase || 'idle'}) · Holding POV`,
     });
   }
 

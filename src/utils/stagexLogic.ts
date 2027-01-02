@@ -1033,14 +1033,6 @@ export function detectGsiGameVersion(
     return version < 13900 ? 'CSGO_LEGACY' : 'CS2';
   }
 
-  // Structural markers when provider.version is omitted
-  if (raw.bomb !== undefined) {
-    return 'CS2';
-  }
-  if (raw.round?.bomb !== undefined) {
-    return 'CSGO_LEGACY';
-  }
-
   const playerRecords = [
     ...(raw.allplayers ? Object.values(raw.allplayers) : []),
     ...(raw.player ? [raw.player] : []),
@@ -1064,8 +1056,16 @@ export function detectGsiGameVersion(
     }
   }
 
+  // When provider.version is omitted, explicit CS:GO provider name or round.bomb takes precedence
+  // over top-level raw.bomb (which CS:GO Legacy also emits when "bomb" "1" is enabled in GSI cfg).
   if (providerName.includes('global offensive')) {
     return 'CSGO_LEGACY';
+  }
+  if (raw.round?.bomb !== undefined) {
+    return 'CSGO_LEGACY';
+  }
+  if (raw.bomb !== undefined) {
+    return 'CS2';
   }
 
   if (prevSource !== 'UNKNOWN') {
@@ -3920,6 +3920,1043 @@ export function buildGslGroupBrackets(
         : null,
     };
   });
+}
+
+// ── LIQUIPEDIA-STYLE ROUND-ROBIN CROSSTABLE / STAIRCASE MATRIX ──
+
+export interface RoundRobinMatrixCell {
+  kind: 'DIAGONAL' | 'MATCH';
+  nodeId: string;
+  rowTeamId: string;
+  colTeamId: string;
+  scoreFor?: number;
+  scoreAgainst?: number;
+  status: FixtureItem['status'];
+  outcome: 'WIN' | 'LOSS' | 'DRAW' | 'PENDING';
+  isOnHud: boolean;
+}
+
+export interface RoundRobinGroupMatrix {
+  group: TournamentGroup;
+  standings: GroupStandingRow[];
+  cells: RoundRobinMatrixCell[][];
+}
+
+export function buildRoundRobinMatrix(
+  groups: TournamentGroup[],
+  teams: TeamMetadata[],
+  fixtures: FixtureItem[],
+  activeFixtureId: string | null,
+  matchConfig: MatchConfig,
+  options?: {
+    matchHistory?: MatchHistoryDatabase;
+    standingsOverrides?: Record<string, Record<string, StandingsTeamOverride>>;
+    overrides?: Record<string, BracketMatchOverride>;
+  },
+): RoundRobinGroupMatrix[] {
+  const effectiveGroups: TournamentGroup[] =
+    groups.length > 0
+      ? groups
+      : [
+          {
+            id: 'group-default',
+            name: 'Group Stage',
+            teamIds: teams.slice(0, 8).map((t) => t.id),
+            advanceCount: 2,
+          },
+        ];
+
+  const matchHistory = options?.matchHistory;
+  const overrides = options?.overrides;
+  const standingsByGroup = effectiveGroups.map((group) => ({
+    group,
+    rows: computeGroupStandings(group, teams, fixtures, {
+      matchHistory,
+      overrides: options?.standingsOverrides?.[group.id],
+    }),
+  }));
+
+  const sortedFixtures = [...fixtures].sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt));
+
+  return standingsByGroup.map(({ group, rows }) => {
+    const cells: RoundRobinMatrixCell[][] = rows.map((rowA, rIdx) =>
+      rows.map((rowB, cIdx) => {
+        if (rIdx === cIdx) {
+          return {
+            kind: 'DIAGONAL',
+            nodeId: `rr-${group.id}-diag-${rowA.team.id}`,
+            rowTeamId: rowA.team.id,
+            colTeamId: rowB.team.id,
+            status: 'SCHEDULED',
+            outcome: 'PENDING',
+            isOnHud: false,
+          };
+        }
+
+        const [firstId, secondId] =
+          rowA.team.id < rowB.team.id
+            ? [rowA.team.id, rowB.team.id]
+            : [rowB.team.id, rowA.team.id];
+        const pairNodeId = `rr-${group.id}-${firstId}__${secondId}`;
+        const ov = overrides?.[pairNodeId];
+
+        const matchedFixture = sortedFixtures.find(
+          (f) =>
+            (f.teamAId === rowA.team.id && f.teamBId === rowB.team.id) ||
+            (f.teamAId === rowB.team.id && f.teamBId === rowA.team.id),
+        );
+
+        let scoreFor: number | undefined;
+        let scoreAgainst: number | undefined;
+        let status: FixtureItem['status'] = matchedFixture?.status ?? 'SCHEDULED';
+
+        if (matchedFixture) {
+          const direct = matchedFixture.teamAId === rowA.team.id;
+          scoreFor = direct ? matchedFixture.scoreA : matchedFixture.scoreB;
+          scoreAgainst = direct ? matchedFixture.scoreB : matchedFixture.scoreA;
+        }
+
+        const matchedSeries = findMatchingSeriesForTeams(
+          rowA.team.id,
+          rowB.team.id,
+          matchedFixture?.id,
+          matchHistory,
+        );
+        if (
+          matchedSeries &&
+          (status !== 'COMPLETED' || scoreFor === undefined || scoreAgainst === undefined)
+        ) {
+          const direct = matchedSeries.teamAId === rowA.team.id;
+          scoreFor = direct ? matchedSeries.scoreA : matchedSeries.scoreB;
+          scoreAgainst = direct ? matchedSeries.scoreB : matchedSeries.scoreA;
+          if (matchedSeries.isCompleted) {
+            status = 'COMPLETED';
+          }
+        }
+
+        if (ov) {
+          const ovDirect = firstId === rowA.team.id;
+          if (typeof ov.scoreA === 'number') {
+            if (ovDirect) scoreFor = ov.scoreA;
+            else scoreAgainst = ov.scoreA;
+          }
+          if (typeof ov.scoreB === 'number') {
+            if (ovDirect) scoreAgainst = ov.scoreB;
+            else scoreFor = ov.scoreB;
+          }
+          if (ov.status) status = ov.status;
+        }
+
+        const isActivePair =
+          Boolean(activeFixtureId && matchedFixture?.id === activeFixtureId) ||
+          Boolean(
+            matchConfig.teamAId &&
+              matchConfig.teamBId &&
+              ((matchConfig.teamAId === rowA.team.id && matchConfig.teamBId === rowB.team.id) ||
+                (matchConfig.teamAId === rowB.team.id && matchConfig.teamBId === rowA.team.id)),
+          );
+
+        let outcome: RoundRobinMatrixCell['outcome'] = 'PENDING';
+        if (
+          (status === 'COMPLETED' || status === 'LIVE') &&
+          scoreFor !== undefined &&
+          scoreAgainst !== undefined
+        ) {
+          if (scoreFor > scoreAgainst) outcome = 'WIN';
+          else if (scoreAgainst > scoreFor) outcome = 'LOSS';
+          else outcome = 'DRAW';
+        }
+
+        return {
+          kind: 'MATCH',
+          nodeId: pairNodeId,
+          rowTeamId: rowA.team.id,
+          colTeamId: rowB.team.id,
+          scoreFor,
+          scoreAgainst,
+          status,
+          outcome,
+          isOnHud: status === 'LIVE' || isActivePair,
+        };
+      }),
+    );
+
+    return {
+      group,
+      standings: rows,
+      cells,
+    };
+  });
+}
+
+// ── 8-TEAM DOUBLE ELIMINATION BRACKET (UPPER + LOWER + GRAND FINAL) ──
+
+export type DoubleElimStageCode =
+  | 'UB_QF'
+  | 'UB_SF'
+  | 'UB_FINAL'
+  | 'LB_R1'
+  | 'LB_R2'
+  | 'LB_SF'
+  | 'LB_FINAL'
+  | 'GRAND_FINAL';
+
+export interface DoubleElimMatchNode {
+  id: string;
+  stage: DoubleElimStageCode;
+  bracket: 'UPPER' | 'LOWER' | 'GRAND_FINAL';
+  label: string;
+  teamA: TeamMetadata | null;
+  teamB: TeamMetadata | null;
+  scoreA?: number;
+  scoreB?: number;
+  status: FixtureItem['status'];
+  fixtureId?: string;
+  isOnHud: boolean;
+  winnerTeamId: string | null;
+  loserTeamId: string | null;
+}
+
+export interface DoubleElimBracketModel {
+  upperQuarterfinals: DoubleElimMatchNode[];
+  upperSemifinals: DoubleElimMatchNode[];
+  upperFinal: DoubleElimMatchNode;
+  lowerRound1: DoubleElimMatchNode[];
+  lowerRound2: DoubleElimMatchNode[];
+  lowerSemifinal: DoubleElimMatchNode;
+  lowerFinal: DoubleElimMatchNode;
+  grandFinal: DoubleElimMatchNode;
+  allNodes: DoubleElimMatchNode[];
+}
+
+export function buildDoubleElimBracket(
+  fixtures: FixtureItem[],
+  teams: TeamMetadata[],
+  activeFixtureId: string | null,
+  matchConfig: MatchConfig,
+  options?: {
+    matchHistory?: MatchHistoryDatabase;
+    overrides?: Record<string, BracketMatchOverride>;
+  },
+): DoubleElimBracketModel {
+  const teamById = new Map(teams.map((t) => [t.id, t]));
+  const sortedFixtures = [...fixtures].sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt));
+  const matchHistory = options?.matchHistory;
+  const overrides = options?.overrides;
+  const usedFixtureIds = new Set<string>();
+
+  const seededTeams = teams.slice(0, 8);
+  const seedAt = (oneBased: number): TeamMetadata | null => seededTeams[oneBased - 1] ?? null;
+
+  const pickFixture = (
+    keywords: string[],
+    teamA: TeamMetadata | null,
+    teamB: TeamMetadata | null,
+  ): FixtureItem | undefined => {
+    if (keywords.length > 0) {
+      const byKw = sortedFixtures.find((f) => {
+        if (usedFixtureIds.has(f.id)) return false;
+        const txt = `${f.stageGroup ?? ''} ${f.stageSubtitle ?? ''} ${f.broadcastHeadline ?? ''}`.toLowerCase();
+        return keywords.some((kw) => txt.includes(kw));
+      });
+      if (byKw) {
+        usedFixtureIds.add(byKw.id);
+        return byKw;
+      }
+    }
+    if (teamA && teamB) {
+      const byTeams = sortedFixtures.find(
+        (f) =>
+          !usedFixtureIds.has(f.id) &&
+          ((f.teamAId === teamA.id && f.teamBId === teamB.id) ||
+            (f.teamAId === teamB.id && f.teamBId === teamA.id)),
+      );
+      if (byTeams) {
+        usedFixtureIds.add(byTeams.id);
+        return byTeams;
+      }
+    }
+    return undefined;
+  };
+
+  const buildNode = (params: {
+    id: string;
+    stage: DoubleElimStageCode;
+    bracket: DoubleElimMatchNode['bracket'];
+    defaultLabel: string;
+    keywords: string[];
+    seedTeamA: TeamMetadata | null;
+    seedTeamB: TeamMetadata | null;
+  }): DoubleElimMatchNode => {
+    const ov = overrides?.[params.id];
+    let teamA = params.seedTeamA;
+    let teamB = params.seedTeamB;
+    if (ov?.teamAId !== undefined) {
+      teamA = ov.teamAId ? teamById.get(ov.teamAId) ?? null : null;
+    }
+    if (ov?.teamBId !== undefined) {
+      teamB = ov.teamBId ? teamById.get(ov.teamBId) ?? null : null;
+    }
+
+    const f = pickFixture(params.keywords, teamA, teamB);
+    if (f) {
+      if (ov?.teamAId === undefined && !teamA) teamA = teamById.get(f.teamAId) ?? null;
+      if (ov?.teamBId === undefined && !teamB) teamB = teamById.get(f.teamBId) ?? null;
+    }
+
+    let scoreA = f?.scoreA;
+    let scoreB = f?.scoreB;
+    if (f && teamA && teamB && f.teamAId === teamB.id && f.teamBId === teamA.id) {
+      scoreA = f.scoreB;
+      scoreB = f.scoreA;
+    }
+    let status: FixtureItem['status'] = f?.status ?? 'SCHEDULED';
+
+    if (teamA && teamB) {
+      const matchedSeries = findMatchingSeriesForTeams(teamA.id, teamB.id, f?.id, matchHistory);
+      if (matchedSeries && (status !== 'COMPLETED' || scoreA === undefined || scoreB === undefined)) {
+        const direct = matchedSeries.teamAId === teamA.id;
+        scoreA = direct ? matchedSeries.scoreA : matchedSeries.scoreB;
+        scoreB = direct ? matchedSeries.scoreB : matchedSeries.scoreA;
+        if (matchedSeries.isCompleted) status = 'COMPLETED';
+      }
+    }
+
+    if (typeof ov?.scoreA === 'number') scoreA = ov.scoreA;
+    if (typeof ov?.scoreB === 'number') scoreB = ov.scoreB;
+    if (ov?.status) status = ov.status;
+
+    const winnerTeam =
+      status === 'COMPLETED' && teamA && teamB && scoreA !== undefined && scoreB !== undefined
+        ? scoreA > scoreB
+          ? teamA
+          : scoreB > scoreA
+          ? teamB
+          : null
+        : null;
+    const loserTeam =
+      winnerTeam && teamA && teamB ? (winnerTeam.id === teamA.id ? teamB : teamA) : null;
+
+    const isOnHud =
+      status === 'LIVE' ||
+      Boolean(activeFixtureId && f?.id === activeFixtureId) ||
+      Boolean(
+        teamA &&
+          teamB &&
+          matchConfig.teamAId &&
+          matchConfig.teamBId &&
+          ((teamA.id === matchConfig.teamAId && teamB.id === matchConfig.teamBId) ||
+            (teamA.id === matchConfig.teamBId && teamB.id === matchConfig.teamAId)),
+      );
+
+    return {
+      id: params.id,
+      stage: params.stage,
+      bracket: params.bracket,
+      label: ov?.label?.trim() || params.defaultLabel,
+      teamA,
+      teamB,
+      scoreA,
+      scoreB,
+      status,
+      fixtureId: f?.id,
+      isOnHud,
+      winnerTeamId: winnerTeam?.id ?? null,
+      loserTeamId: loserTeam?.id ?? null,
+    };
+  };
+
+  const getTeam = (id: string | null): TeamMetadata | null => (id ? teamById.get(id) ?? null : null);
+
+  // Upper Bracket QF (standard 8-team seeding: 1v8, 4v5, 2v7, 3v6)
+  const ubQfPairs: Array<[number, number]> = [
+    [1, 8],
+    [4, 5],
+    [2, 7],
+    [3, 6],
+  ];
+  const upperQuarterfinals = ubQfPairs.map(([sA, sB], idx) =>
+    buildNode({
+      id: `de-ub-qf-${idx + 1}`,
+      stage: 'UB_QF',
+      bracket: 'UPPER',
+      defaultLabel: `UB QF ${idx + 1}`,
+      keywords: [`ub qf ${idx + 1}`, `upper qf ${idx + 1}`, `upper quarterfinal ${idx + 1}`],
+      seedTeamA: seedAt(sA),
+      seedTeamB: seedAt(sB),
+    }),
+  );
+
+  const upperSemifinals = [0, 1].map((idx) =>
+    buildNode({
+      id: `de-ub-sf-${idx + 1}`,
+      stage: 'UB_SF',
+      bracket: 'UPPER',
+      defaultLabel: `UB SF ${idx + 1}`,
+      keywords: [`ub sf ${idx + 1}`, `upper sf ${idx + 1}`, `upper semifinal ${idx + 1}`],
+      seedTeamA: getTeam(upperQuarterfinals[idx * 2].winnerTeamId),
+      seedTeamB: getTeam(upperQuarterfinals[idx * 2 + 1].winnerTeamId),
+    }),
+  );
+
+  const upperFinal = buildNode({
+    id: 'de-ub-final',
+    stage: 'UB_FINAL',
+    bracket: 'UPPER',
+    defaultLabel: 'UB FINAL',
+    keywords: ['ub final', 'upper final', 'upper bracket final'],
+    seedTeamA: getTeam(upperSemifinals[0].winnerTeamId),
+    seedTeamB: getTeam(upperSemifinals[1].winnerTeamId),
+  });
+
+  // Lower Bracket R1: Losers of UB QF1/QF2 and UB QF3/QF4
+  const lowerRound1 = [0, 1].map((idx) =>
+    buildNode({
+      id: `de-lb-r1-${idx + 1}`,
+      stage: 'LB_R1',
+      bracket: 'LOWER',
+      defaultLabel: `LB R1-${idx + 1}`,
+      keywords: [`lb r1 ${idx + 1}`, `lower r1 ${idx + 1}`, `lower round 1 ${idx + 1}`],
+      seedTeamA: getTeam(upperQuarterfinals[idx * 2].loserTeamId),
+      seedTeamB: getTeam(upperQuarterfinals[idx * 2 + 1].loserTeamId),
+    }),
+  );
+
+  // Lower Bracket R2: Crossed UB SF losers vs LB R1 winners to avoid immediate rematches
+  const lowerRound2 = [0, 1].map((idx) =>
+    buildNode({
+      id: `de-lb-r2-${idx + 1}`,
+      stage: 'LB_R2',
+      bracket: 'LOWER',
+      defaultLabel: `LB R2-${idx + 1}`,
+      keywords: [`lb r2 ${idx + 1}`, `lower r2 ${idx + 1}`, `lower quarterfinal ${idx + 1}`],
+      seedTeamA: getTeam(upperSemifinals[1 - idx].loserTeamId),
+      seedTeamB: getTeam(lowerRound1[idx].winnerTeamId),
+    }),
+  );
+
+  const lowerSemifinal = buildNode({
+    id: 'de-lb-sf',
+    stage: 'LB_SF',
+    bracket: 'LOWER',
+    defaultLabel: 'LB SEMI',
+    keywords: ['lb semi', 'lb sf', 'lower semifinal'],
+    seedTeamA: getTeam(lowerRound2[0].winnerTeamId),
+    seedTeamB: getTeam(lowerRound2[1].winnerTeamId),
+  });
+
+  const lowerFinal = buildNode({
+    id: 'de-lb-final',
+    stage: 'LB_FINAL',
+    bracket: 'LOWER',
+    defaultLabel: 'LB FINAL',
+    keywords: ['lb final', 'lower final', 'consolidation final'],
+    seedTeamA: getTeam(upperFinal.loserTeamId),
+    seedTeamB: getTeam(lowerSemifinal.winnerTeamId),
+  });
+
+  const grandFinal = buildNode({
+    id: 'de-grand-final',
+    stage: 'GRAND_FINAL',
+    bracket: 'GRAND_FINAL',
+    defaultLabel: 'GRAND FINAL',
+    keywords: ['grand final', 'championship final'],
+    seedTeamA: getTeam(upperFinal.winnerTeamId),
+    seedTeamB: getTeam(lowerFinal.winnerTeamId),
+  });
+
+  return {
+    upperQuarterfinals,
+    upperSemifinals,
+    upperFinal,
+    lowerRound1,
+    lowerRound2,
+    lowerSemifinal,
+    lowerFinal,
+    grandFinal,
+    allNodes: [
+      ...upperQuarterfinals,
+      ...upperSemifinals,
+      upperFinal,
+      ...lowerRound1,
+      ...lowerRound2,
+      lowerSemifinal,
+      lowerFinal,
+      grandFinal,
+    ],
+  };
+}
+
+// ── MAJOR-STYLE SWISS STAGE ENGINE (8-TEAM & 16-TEAM WITH BUCHHOLZ SEEDING & AUTO NEXT-ROUND PAIRING) ──
+
+export interface SwissTeamStanding {
+  team: TeamMetadata;
+  initialSeed: number;
+  liveSeed: number;
+  seedDelta: number;
+  wins: number;
+  losses: number;
+  buchholz: number;
+  roundDiff: number;
+  recordLabel: string;
+  status: 'QUALIFIED' | 'ACTIVE' | 'ELIMINATED';
+  history: Array<{
+    round: number;
+    opponentId: string;
+    opponentShort: string;
+    result: 'W' | 'L';
+    scoreText: string;
+  }>;
+}
+
+export interface SwissMatchNode {
+  id: string;
+  round: number;
+  bucketLabel: string;
+  label: string;
+  teamA: TeamMetadata | null;
+  teamB: TeamMetadata | null;
+  seedA: number | null;
+  seedB: number | null;
+  scoreA?: number;
+  scoreB?: number;
+  status: FixtureItem['status'];
+  fixtureId?: string;
+  isOnHud: boolean;
+  winnerTeamId: string | null;
+  loserTeamId: string | null;
+  isAutoCalculated: boolean;
+  isEliminationMatch: boolean;
+  isAdvancementMatch: boolean;
+}
+
+export interface SwissRoundView {
+  round: number;
+  matches: SwissMatchNode[];
+  isCompleted: boolean;
+  isActive: boolean;
+  postRoundStandings: SwissTeamStanding[];
+}
+
+export interface SwissRecordBucket {
+  recordLabel: string;
+  wins: number;
+  losses: number;
+  kind: 'QUALIFIED' | 'ACTIVE' | 'ELIMINATED';
+  teams: SwissTeamStanding[];
+}
+
+export interface SwissTournamentModel {
+  teamCount: 8 | 16;
+  winsToQualify: number;
+  lossesToEliminate: number;
+  totalRounds: number;
+  currentRound: number;
+  completedRounds: number;
+  nextRoundNumber: number | null;
+  nextRoundMatches: SwissMatchNode[];
+  rounds: SwissRoundView[];
+  standings: SwissTeamStanding[];
+  buckets: SwissRecordBucket[];
+  allNodes: SwissMatchNode[];
+}
+
+function pairSwissPoolNoRematch(
+  orderedTeamIds: string[],
+  playedPairs: ReadonlySet<string>,
+): Array<[string, string]> {
+  const makePairKey = (a: string, b: string) => (a < b ? `${a}__${b}` : `${b}__${a}`);
+
+  // Valve Major Buchholz pairing: recursively match highest remaining seed against
+  // lowest remaining seed that has not been played before (backtracking if needed).
+  const solve = (remaining: string[], allowRematch: boolean): Array<[string, string]> | null => {
+    if (remaining.length === 0) return [];
+    if (remaining.length === 1) return null;
+    const high = remaining[0];
+    // Iterate from lowest seed upward (Major standard: #1 vs lowest available seed)
+    for (let i = remaining.length - 1; i >= 1; i -= 1) {
+      const opp = remaining[i];
+      if (!allowRematch && playedPairs.has(makePairKey(high, opp))) {
+        continue;
+      }
+      const nextRemaining = remaining.slice(1, i).concat(remaining.slice(i + 1));
+      const rest = solve(nextRemaining, allowRematch);
+      if (rest !== null) {
+        return [[high, opp], ...rest];
+      }
+    }
+    return null;
+  };
+
+  const evenList =
+    orderedTeamIds.length % 2 === 0 ? orderedTeamIds : orderedTeamIds.slice(0, -1);
+  return solve(evenList, false) ?? solve(evenList, true) ?? [];
+}
+
+export function buildSwissTournament(
+  teams: TeamMetadata[],
+  fixtures: FixtureItem[],
+  activeFixtureId: string | null,
+  matchConfig: MatchConfig,
+  options?: {
+    teamCount?: 8 | 16;
+    matchHistory?: MatchHistoryDatabase;
+    overrides?: Record<string, BracketMatchOverride>;
+  },
+): SwissTournamentModel {
+  const teamCount: 8 | 16 = options?.teamCount === 8 ? 8 : 16;
+  const winsToQualify = teamCount === 8 ? 2 : 3;
+  const lossesToEliminate = teamCount === 8 ? 2 : 3;
+  const totalRounds = teamCount === 8 ? 3 : 5;
+  const matchHistory = options?.matchHistory;
+  const overrides = options?.overrides;
+
+  // Build deterministic seed list (#1..#teamCount), padding with clean TBD placeholders if fewer teams exist
+  const seededTeams: TeamMetadata[] = [];
+  for (let i = 0; i < teamCount; i += 1) {
+    const existing = teams[i];
+    if (existing) {
+      seededTeams.push(existing);
+    } else {
+      const seedNum = i + 1;
+      seededTeams.push({
+        id: `swiss-seed-tbd-${seedNum}`,
+        name: `SEED #${seedNum}`,
+        shortName: `S${seedNum}`,
+        logoUrl: '',
+        primaryColor: '#334155',
+        country: '',
+      });
+    }
+  }
+
+  const teamById = new Map<string, TeamMetadata>(seededTeams.map((t) => [t.id, t]));
+  const initialSeedById = new Map<string, number>(seededTeams.map((t, idx) => [t.id, idx + 1]));
+  const sortedFixtures = [...fixtures].sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt));
+  const usedFixtureIds = new Set<string>();
+
+  interface MutableSwissTeam {
+    team: TeamMetadata;
+    initialSeed: number;
+    wins: number;
+    losses: number;
+    roundDiff: number;
+    opponents: string[];
+    history: SwissTeamStanding['history'];
+  }
+
+  const tracker = new Map<string, MutableSwissTeam>(
+    seededTeams.map((team, idx) => [
+      team.id,
+      {
+        team,
+        initialSeed: idx + 1,
+        wins: 0,
+        losses: 0,
+        roundDiff: 0,
+        opponents: [],
+        history: [],
+      },
+    ]),
+  );
+
+  const playedPairs = new Set<string>();
+  const makePairKey = (a: string, b: string) => (a < b ? `${a}__${b}` : `${b}__${a}`);
+
+  const computeStandingsSnapshot = (): SwissTeamStanding[] => {
+    const raw = seededTeams.map((team) => {
+      const entry = tracker.get(team.id)!;
+      const buchholz = entry.opponents.reduce((sum, oppId) => {
+        const opp = tracker.get(oppId);
+        return sum + (opp ? opp.wins - opp.losses : 0);
+      }, 0);
+      const status: SwissTeamStanding['status'] =
+        entry.wins >= winsToQualify
+          ? 'QUALIFIED'
+          : entry.losses >= lossesToEliminate
+          ? 'ELIMINATED'
+          : 'ACTIVE';
+      return {
+        team,
+        initialSeed: entry.initialSeed,
+        liveSeed: entry.initialSeed,
+        seedDelta: 0,
+        wins: entry.wins,
+        losses: entry.losses,
+        buchholz,
+        roundDiff: entry.roundDiff,
+        recordLabel: `${entry.wins}-${entry.losses}`,
+        status,
+        history: [...entry.history],
+      };
+    });
+
+    raw.sort((a, b) => {
+      const statusRank = (s: SwissTeamStanding['status']) =>
+        s === 'QUALIFIED' ? 0 : s === 'ACTIVE' ? 1 : 2;
+      const srDiff = statusRank(a.status) - statusRank(b.status);
+      if (srDiff !== 0) return srDiff;
+      const diffA = a.wins - a.losses;
+      const diffB = b.wins - b.losses;
+      if (diffB !== diffA) return diffB - diffA;
+      if (b.wins !== a.wins) return b.wins - a.wins;
+      if (b.buchholz !== a.buchholz) return b.buchholz - a.buchholz;
+      if (b.roundDiff !== a.roundDiff) return b.roundDiff - a.roundDiff;
+      return a.initialSeed - b.initialSeed;
+    });
+
+    return raw.map((row, idx) => {
+      const liveSeed = idx + 1;
+      return {
+        ...row,
+        liveSeed,
+        seedDelta: row.initialSeed - liveSeed,
+      };
+    });
+  };
+
+  const resolveSwissNode = (params: {
+    round: number;
+    matchIdx: number;
+    bucketLabel: string;
+    wins: number;
+    losses: number;
+    autoTeamA: TeamMetadata | null;
+    autoTeamB: TeamMetadata | null;
+    seedMap: ReadonlyMap<string, number>;
+  }): SwissMatchNode => {
+    const nodeId = `swiss-${teamCount}-r${params.round}-m${params.matchIdx + 1}`;
+    const ov = overrides?.[nodeId];
+    const hasManualTeams = ov?.teamAId !== undefined || ov?.teamBId !== undefined;
+
+    let teamA = params.autoTeamA;
+    let teamB = params.autoTeamB;
+    if (ov?.teamAId !== undefined) {
+      teamA = ov.teamAId ? teamById.get(ov.teamAId) ?? teams.find((t) => t.id === ov.teamAId) ?? null : null;
+    }
+    if (ov?.teamBId !== undefined) {
+      teamB = ov.teamBId ? teamById.get(ov.teamBId) ?? teams.find((t) => t.id === ov.teamBId) ?? null : null;
+    }
+
+    const roundTokens = [
+      `round ${params.round}`,
+      `r${params.round}`,
+      `swiss r${params.round}`,
+      params.bucketLabel,
+    ];
+    let matchedFixture: FixtureItem | undefined;
+    if (teamA && teamB) {
+      matchedFixture =
+        sortedFixtures.find(
+          (f) =>
+            !usedFixtureIds.has(f.id) &&
+            ((f.teamAId === teamA!.id && f.teamBId === teamB!.id) ||
+              (f.teamAId === teamB!.id && f.teamBId === teamA!.id)) &&
+            roundTokens.some((tok) =>
+              `${f.stageGroup ?? ''} ${f.stageSubtitle ?? ''}`.toLowerCase().includes(tok),
+            ),
+        ) ??
+        sortedFixtures.find(
+          (f) =>
+            !usedFixtureIds.has(f.id) &&
+            ((f.teamAId === teamA!.id && f.teamBId === teamB!.id) ||
+              (f.teamAId === teamB!.id && f.teamBId === teamA!.id)),
+        );
+      if (matchedFixture) {
+        usedFixtureIds.add(matchedFixture.id);
+      }
+    }
+
+    let scoreA = matchedFixture?.scoreA;
+    let scoreB = matchedFixture?.scoreB;
+    if (
+      matchedFixture &&
+      teamA &&
+      teamB &&
+      matchedFixture.teamAId === teamB.id &&
+      matchedFixture.teamBId === teamA.id
+    ) {
+      scoreA = matchedFixture.scoreB;
+      scoreB = matchedFixture.scoreA;
+    }
+    let status: FixtureItem['status'] = matchedFixture?.status ?? 'SCHEDULED';
+
+    if (teamA && teamB && !teamA.id.startsWith('swiss-seed-tbd-') && !teamB.id.startsWith('swiss-seed-tbd-')) {
+      const matchedSeries = findMatchingSeriesForTeams(
+        teamA.id,
+        teamB.id,
+        matchedFixture?.id,
+        matchHistory,
+      );
+      if (matchedSeries && (status !== 'COMPLETED' || scoreA === undefined || scoreB === undefined)) {
+        const direct = matchedSeries.teamAId === teamA.id;
+        scoreA = direct ? matchedSeries.scoreA : matchedSeries.scoreB;
+        scoreB = direct ? matchedSeries.scoreB : matchedSeries.scoreA;
+        if (matchedSeries.isCompleted) status = 'COMPLETED';
+      }
+    }
+
+    if (typeof ov?.scoreA === 'number') scoreA = ov.scoreA;
+    if (typeof ov?.scoreB === 'number') scoreB = ov.scoreB;
+    if (ov?.status) status = ov.status;
+
+    const winnerTeam =
+      status === 'COMPLETED' && teamA && teamB && scoreA !== undefined && scoreB !== undefined
+        ? scoreA > scoreB
+          ? teamA
+          : scoreB > scoreA
+          ? teamB
+          : null
+        : null;
+    const loserTeam =
+      winnerTeam && teamA && teamB ? (winnerTeam.id === teamA.id ? teamB : teamA) : null;
+
+    const isOnHud =
+      status === 'LIVE' ||
+      Boolean(activeFixtureId && matchedFixture?.id === activeFixtureId) ||
+      Boolean(
+        teamA &&
+          teamB &&
+          matchConfig.teamAId &&
+          matchConfig.teamBId &&
+          ((teamA.id === matchConfig.teamAId && teamB.id === matchConfig.teamBId) ||
+            (teamA.id === matchConfig.teamBId && teamB.id === matchConfig.teamAId)),
+      );
+
+    return {
+      id: nodeId,
+      round: params.round,
+      bucketLabel: params.bucketLabel,
+      label: ov?.label?.trim() || `R${params.round} · ${params.bucketLabel}`,
+      teamA,
+      teamB,
+      seedA: teamA ? params.seedMap.get(teamA.id) ?? initialSeedById.get(teamA.id) ?? null : null,
+      seedB: teamB ? params.seedMap.get(teamB.id) ?? initialSeedById.get(teamB.id) ?? null : null,
+      scoreA,
+      scoreB,
+      status,
+      fixtureId: matchedFixture?.id,
+      isOnHud,
+      winnerTeamId: winnerTeam?.id ?? null,
+      loserTeamId: loserTeam?.id ?? null,
+      isAutoCalculated: !hasManualTeams,
+      isAdvancementMatch: params.wins === winsToQualify - 1,
+      isEliminationMatch: params.losses === lossesToEliminate - 1,
+    };
+  };
+
+  const rounds: SwissRoundView[] = [];
+  const allNodes: SwissMatchNode[] = [];
+
+  for (let round = 1; round <= totalRounds; round += 1) {
+    const preRoundStandings = computeStandingsSnapshot();
+    const preSeedMap = new Map(preRoundStandings.map((s) => [s.team.id, s.liveSeed]));
+
+    const roundMatches: SwissMatchNode[] = [];
+    const prevRoundCompleted = round === 1 || rounds[round - 2].isCompleted;
+
+    if (round === 1) {
+      // Classic Major Round 1 split-half seeding: 1v9, 2v10 ... 8v16 (or 1v5..4v8 for 8-team)
+      const half = teamCount / 2;
+      for (let i = 0; i < half; i += 1) {
+        const node = resolveSwissNode({
+          round: 1,
+          matchIdx: i,
+          bucketLabel: '0-0',
+          wins: 0,
+          losses: 0,
+          autoTeamA: seededTeams[i] ?? null,
+          autoTeamB: seededTeams[i + half] ?? null,
+          seedMap: preSeedMap,
+        });
+        roundMatches.push(node);
+      }
+    } else if (prevRoundCompleted) {
+      // Group active teams by W-L bucket (highest wins first)
+      const activeByRecord = new Map<string, SwissTeamStanding[]>();
+      for (const standing of preRoundStandings) {
+        if (standing.status !== 'ACTIVE') continue;
+        const list = activeByRecord.get(standing.recordLabel) ?? [];
+        list.push(standing);
+        activeByRecord.set(standing.recordLabel, list);
+      }
+
+      const sortedBuckets = Array.from(activeByRecord.entries()).sort((a, b) => {
+        const [wA] = a[0].split('-').map(Number);
+        const [wB] = b[0].split('-').map(Number);
+        return wB - wA;
+      });
+
+      let matchIdx = 0;
+      for (const [bucketLabel, bucketTeams] of sortedBuckets) {
+        const [bWins, bLosses] = bucketLabel.split('-').map(Number);
+        // Order bucket by current Buchholz liveSeed ascending
+        const orderedIds = [...bucketTeams]
+          .sort((a, b) => a.liveSeed - b.liveSeed)
+          .map((s) => s.team.id);
+        const pairs = pairSwissPoolNoRematch(orderedIds, playedPairs);
+        for (const [idA, idB] of pairs) {
+          const node = resolveSwissNode({
+            round,
+            matchIdx,
+            bucketLabel,
+            wins: bWins,
+            losses: bLosses,
+            autoTeamA: teamById.get(idA) ?? null,
+            autoTeamB: teamById.get(idB) ?? null,
+            seedMap: preSeedMap,
+          });
+          roundMatches.push(node);
+          matchIdx += 1;
+        }
+      }
+    } else {
+      // Future round not yet unlocked: generate placeholder match slots with expected bucket counts
+      const expectedBuckets: Array<{ label: string; wins: number; losses: number; count: number }> =
+        teamCount === 16
+          ? round === 2
+            ? [
+                { label: '1-0', wins: 1, losses: 0, count: 4 },
+                { label: '0-1', wins: 0, losses: 1, count: 4 },
+              ]
+            : round === 3
+            ? [
+                { label: '2-0', wins: 2, losses: 0, count: 2 },
+                { label: '1-1', wins: 1, losses: 1, count: 4 },
+                { label: '0-2', wins: 0, losses: 2, count: 2 },
+              ]
+            : round === 4
+            ? [
+                { label: '2-1', wins: 2, losses: 1, count: 3 },
+                { label: '1-2', wins: 1, losses: 2, count: 3 },
+              ]
+            : [{ label: '2-2', wins: 2, losses: 2, count: 3 }]
+          : round === 2
+          ? [
+              { label: '1-0', wins: 1, losses: 0, count: 2 },
+              { label: '0-1', wins: 0, losses: 1, count: 2 },
+            ]
+          : [{ label: '1-1', wins: 1, losses: 1, count: 2 }];
+
+      let matchIdx = 0;
+      for (const b of expectedBuckets) {
+        for (let k = 0; k < b.count; k += 1) {
+          const node = resolveSwissNode({
+            round,
+            matchIdx,
+            bucketLabel: b.label,
+            wins: b.wins,
+            losses: b.losses,
+            autoTeamA: null,
+            autoTeamB: null,
+            seedMap: preSeedMap,
+          });
+          roundMatches.push(node);
+          matchIdx += 1;
+        }
+      }
+    }
+
+    // Apply completed match results from this round to tracker
+    for (const m of roundMatches) {
+      if (m.status === 'COMPLETED' && m.winnerTeamId && m.loserTeamId) {
+        const winner = tracker.get(m.winnerTeamId);
+        const loser = tracker.get(m.loserTeamId);
+        const sA = m.scoreA ?? 0;
+        const sB = m.scoreB ?? 0;
+        const diff = Math.abs(sA - sB);
+        if (winner && loser) {
+          winner.wins += 1;
+          winner.roundDiff += diff;
+          winner.opponents.push(loser.team.id);
+          winner.history.push({
+            round,
+            opponentId: loser.team.id,
+            opponentShort: loser.team.shortName,
+            result: 'W',
+            scoreText: `${Math.max(sA, sB)}-${Math.min(sA, sB)}`,
+          });
+
+          loser.losses += 1;
+          loser.roundDiff -= diff;
+          loser.opponents.push(winner.team.id);
+          loser.history.push({
+            round,
+            opponentId: winner.team.id,
+            opponentShort: winner.team.shortName,
+            result: 'L',
+            scoreText: `${Math.min(sA, sB)}-${Math.max(sA, sB)}`,
+          });
+
+          playedPairs.add(makePairKey(winner.team.id, loser.team.id));
+        }
+      }
+    }
+
+    const isCompleted =
+      roundMatches.length > 0 && roundMatches.every((m) => m.status === 'COMPLETED');
+    const postRoundStandings = computeStandingsSnapshot();
+
+    rounds.push({
+      round,
+      matches: roundMatches,
+      isCompleted,
+      isActive: false,
+      postRoundStandings,
+    });
+    allNodes.push(...roundMatches);
+  }
+
+  const completedRounds = rounds.filter((r) => r.isCompleted).length;
+  const activeRoundObj = rounds.find((r) => !r.isCompleted) ?? null;
+  if (activeRoundObj) {
+    activeRoundObj.isActive = true;
+  }
+
+  const finalStandings = computeStandingsSnapshot();
+
+  // Build ordered Swiss record buckets (Qualified -> Active High-to-Low -> Eliminated)
+  const bucketMap = new Map<string, SwissRecordBucket>();
+  for (const s of finalStandings) {
+    const existing = bucketMap.get(s.recordLabel);
+    if (existing) {
+      existing.teams.push(s);
+    } else {
+      bucketMap.set(s.recordLabel, {
+        recordLabel: s.recordLabel,
+        wins: s.wins,
+        losses: s.losses,
+        kind: s.status,
+        teams: [s],
+      });
+    }
+  }
+
+  const buckets = Array.from(bucketMap.values()).sort((a, b) => {
+    const kindRank = (k: SwissRecordBucket['kind']) =>
+      k === 'QUALIFIED' ? 0 : k === 'ACTIVE' ? 1 : 2;
+    const kr = kindRank(a.kind) - kindRank(b.kind);
+    if (kr !== 0) return kr;
+    const diffA = a.wins - a.losses;
+    const diffB = b.wins - b.losses;
+    if (diffB !== diffA) return diffB - diffA;
+    return b.wins - a.wins;
+  });
+
+  return {
+    teamCount,
+    winsToQualify,
+    lossesToEliminate,
+    totalRounds,
+    currentRound: activeRoundObj?.round ?? totalRounds,
+    completedRounds,
+    nextRoundNumber: activeRoundObj?.round ?? null,
+    nextRoundMatches: activeRoundObj?.matches ?? [],
+    rounds,
+    standings: finalStandings,
+    buckets,
+    allNodes,
+  };
 }
 
 export interface TeamH2HSummary {

@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { Bot, Calendar, Check, Cpu, FolderKanban, Loader2, Map as MapIcon, Plus, RotateCcw, Save, Shield, Trash2, Trophy } from 'lucide-react';
+import { Calendar, Check, FolderKanban, Map as MapIcon, Plus, RotateCcw, Save, Shield, Trash2, Trophy } from 'lucide-react';
 import { useStageX } from '../../context/StageXContext';
 import { useUiTranslation } from '../../context/LanguageContext';
+import { getHudTranslations } from '../../i18n/translations';
 import type {
   BracketFormatMode,
   BracketMatchOverride,
+  FixtureItem,
   FixtureStatus,
   StandingsTeamOverride,
   TournamentFormat,
@@ -15,8 +17,10 @@ import {
   UNIVERSAL_MAP_POOL,
 } from '../../utils/defaultData';
 import {
+  buildDoubleElimBracket,
   buildGslGroupBrackets,
   buildPlayoffBracket,
+  buildSwissTournament,
   computeGroupStandings,
   sortMapIdsAlphabetically,
 } from '../../utils/stagexLogic';
@@ -28,15 +32,12 @@ import {
   type AdminSubNavItem,
 } from '../shared/AdminSubNav';
 import { TournamentProfilesDeck } from './TournamentProfilesDeck';
-import { FixturesPage } from './FixturesPage';
 
-type TournamentDeckId = 'profiles' | 'event' | 'fixtures' | 'groups' | 'architect';
+type TournamentDeckId = 'profiles' | 'event' | 'groups';
 const TOURNAMENT_SUBNAV_IDS: readonly TournamentDeckId[] = [
   'profiles',
   'event',
-  'fixtures',
   'groups',
-  'architect',
 ] as const;
 
 export function TournamentPage() {
@@ -54,12 +55,13 @@ export function TournamentPage() {
     updateTournamentGroup,
     deleteTournamentGroup,
     toggleTeamInGroup,
-    applyTournamentBlueprint,
+    upsertFixture,
     saveAllSettingsNow,
     tournamentProfiles,
     activeProfileId,
   } = useStageX();
-  const { ui, tr } = useUiTranslation();
+  const { ui, uiLanguage, tr, format } = useUiTranslation();
+  const uiSceneLabels = getHudTranslations(uiLanguage).scenes;
 
   const [activeDeck, setActiveDeck] = usePersistedSubTab<TournamentDeckId>(
     'tournament',
@@ -70,99 +72,8 @@ export function TournamentPage() {
   const [newGroupAdvanceCount, setNewGroupAdvanceCount] = useState(2);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [saveFeedback, setSaveFeedback] = useState<'IDLE' | 'SAVING' | 'SAVED'>('IDLE');
-  const [blueprintNotice, setBlueprintNotice] = useState<string | null>(null);
-  const [messages, setMessages] = useState<Array<{
-    id: string;
-    role: 'user' | 'model';
-    content: string;
-    blueprint?: any;
-  }>>([
-    {
-      id: 'msg-welcome',
-      role: 'model',
-      content: 'Hello! I am your AI Tournament Format Architect. Tell me your tournament requirements (e.g. number of teams, group stage format, playoffs, BO formats), and I will generate a complete structured tournament plan with groups and opening fixtures that you can apply with one click!',
-    },
-  ]);
-  const [inputMessage, setInputMessage] = useState('');
-  const [isGenerating, setIsGenerating] = useState(false);
-  const [apiKeyInput, setApiKeyInput] = useState(() => {
-    if (typeof window === 'undefined') return '';
-    return window.localStorage.getItem('stagex_gemini_api_key_v1') || '';
-  });
-
-  const handleSaveApiKey = () => {
-    window.localStorage.setItem('stagex_gemini_api_key_v1', apiKeyInput.trim());
-    setBlueprintNotice('Gemini API key saved successfully!');
-  };
-
-  const parseBlueprintFromJsonBlock = (text: string) => {
-    try {
-      const match = text.match(/```(?:json)?\s*([\s\S]*?)\s*```/);
-      if (!match) return null;
-      const parsed = JSON.parse(match[1]);
-      if (parsed && typeof parsed === 'object') {
-        return parsed;
-      }
-    } catch {
-      // ignore
-    }
-    return null;
-  };
-
-  const handleSendMessage = async (textToSend?: string) => {
-    const query = textToSend || inputMessage;
-    if (!query.trim() || isGenerating) return;
-
-    const userMsg = { id: `msg-${Date.now()}`, role: 'user' as const, content: query.trim() };
-    const nextMessages = [...messages, userMsg];
-    setMessages(nextMessages);
-    if (!textToSend) setInputMessage('');
-    setIsGenerating(true);
-
-    try {
-      const res = await fetch('/api/ai/format-architect', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-gemini-api-key': typeof window !== 'undefined' ? window.localStorage.getItem('stagex_gemini_api_key_v1') || '' : '',
-        },
-        body: JSON.stringify({
-          messages: nextMessages.map(m => ({ role: m.role, content: m.content })),
-          teams: teams.map(t => ({ id: t.id, name: t.name, shortName: t.shortName, country: t.country })),
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Failed to generate format architect response');
-      }
-
-      const responseText = data.text || '';
-      const blueprint = parseBlueprintFromJsonBlock(responseText);
-
-      const modelMsg = {
-        id: `msg-${Date.now() + 1}`,
-        role: 'model' as const,
-        content: responseText,
-        blueprint,
-      };
-      setMessages([...nextMessages, modelMsg]);
-    } catch (err) {
-      const errorMsg = {
-        id: `msg-${Date.now() + 1}`,
-        role: 'model' as const,
-        content: `Error: ${err instanceof Error ? err.message : 'Unable to generate format.'}`,
-      };
-      setMessages([...nextMessages, errorMsg]);
-    } finally {
-      setIsGenerating(false);
-    }
-  };
-
-  useEffect(() => {
-    if (!blueprintNotice) return;
-    const id = window.setTimeout(() => setBlueprintNotice(null), 4000);
-    return () => window.clearTimeout(id);
-  }, [blueprintNotice]);
+  const [swissSyncNotice, setSwissSyncNotice] = useState<string | null>(null);
+  const [selectedSwissRound, setSelectedSwissRound] = useState<number | null>(null);
 
   useEffect(() => {
     if (saveFeedback !== 'SAVED') return;
@@ -205,14 +116,6 @@ export function TournamentPage() {
     setSaveFeedback('SAVED');
   };
 
-  const handleApplyBlueprint = (blueprint: any) => {
-    applyTournamentBlueprint(blueprint);
-    setHasUnsavedChanges(true);
-    setBlueprintNotice(
-      `Applied tournament format "${blueprint.formatName || 'Custom Format'}" — groups and opening fixtures updated.`,
-    );
-  };
-
   const handleAddGroup = (e: React.FormEvent) => {
     e.preventDefault();
     const fallbackName = `Group ${String.fromCharCode(65 + tournament.groups.length)}`;
@@ -234,20 +137,12 @@ export function TournamentPage() {
     },
     { id: 'event', label: ui.tournament.tabs.event, icon: Trophy, accent: 'amber' },
     {
-      id: 'fixtures',
-      label: ui.tournament.tabs.fixtures,
-      icon: Calendar,
-      badge: fixtures.length,
-      accent: 'amber',
-    },
-    {
       id: 'groups',
       label: ui.tournament.tabs.groups,
       icon: Shield,
       badge: tournament.groups.length,
       accent: 'cyan',
     },
-    { id: 'architect', label: ui.tournament.tabs.architect, icon: Bot, accent: 'cyan' },
   ];
 
   const isTournamentEmpty = !tournament.name.trim() && tournament.groups.length === 0;
@@ -306,25 +201,11 @@ export function TournamentPage() {
               {tr('Groups', '个小组')} · {teams.length} {tr('Teams', '支战队')}
             </span>
           </div>
-          {blueprintNotice && (
-            <span
-              data-testid="blueprint-applied-notice"
-              className="px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-300 text-xs font-semibold text-emerald-700"
-            >
-              {blueprintNotice}
-            </span>
-          )}
         </div>
 
         {activeDeck === 'profiles' && <TournamentProfilesDeck />}
 
-        {activeDeck === 'fixtures' && (
-          <div data-testid="tournament-deck-fixtures">
-            <FixturesPage embedded />
-          </div>
-        )}
-
-        {isTournamentEmpty && activeDeck !== 'profiles' && activeDeck !== 'fixtures' && (
+        {isTournamentEmpty && activeDeck !== 'profiles' && (
           <div
             data-testid="tournament-empty-state"
             className="px-4 py-3 rounded-xl bg-white shadow-sm border border-dashed border-slate-300 flex items-center gap-3 text-xs text-slate-700"
@@ -878,25 +759,30 @@ export function TournamentPage() {
                     {tr('Bracket Format & Slot Overrides', '对阵图模式与手动覆写')}
                   </h3>
                   <p className="text-xs text-[#475569]">
-                    {tr(
-                      'Choose GSL Group Bracket, 4-Team Single Elimination, or 8-Team Single Elimination. Auto-populates from match history & fixtures, or override any slot manually.',
-                      '可选 GSL 小组双败、4 强单败或 8 强单败淘汰赛。自动从赛程和战绩填充，也可手动覆写任意席位。',
-                    )}
+                    {ui.tournament.bracketFormatDesc}
                   </p>
                 </div>
 
-                <div className="flex items-center gap-1.5 bg-[#F8FAFC] p-1 rounded-lg border border-slate-200">
+                <div className="flex flex-wrap items-center gap-1 bg-[#F8FAFC] p-1 rounded-lg border border-slate-200">
                   {([
-                    { id: 'GSL', label: tr('GSL Group Bracket', 'GSL 小组赛') },
-                    { id: 'SINGLE_ELIM_4', label: tr('Single Elim (4)', '单败 4 强') },
-                    { id: 'SINGLE_ELIM_8', label: tr('Single Elim (8)', '单败 8 强') },
+                    { id: 'ROUND_ROBIN_MATRIX', label: ui.tournament.bracketModes.roundRobinMatrix },
+                    { id: 'GSL', label: ui.tournament.bracketModes.gsl },
+                    { id: 'SINGLE_ELIM_4', label: ui.tournament.bracketModes.singleElim4 },
+                    { id: 'SINGLE_ELIM_8', label: ui.tournament.bracketModes.singleElim8 },
+                    { id: 'DOUBLE_ELIM_8', label: ui.tournament.bracketModes.doubleElim8 },
+                    { id: 'SWISS_8', label: ui.tournament.bracketModes.swiss8 },
+                    { id: 'SWISS_16', label: ui.tournament.bracketModes.swiss16 },
                   ] as const).map((mode) => (
                     <button
                       key={mode.id}
                       type="button"
                       data-testid={`tournament-bracket-mode-${mode.id.toLowerCase()}`}
-                      onClick={() => updateSceneSettings({ bracketMode: mode.id as BracketFormatMode })}
-                      className={`px-3 py-1.5 rounded-md text-xs font-bold transition-colors ${
+                      onClick={() => {
+                        setSelectedSwissRound(null);
+                        setSwissSyncNotice(null);
+                        updateSceneSettings({ bracketMode: mode.id as BracketFormatMode });
+                      }}
+                      className={`px-2.5 py-1.5 rounded-md text-xs font-bold transition-colors cursor-pointer ${
                         (sceneSettings.bracketMode ?? 'SINGLE_ELIM_8') === mode.id
                           ? 'bg-[#0284C7] text-white'
                           : 'text-slate-600 hover:text-[#0F172A]'
@@ -923,6 +809,15 @@ export function TournamentPage() {
                   updateSceneSettings({ bracketOverrides: next });
                 };
 
+                if (activeBracketMode === 'ROUND_ROBIN_MATRIX') {
+                  return (
+                    <div className="p-4 rounded-lg bg-[#F8FAFC] border border-slate-200 text-xs text-[#475569]">
+                      {ui.tournament.matrixInfoNotice}
+                    </div>
+                  );
+                }
+
+                let swissPanel: React.ReactNode = null;
                 let editableSlots: Array<{
                   slotKey: string;
                   title: string;
@@ -953,6 +848,245 @@ export function TournamentPage() {
                       status: n.status,
                     })),
                   );
+                } else if (activeBracketMode === 'DOUBLE_ELIM_8') {
+                  const de = buildDoubleElimBracket(fixtures, teams, activeFixtureId, matchConfig, {
+                    matchHistory,
+                    overrides: bracketOverrides,
+                  });
+                  const allDeNodes = [
+                    ...de.upperQuarterfinals,
+                    ...de.upperSemifinals,
+                    de.upperFinal,
+                    ...de.lowerRound1,
+                    ...de.lowerRound2,
+                    de.lowerSemifinal,
+                    de.lowerFinal,
+                    de.grandFinal,
+                  ];
+                  editableSlots = allDeNodes.map((n) => ({
+                    slotKey: n.id,
+                    title: `${n.bracket === 'UPPER' ? 'UB' : n.bracket === 'LOWER' ? 'LB' : 'GF'} · ${n.label}`,
+                    teamAId: n.teamA?.id ?? '',
+                    teamBId: n.teamB?.id ?? '',
+                    scoreA: n.scoreA,
+                    scoreB: n.scoreB,
+                    status: n.status,
+                  }));
+                } else if (activeBracketMode === 'SWISS_8' || activeBracketMode === 'SWISS_16') {
+                  const swissCount = activeBracketMode === 'SWISS_8' ? 8 : 16;
+                  const groupedTeamIds = tournament.groups.flatMap((g) => g.teamIds);
+                  const swissOrderedTeams =
+                    groupedTeamIds.length > 0
+                      ? [
+                          ...groupedTeamIds
+                            .map((id) => teams.find((t) => t.id === id))
+                            .filter((t): t is (typeof teams)[number] => Boolean(t)),
+                          ...teams.filter((t) => !groupedTeamIds.includes(t.id)),
+                        ]
+                      : teams;
+                  const swissModel = buildSwissTournament(
+                    swissOrderedTeams,
+                    fixtures,
+                    activeFixtureId,
+                    matchConfig,
+                    {
+                      teamCount: swissCount,
+                      matchHistory,
+                      overrides: bracketOverrides,
+                    },
+                  );
+                  const activeRoundNum =
+                    selectedSwissRound &&
+                    swissModel.rounds.some((r) => r.round === selectedSwissRound)
+                      ? selectedSwissRound
+                      : swissModel.currentRound;
+                  const activeRound =
+                    swissModel.rounds.find((r) => r.round === activeRoundNum) ??
+                    swissModel.rounds[swissModel.rounds.length - 1];
+
+                  const handleSyncSwissRoundToFixtures = () => {
+                    if (!activeRound) return;
+                    let synced = 0;
+                    activeRound.matches.forEach((m, idx) => {
+                      if (!m.teamA || !m.teamB) return;
+                      const fixtureId = `fx-swiss-${swissCount}-r${activeRound.round}-m${idx + 1}`;
+                      const existing = fixtures.find((f) => f.id === fixtureId);
+                      const isDecisive = m.isAdvancementMatch || m.isEliminationMatch;
+                      const nextFixture: FixtureItem = {
+                        id: fixtureId,
+                        teamAId: m.teamA.id,
+                        teamBId: m.teamB.id,
+                        scheduledAt: existing?.scheduledAt || `${String(12 + idx).padStart(2, '0')}:00`,
+                        seriesFormat: isDecisive ? 'BO3' : 'BO1',
+                        stageSubtitle: `Swiss Round ${activeRound.round} (${m.bucketLabel})`,
+                        stageGroup: tournament.groups[0]?.name || 'Swiss Stage',
+                        broadcastHeadline: `${m.teamA.shortName} vs ${m.teamB.shortName}`,
+                        status: m.status,
+                        scoreA: m.scoreA,
+                        scoreB: m.scoreB,
+                      };
+                      upsertFixture(nextFixture);
+                      synced += 1;
+                    });
+                    setSwissSyncNotice(
+                      format(ui.tournament.swissSyncedToast, {
+                        count: synced,
+                        round: activeRound.round,
+                      }),
+                    );
+                  };
+
+                  swissPanel = (
+                    <div className="p-4 rounded-xl bg-[#F8FAFC] border border-slate-200 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <h4 className="text-xs font-bold uppercase tracking-wider text-[#0F172A]">
+                            {ui.tournament.swissLiveTitle}
+                          </h4>
+                          <p className="text-[11px] text-[#475569] mt-0.5">
+                            {ui.tournament.swissLiveDesc}
+                          </p>
+                        </div>
+                        {activeRound && activeRound.matches.length > 0 && (
+                          <button
+                            type="button"
+                            data-testid="swiss-sync-round-fixtures"
+                            onClick={handleSyncSwissRoundToFixtures}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-bold transition-colors cursor-pointer"
+                          >
+                            <Calendar className="w-3.5 h-3.5" />
+                            {format(ui.tournament.swissSyncRoundBtn, {
+                              round: activeRound.round,
+                            })}
+                          </button>
+                        )}
+                      </div>
+
+                      {swissSyncNotice && (
+                        <div className="px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-700">
+                          {swissSyncNotice}
+                        </div>
+                      )}
+
+                      {swissModel.standings.length === 0 ? (
+                        <div className="p-3 rounded-lg bg-white border border-dashed border-slate-300 text-xs text-slate-500 text-center">
+                          {ui.tournament.swissEmptyNotice}
+                        </div>
+                      ) : (
+                        <>
+                          {/* Live Updated Buchholz Seed Table */}
+                          <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+                            <table className="w-full text-left border-collapse text-xs">
+                              <thead>
+                                <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                                  <th className="py-1.5 px-2.5">{ui.tournament.swissSeedHeader}</th>
+                                  <th className="py-1.5 px-2.5">{uiSceneLabels.teamColumn}</th>
+                                  <th className="py-1.5 px-2 text-center">{ui.tournament.swissRecordHeader}</th>
+                                  <th className="py-1.5 px-2 text-center">{ui.tournament.swissBuchholzHeader}</th>
+                                  <th className="py-1.5 px-2 text-center">{ui.tournament.swissRdHeader}</th>
+                                  <th className="py-1.5 px-2.5 text-right">{ui.tournament.swissStatusHeader}</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-slate-100">
+                                {swissModel.standings.map((entry) => {
+                                  const delta = entry.seedDelta;
+                                  return (
+                                    <tr key={entry.team.id} className="hover:bg-slate-50/70">
+                                      <td className="py-1.5 px-2.5 font-mono-tabular font-bold text-[#0F172A]">
+                                        #{entry.liveSeed}
+                                        {delta !== 0 && (
+                                          <span
+                                            className={`ml-1.5 text-[10px] font-bold ${
+                                              delta > 0 ? 'text-emerald-600' : 'text-rose-500'
+                                            }`}
+                                          >
+                                            {delta > 0 ? `+${delta}` : delta}
+                                          </span>
+                                        )}
+                                      </td>
+                                      <td className="py-1.5 px-2.5">
+                                        <div className="flex items-center gap-2">
+                                          <TeamLogo team={entry.team} size={18} />
+                                          <span className="font-semibold text-[#0F172A]">
+                                            {entry.team.name}
+                                          </span>
+                                        </div>
+                                      </td>
+                                      <td className="py-1.5 px-2 text-center font-mono-tabular font-bold text-[#0F172A]">
+                                        {entry.wins}-{entry.losses}
+                                      </td>
+                                      <td
+                                        className={`py-1.5 px-2 text-center font-mono-tabular font-bold ${
+                                          entry.buchholz > 0
+                                            ? 'text-emerald-600'
+                                            : entry.buchholz < 0
+                                              ? 'text-rose-600'
+                                              : 'text-slate-500'
+                                        }`}
+                                      >
+                                        {entry.buchholz > 0 ? `+${entry.buchholz}` : entry.buchholz}
+                                      </td>
+                                      <td className="py-1.5 px-2 text-center font-mono-tabular text-slate-600">
+                                        {entry.roundDiff > 0 ? `+${entry.roundDiff}` : entry.roundDiff}
+                                      </td>
+                                      <td className="py-1.5 px-2.5 text-right">
+                                        <span
+                                          className={`text-[10px] font-bold uppercase tracking-wider ${
+                                            entry.status === 'QUALIFIED'
+                                              ? 'text-emerald-600'
+                                              : entry.status === 'ELIMINATED'
+                                                ? 'text-rose-600'
+                                                : 'text-[#0284C7]'
+                                          }`}
+                                        >
+                                          {entry.status === 'QUALIFIED'
+                                            ? uiSceneLabels.swissQualified
+                                            : entry.status === 'ELIMINATED'
+                                              ? uiSceneLabels.swissEliminated
+                                              : uiSceneLabels.swissActive}
+                                        </span>
+                                      </td>
+                                    </tr>
+                                  );
+                                })}
+                              </tbody>
+                            </table>
+                          </div>
+
+                          {/* Swiss Round Selector Tabs */}
+                          {swissModel.rounds.length > 0 && (
+                            <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                              {swissModel.rounds.map((r) => (
+                                <button
+                                  key={r.round}
+                                  type="button"
+                                  onClick={() => setSelectedSwissRound(r.round)}
+                                  className={`px-2.5 py-1 rounded-md text-xs font-bold transition-colors cursor-pointer ${
+                                    activeRound?.round === r.round
+                                      ? 'bg-[#0F172A] text-white'
+                                      : 'bg-white border border-slate-200 text-slate-600 hover:text-[#0F172A]'
+                                  }`}
+                                >
+                                  {format(ui.tournament.swissRoundTab, { round: r.round })}
+                                  {r.isCompleted ? ' ✓' : ''}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  );
+
+                  editableSlots = (activeRound?.matches ?? []).map((m) => ({
+                    slotKey: m.id,
+                    title: `R${m.round} · ${m.bucketLabel} (${m.seedA ? `#${m.seedA}` : '?'} vs ${m.seedB ? `#${m.seedB}` : '?'})`,
+                    teamAId: m.teamA?.id ?? '',
+                    teamBId: m.teamB?.id ?? '',
+                    scoreA: m.scoreA,
+                    scoreB: m.scoreB,
+                    status: m.status,
+                  }));
                 } else {
                   const pb = buildPlayoffBracket(fixtures, teams, activeFixtureId, matchConfig, {
                     bracketMode: activeBracketMode,
@@ -991,17 +1125,24 @@ export function TournamentPage() {
 
                 if (editableSlots.length === 0) {
                   return (
-                    <div className="p-4 rounded-lg bg-[#F8FAFC] border border-dashed border-slate-300 text-xs text-slate-500 text-center">
-                      {tr(
-                        'Add a tournament group above to configure GSL Group Bracket slots.',
-                        '请先在上方添加赛事小组以配置 GSL 小组对阵席位。',
+                    <div className="space-y-3">
+                      {swissPanel}
+                      {!swissPanel && (
+                        <div className="p-4 rounded-lg bg-[#F8FAFC] border border-dashed border-slate-300 text-xs text-slate-500 text-center">
+                          {tr(
+                            'Add a tournament group above to configure GSL Group Bracket slots.',
+                            '请先在上方添加赛事小组以配置 GSL 小组对阵席位。',
+                          )}
+                        </div>
                       )}
                     </div>
                   );
                 }
 
                 return (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div className="space-y-3">
+                    {swissPanel}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     {editableSlots.map((slot) => {
                       const ov = bracketOverrides[slot.slotKey];
                       const hasOv = Boolean(ov && Object.keys(ov).length > 0);
@@ -1131,143 +1272,12 @@ export function TournamentPage() {
                         </div>
                       );
                     })}
+                    </div>
                   </div>
                 );
               })()}
             </div>
           </section>
-        )}
-
-        {/* Deck 4: Format Architect Chat Panel */}
-        {activeDeck === 'architect' && (
-            <aside data-testid="tournament-deck-architect" className="bg-white shadow-sm border border-amber-200 rounded-xl p-5 flex flex-col h-[680px]">
-              <div className="flex items-center justify-between pb-4 border-b border-slate-200">
-                <div className="flex items-center gap-2">
-                  <Cpu className="w-4 h-4 text-[#D97706]" />
-                  <h2 className="text-base font-bold text-[#0F172A] uppercase tracking-wider">
-                    {tr('Format Architect', 'AI 赛制规划')}
-                  </h2>
-                </div>
-                <span className="text-[11px] text-[#475569]">
-                  {tr(
-                    'Describe your custom tournament structure using your registered teams.',
-                    '用自然语言描述赛制需求，自动基于已登记战队生成分组与赛程。',
-                  )}
-                </span>
-              </div>
-
-              {/* Optional Gemini API Key Input */}
-              <div className="py-2.5 border-b border-slate-200 space-y-1.5">
-                <div className="text-[10px] uppercase font-bold text-[#475569]">
-                  {tr('Gemini API Key (Optional):', 'Gemini API 密钥（可选）：')}
-                </div>
-                <div className="flex gap-2">
-                  <input
-                    type="password"
-                    autoComplete="off"
-                    spellCheck={false}
-                    autoCorrect="off"
-                    autoCapitalize="off"
-                    placeholder={tr(
-                      'AIzaSy... (leave blank for local fallback)',
-                      'AIzaSy...（留空则使用本地规划模板）',
-                    )}
-                    value={apiKeyInput}
-                    onChange={(e) => setApiKeyInput(e.target.value)}
-                    className="flex-1 bg-[#F8FAFC] border border-slate-300 rounded px-2.5 py-1 text-xs text-[#0F172A]"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleSaveApiKey}
-                    className="px-2.5 py-1 bg-[#D97706] hover:bg-[#B45309] text-white font-bold text-xs rounded transition-colors"
-                  >
-                    {ui.common.save}
-                  </button>
-                </div>
-              </div>
-
-              {/* Chat Messages */}
-              <div className="flex-1 overflow-y-auto py-4 space-y-4 pr-1">
-                {messages.map((m) => (
-                  <div
-                    key={m.id}
-                    className={`flex flex-col gap-2 p-3.5 rounded-xl text-xs ${
-                      m.role === 'user'
-                        ? 'bg-amber-50 border border-amber-200 ml-6 text-amber-900'
-                        : 'bg-[#F8FAFC] border border-slate-200 mr-6 text-[#0F172A]'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between text-[10px] text-[#475569] font-semibold uppercase">
-                      <span>
-                        {m.role === 'user'
-                          ? tr('Tournament Operator', '赛事导播')
-                          : tr('AI Format Architect', 'AI 赛制规划师')}
-                      </span>
-                    </div>
-                    <div className="whitespace-pre-wrap leading-relaxed">{m.content}</div>
-
-                    {/* Structured Blueprint Card & Apply Button */}
-                    {m.blueprint && (
-                      <div className="mt-2 p-3 bg-emerald-50 border border-emerald-300 rounded-lg space-y-2.5">
-                        <div className="flex items-center justify-between">
-                          <span className="font-bold text-emerald-700 text-xs uppercase">
-                            {tr('Proposed Format:', '推荐赛制：')} {m.blueprint.formatName}
-                          </span>
-                          <span className="text-[10px] px-2 py-0.5 bg-emerald-100 text-emerald-800 rounded">
-                            {m.blueprint.groups?.length || 0} {tr('Groups', '组')} ·{' '}
-                            {m.blueprint.fixtures?.length || 0} {tr('Matches', '场对阵')}
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-slate-700">{m.blueprint.formatSummary}</p>
-                        <button
-                          type="button"
-                          onClick={() => handleApplyBlueprint(m.blueprint)}
-                          className="w-full py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs uppercase rounded-lg transition-colors flex items-center justify-center gap-1.5"
-                        >
-                          <Check className="w-4 h-4" />
-                          <span>{tr('Apply Format to Tournament', '一键应用赛制到赛事')}</span>
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                ))}
-                {isGenerating && (
-                  <div className="p-3 bg-[#F8FAFC] border border-slate-200 rounded-xl text-xs text-slate-700 flex items-center gap-2">
-                    <Loader2 className="w-3.5 h-3.5 text-[#D97706] animate-spin shrink-0" />
-                    <span>{tr('Generating tournament brackets & seeding...', '正在生成赛程对阵与种子分组...')}</span>
-                  </div>
-                )}
-              </div>
-
-              {/* Chat Input */}
-              <div className="pt-3 border-t border-slate-200 flex gap-2">
-                <input
-                  type="text"
-                  autoComplete="off"
-                  spellCheck={false}
-                  autoCorrect="off"
-                  autoCapitalize="off"
-                  placeholder={tr('Ask AI to design or modify format...', '输入要求，让 AI 设计或修改赛制...')}
-                  value={inputMessage}
-                  onChange={(e) => setInputMessage(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.shiftKey) {
-                      e.preventDefault();
-                      handleSendMessage();
-                    }
-                  }}
-                  className="flex-1 px-3 py-2 bg-[#F8FAFC] border border-slate-300 rounded-lg text-xs text-[#0F172A] focus:outline-none focus:border-[#0284C7]"
-                />
-                <button
-                  type="button"
-                  onClick={() => handleSendMessage()}
-                  disabled={isGenerating || !inputMessage.trim()}
-                  className="px-4 py-2 bg-[#D97706] hover:bg-[#B45309] disabled:opacity-50 text-white text-xs font-bold rounded-lg transition-colors"
-                >
-                  {tr('Send', '发送')}
-                </button>
-              </div>
-            </aside>
         )}
       </div>
     </main>

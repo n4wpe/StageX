@@ -13,7 +13,6 @@ import {
 } from '../../utils/stagexLogic';
 import { buildGsiEndpointUrl } from '../../utils/gsiConfig';
 import { AnnouncementControlPanel } from './AnnouncementControlPanel';
-import { CasterCamControlPanel } from './CastersPage';
 import { ChampionsControlPanel } from './ChampionsControlPanel';
 import { DemoPreAnalyserCard } from './DemoPreAnalyserCard';
 import { DirectorTab } from './DirectorTab';
@@ -27,7 +26,6 @@ import { useUiTranslation } from '../../context/LanguageContext';
 type DirectorGroupId = 'scenes' | 'observer' | 'controls' | 'audio';
 type SceneEditorMode =
   | 'switcher'
-  | 'caster_cam'
   | 'team_cam'
   | 'player_cam'
   | 'scene_composer'
@@ -97,7 +95,6 @@ export function DirectorPage({ onNavigate }: { onNavigate?: (next: StageXRoute) 
 
   const sceneEditorTabs: ReadonlyArray<{ id: SceneEditorMode; label: string }> = [
     { id: 'switcher', label: ui.director.sceneTabs.switcher },
-    { id: 'caster_cam', label: ui.director.sceneTabs.casterCam },
     { id: 'team_cam', label: ui.director.sceneTabs.teamCam },
     { id: 'player_cam', label: ui.director.sceneTabs.playerCam },
     { id: 'scene_composer', label: ui.director.sceneTabs.sceneComposer },
@@ -177,7 +174,6 @@ export function DirectorPage({ onNavigate }: { onNavigate?: (next: StageXRoute) 
             </div>
 
             {sceneEditor === 'switcher' && <DirectorTab activeDeck="scene" />}
-            {sceneEditor === 'caster_cam' && <CasterCamControlPanel />}
             {sceneEditor === 'team_cam' && <TeamCamControlPanel />}
             {sceneEditor === 'player_cam' && <PlayerCamControlPanel />}
             {sceneEditor === 'scene_composer' && <SceneComposerPanel />}

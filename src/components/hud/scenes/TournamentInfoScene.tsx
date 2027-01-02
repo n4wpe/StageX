@@ -12,7 +12,7 @@ import { subscribeUnthrottledInterval } from '../../../utils/unthrottledTicker';
 
 const LEGEND_FONT =
   "var(--stagex-hud-font-legend, 'Legend', 'Calps Sans', ui-sans-serif, sans-serif)";
-const TEAMS_PER_PAGE = 9;
+const TEAMS_PER_PAGE = 16;
 
 export function TournamentInfoScene() {
   const { hud } = useHudTranslation();
@@ -57,16 +57,16 @@ export function TournamentInfoScene() {
       verticalSubtitle={tournament.season || 'OVERVIEW'}
       railTestId="tournament-info-tourney-panel"
     >
-      <div className="stagex-tournament-info-wrapper flex h-full w-full flex-col justify-between gap-[28px]">
+      <div className="stagex-tournament-info-wrapper flex h-full w-full flex-col justify-between gap-[20px]">
         {/* Top Broadcast Title + Unified 4-Column Key Facts Strip */}
-        <header className="flex flex-col gap-[22px]">
+        <header className="flex shrink-0 flex-col gap-[16px]">
           <SquareWarpText
             text={tournamentName}
             align="left"
             sidePaddingPx={0}
             containerClassName="w-full"
             style={{ fontFamily: LEGEND_FONT }}
-            className="legend-trim text-[62px] font-bold uppercase tracking-[0.04em] text-white"
+            className="legend-trim text-[58px] font-bold uppercase tracking-[0.04em] text-white"
             innerClassName="optical-legend"
           />
 
@@ -77,7 +77,7 @@ export function TournamentInfoScene() {
             {metadataItems.map((item, idx) => (
               <div
                 key={item.label}
-                className="flex flex-col items-start gap-[8px] px-[26px] py-[20px]"
+                className="flex flex-col items-start gap-[6px] px-[22px] py-[16px]"
               >
                 <span
                   style={{ fontFamily: LEGEND_FONT }}
@@ -98,9 +98,9 @@ export function TournamentInfoScene() {
           </div>
         </header>
 
-        {/* Attending Teams Matrix (3x3 Clean Glass Tiles) */}
-        <section className="my-auto flex flex-col gap-[18px]">
-          <div className="flex items-center justify-between border-b border-white/12 pb-[12px]">
+        {/* Attending Teams Matrix (Adaptive Grid Filling Full Remaining Height) */}
+        <section className="flex min-h-0 flex-1 flex-col gap-[14px]">
+          <div className="flex shrink-0 items-center justify-between border-b border-white/12 pb-[10px]">
             <span
               data-testid="tournament-info-attending-badge"
               style={{ fontFamily: LEGEND_FONT }}
@@ -108,10 +108,18 @@ export function TournamentInfoScene() {
             >
               ATTENDING TEAMS
             </span>
+            {teams.length > 0 && (
+              <span
+                style={{ fontFamily: LEGEND_FONT }}
+                className="legend-trim text-[16px] font-bold uppercase tracking-[0.16em] text-white/55 tabular-nums"
+              >
+                {teams.length} TEAMS
+              </span>
+            )}
           </div>
 
           {currentTeams.length === 0 ? (
-            <div className="flex h-[340px] items-center justify-center rounded-none border border-white/10 bg-[#050A16]/52 backdrop-blur-[6px]">
+            <div className="flex flex-1 items-center justify-center rounded-none border border-white/10 bg-[#050A16]/52 backdrop-blur-[6px]">
               <span
                 style={{ fontFamily: LEGEND_FONT }}
                 className="legend-trim text-[26px] font-bold uppercase tracking-[0.16em] text-white/50"
@@ -122,23 +130,31 @@ export function TournamentInfoScene() {
           ) : (
             <div
               data-testid="tournament-info-teams-grid"
-              className="grid w-full grid-cols-3 gap-[18px]"
+              style={{
+                gridTemplateColumns: `repeat(${
+                  currentTeams.length <= 4 ? 2 : currentTeams.length <= 9 ? 3 : 4
+                }, minmax(0, 1fr))`,
+              }}
+              className="grid min-h-0 flex-1 gap-[14px]"
             >
               {currentTeams.map((team) => {
                 const bg = resolveTeamLogoBgColor(team, '#0086F8');
+                const compactTile = currentTeams.length > 9;
                 return (
                   <div
                     key={team.id}
                     data-testid={`tournament-team-item-${team.id}`}
-                    className="flex h-[96px] min-w-0 items-center gap-[20px] overflow-hidden rounded-none border border-white/12 bg-[#050A16]/62 pr-[22px] backdrop-blur-[6px]"
+                    className="flex min-h-[84px] min-w-0 items-center gap-[16px] overflow-hidden rounded-none border border-white/12 bg-[#050A16]/62 pr-[18px] backdrop-blur-[6px]"
                   >
                     <div
                       style={{ backgroundColor: bg }}
-                      className="flex h-full w-[96px] shrink-0 items-center justify-center overflow-hidden rounded-none p-[14px]"
+                      className={`flex h-full shrink-0 items-center justify-center overflow-hidden rounded-none ${
+                        compactTile ? 'w-[84px] p-[12px]' : 'w-[104px] p-[14px]'
+                      }`}
                     >
                       <TeamLogo
                         team={team}
-                        size={58}
+                        size={compactTile ? 52 : 64}
                         colorModeOverride={team.logoColorMode ?? 'ORIGINAL'}
                       />
                     </div>
@@ -148,7 +164,9 @@ export function TournamentInfoScene() {
                       sidePaddingPx={0}
                       containerClassName="min-w-0 flex-1"
                       style={{ fontFamily: LEGEND_FONT }}
-                      className="legend-trim text-[30px] font-bold uppercase tracking-[0.04em] text-white"
+                      className={`legend-trim font-bold uppercase tracking-[0.04em] text-white ${
+                        compactTile ? 'text-[26px]' : 'text-[32px]'
+                      }`}
                       innerClassName="optical-legend"
                     />
                   </div>
@@ -158,10 +176,10 @@ export function TournamentInfoScene() {
           )}
         </section>
 
-        {/* Pagination (only when multiple pages) */}
+        {/* Pagination (only takes height when multiple pages exist) */}
         <div
           data-testid="tournament-info-pagination"
-          className="flex min-h-[34px] items-center justify-end gap-2"
+          className={totalPages > 1 ? 'flex shrink-0 items-center justify-end gap-2' : 'hidden'}
         >
           {totalPages > 1 &&
             Array.from({ length: totalPages }, (_, idx) => {

@@ -84,7 +84,7 @@ export const CS_CONSOLE_COMMANDS: readonly CsConsoleCommandEntry[] = [
     'tv_clients',
   ]),
   ...expandGroup('BOTH', 'Spectator & Camera', true, [
-    ['spec_player', '<0-64>'],
+    ['spec_player', '<1-64 | "name">'],
     ['spec_player_by_accountid', '<accountId>'],
     ['spec_player_by_name', '"<name>"'],
     ['spec_mode', '<0-7>'],
@@ -100,7 +100,7 @@ export const CS_CONSOLE_COMMANDS: readonly CsConsoleCommandEntry[] = [
     ['spec_hide_players', '<0/1>'],
     'spec_pos',
     ['cl_spec_follow_grenade_key', '<0/1/2>'],
-    ['cl_spec_mode', '<4/5/6>'],
+    ['cl_spec_mode', '<2/3/4 | 4/5/6>'],
     'sv_spec_hear',
   ]),
   ...expandGroup('BOTH', 'HUD & Radar', true, [
